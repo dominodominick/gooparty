@@ -131,13 +131,38 @@ export function fitLegs(scene, ev, legs) {
   if (!DATA || !legs || scene.noReplay) return;
   for (const lg of legs) {
     let key = null, from = null;
-    if (lg.kind === 'swing' && !ev.swing) key = 'leg.swing';
-    else if (lg.kind === 'crates' && !ev.swim) { key = 'leg.crates'; from = scene.cratePick ? scene.cratePick[0] : null; }
+    if (lg.kind === 'crates' && !ev.swim) { key = 'leg.crates'; from = scene.cratePick ? scene.cratePick[0] : null; }
     if (!key || !REC_INDEX[key]) continue;
     const pick = choose(key, from, null, null);
     if (!pick) continue;
     lg.ms = pick.rec.len * 1000; lg.rec = pick;
   }
+}
+
+/**
+ * The vine, as the real game recorded it (leg.swing): the leap, hanging on and the swings, then letting go, the flight and
+ * the landing on the space the vine roll reaches (`toSpace`: the recording that landed there; all six are recorded).
+ * While the die spins, the last whole swing before the let-go (from one forward swing, pm434_01, to the next) loops, so the
+ * recording picks up from the start of that swing when the roll is in. Returns null when the recordings are not in.
+ *   { src, a, b: that swing (s), len, sample(t): { x, y, z, rx, ry, rz, clip, clipF, face }, cam(t): camera or null }
+ */
+export function vineRecording(toSpace = null) {
+  if (!DATA || !DATA['leg.swing']) return null;
+  const pick = choose('leg.swing', null, toSpace, null);
+  if (!pick) return null;
+  const R = pick.rec, q = R.who[0];
+  const starts = q.c.filter((c) => c[1] === 'pm434_01').map((c) => c[0]);
+  if (starts.length < 3) return null;
+  const a = starts[starts.length - 2], b = starts[starts.length - 1];
+  return {
+    src: R.src, a, b, len: R.len,
+    sample(t) {
+      const k = keyAt(q.k, t); if (!k) return null;
+      const c = clipAt(q.c, t), f = faceAt(q.f, t);
+      return { x: k[0], y: k[1], z: k[2], rx: k[3], ry: k[4], rz: k[5], clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f };
+    },
+    cam(t) { const c = keyAt(R.cam, t); return c ? { x: c[0], y: c[1], z: c[2], tx: c[3], ty: c[4], tz: c[5], up: [c[6], c[7], c[8]] } : null; },
+  };
 }
 
 /** A move with recorded legs: the move as the scene plays it, and in those legs the Mii and the camera as recorded. */

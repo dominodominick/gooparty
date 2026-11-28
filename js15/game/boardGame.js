@@ -125,7 +125,7 @@ export function walkForward(pos, n, { stopAtChallenges = false, broken = null } 
     const type = nodes[idx].type;
     if (type === 'exit') { exited = true; break; }
     if (isChallenge(type)) {
-      if (stopAtChallenges && !(broken && broken[type]) && type !== 'vine') { challenge = type; break; } // a broken wall is just a free space; the vine is never stopped at (the real game: everyone swings straight across and runs on)
+      if (stopAtChallenges && !(broken && broken[type])) { challenge = type; break; } // a broken wall is just a free space
     } else counted++;
   }
   return { path, end: { track: pos.track, idx }, exited, challenge, remaining: n - counted };
@@ -440,7 +440,7 @@ export class BoardGame {
     if (at.track === 'volcano') { this.volcanoReturn[slot] = from.track === 'island' ? from : (this.volcanoReturn[slot] || EXIT_POS); }
     else {
       const type = ISLAND[at.idx] && ISLAND[at.idx].type;
-      if (isChallenge(type) && !this.broken[type] && type !== 'final' && type !== 'vine') {
+      if (isChallenge(type) && !this.broken[type] && type !== 'final') {
         this.step = type === 'crates' ? { kind: 'choice', purpose: 'crates', remaining: 0 } : { kind: 'single', purpose: type, remaining: 0 };
         endTurn = false;
       } else if (at.idx > 0) endTurn = this._after(slot, 'landed', events);

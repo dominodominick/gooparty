@@ -351,11 +351,24 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 108: the vine roll fixed
+
+- **The vine is a stop again, with its roll.** Build 107 dropped the stop, which was wrong. The real game rolls while
+  the Mii swings. The second log shows where each recorded swing lands: the vine space plus the roll (1 to 6 spaces
+  flown), then a run for whatever was left of the first roll.
+- **No more snapping back.** In 107 the recording of the swing flew the Mii as far as the recorded roll had, then
+  dropped them back onto our own path, and the roll was lost. Now:
+  - While the die spins, the real swing plays and its last whole swing loops.
+  - When the roll is in, the recording that flew that many spaces takes over from the same point of its swing: the
+    let-go, the flight, the landing on the right space and the cheer, with the real camera.
+  - Then they run whatever is left.
+  - All six vine rolls are recorded.
+- The viewer's "Vine crossing (the real timeline)" entry is gone: nobody crosses the vine without rolling.
+
 ## Build 107: the rest of the recordings
 
 The third batch plays straight from the traces of the real game:
-- **The vine:** nobody stops at it any more. In both traces every Mii swings straight across (the leap, the swings, the
-  let-go and the cheer, as recorded: 27 recordings) and runs on; the vine space itself is not counted.
+- **The vine:** (wrong: build 108 put the stop and its roll back) nobody stopped at it in this build.
 - **Crates and barrels that hold:** the hops across, as recorded (10).
 - **The eruption** (4 recordings): everyone on the board jumps at it while the camera holds on whoever landed on the
   volcano space, the crater blows, the lava frames come up, then two fixed shots of the island: seven meteors come down

@@ -16,6 +16,7 @@ import { rigDragon, spatBallAt, DRAGON_FPS } from '../world/dragon.js';
 import { SPIKE_HEAD } from '../world/spikeHeadData.js';
 import { rigSpikeHead, JAW_FPS, jawSecs } from '../world/spikeHead.js';
 import { islandWorld, legVia, terrainHeight, MAP_SCALE } from '../game/boardLayout.js';
+import { vineRecording } from './replay.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -1210,9 +1211,9 @@ export class ChallengeFX {
     const legs = [], n = pts.length - 1;
     const hanging = this.vine;                  // the roller has been swinging on the vine while the dice rolled
     this.vine = null; this.walkTo = null;
-    let prev = this.s.idxBefore, track = pawn.track;
+    let prev = this.s.idxBefore, track = pawn.track, startAt = null, restoreAt = -1;
     for (let i = 0; i < n; i++) {
-      const node = ev.path[i], cur = node.idx, P0 = pts[i], P1 = pts[i + 1];
+      const node = ev.path[i], cur = node.idx, P0 = startAt && startAt.i === i ? startAt.P : pts[i], P1 = pts[i + 1];
       const same = prev != null && node.track === track;
       const g = same && track === 'island' ? gapBetween(prev, cur) : null, fwd = cur > prev;
       if (!g) {
@@ -1220,6 +1221,22 @@ export class ChallengeFX {
         if (via.length) legs.push({ ms: stepMs * 2, steps: 1, kind: 'walk', pose: chainPose([P0, ...via, P1]) }); // e.g. from the start area through the gate
         else legs.push({ ms: stepMs, steps: 1, kind: 'walk', pose: (l) => lerp3(P0, P1, l) });
         prev = cur; track = node.track; continue;
+      }
+      if (g.kind === 'swing' && fwd && i === 0 && ev.swing > 0 && hanging && hanging.rec) {
+        // the vine roll, as the real game recorded it: the swing they are on carries on to the start of the next forward
+        // swing, then the recording that flew this many spaces takes over from the same point of its swing: the let-go,
+        // the flight, landing on the space (pm001_09), the cheer (pm001_10). Then they run any spaces left.
+        const d = Math.min(ev.swing, n), r0 = hanging.rec, land = ev.path[d - 1], rv = vineRecording(`I${land.idx}`) || r0;
+        const th = hanging.t, t0 = th < r0.b ? th : r0.a + ((th - r0.a) % (r0.b - r0.a)), lead = Math.max(0, r0.b - t0), main = Math.max(0.1, rv.len - rv.b);
+        const end = rv.sample(rv.len) || { ...pts[d] };
+        const at = (l) => { const t = l * (lead + main); const [R, tt] = t < lead ? [r0, t0 + t] : [rv, rv.b + (t - lead)]; const c = R.cam(tt); if (c) { this.s.camHold = c; this.s.snapCamera = true; } return this.vineRecPose(R.sample(tt) || end); };
+        legs.push({ ms: (lead + main) * 1000, steps: d, kind: 'swing', stepAt: (l) => (l * (lead + main) > lead + Math.min(1.2, main * 0.4) ? d : 0), pose: (l) => { const p = at(l); if (l > 0.98 && this.active) { this.active = null; this.walkTo = null; } return p; } });
+        const E = { x: end.x, y: end.y, z: end.z };
+        restoreAt = legs.length; // (the next leg: the board's own camera again)
+        if (d >= n) legs.push({ ms: 200, steps: 0, kind: 'walk', pose: (l) => lerp3(E, pts[n], l) }); // (onto their spot on the space)
+        else startAt = { i: d, P: E }; // (they run on from where they landed)
+        prev = land.idx; track = 'island'; i = d - 1;
+        continue;
       }
       if (g.kind === 'swing' && fwd && i === 0 && ev.swing > 0) {
         // the vine roll, as the real game: swinging on while the die rolled, let go near the bottom of a forward swing,
@@ -1242,7 +1259,21 @@ export class ChallengeFX {
       prev = cur;
     }
     this.pending = null;
+    if (restoreAt >= 0 && legs[restoreAt]) { const lg = legs[restoreAt], pose = lg.pose, done = { v: false }; lg.pose = (l) => { if (!done.v) { done.v = true; this.s.camHold = null; this.s.snapCamera = true; } return pose(l); }; }
     return legs;
+  }
+
+  /** A recorded vine pose (replay.js vineRecording) as a leg pose: where they are, turned and animated as recorded; the
+   *  vine goes where they hang while they swing on it, and swings on by itself once they let go. */
+  vineRecPose(smp) {
+    const v = this.sp.swing, D = Math.PI / 180, ry = smp.ry * D;
+    const fx = { yaw: ry, raw: true, clip: smp.clip, clipF: smp.clipF, face: smp.face, groundY: null };
+    const T = this.s.T;
+    if ((Math.abs(smp.rx) > 1e-3 || Math.abs(smp.rz) > 1e-3) && T && T.Quaternion) fx.quat = new T.Quaternion().setFromEuler(new T.Euler(smp.rx * D, ry, smp.rz * D, 'ZYX'));
+    const th = Math.atan2((smp.x - v.pivot.x) * v.u.x + (smp.z - v.pivot.z) * v.u.z, Math.max(0.1, v.pivot.y - smp.y));
+    if (/^pm(001_13|434_0[12]|405_01)$/.test(smp.clip)) { this.ropeFree = null; this.swinging = true; this.ropeTheta = th; }
+    else if (this.swinging) { this.swinging = false; const A = Math.max(Math.abs(th), 0.2); this.ropeFree = { t: 0, phase: Math.acos(Math.max(-1, Math.min(1, -th / A))), w: VINE_W, amp: A }; }
+    return { x: smp.x, y: smp.y, z: smp.z, fx };
   }
 
   /**
@@ -1387,6 +1418,18 @@ export class ChallengeFX {
     if (this.vine) {
       const pawn = s.pawns[this.vine.slot], v = sp.swing;
       this.vine.t += dt;
+      if (this.vine.rec === undefined) this.vine.rec = vineRecording(); // (the real game's: the leap, hanging on, the swings)
+    }
+    const rv = this.vine && this.vine.rec;
+    if (rv) { // the real game's, as recorded: the last swing loops until the roll is in
+      const pawn = s.pawns[this.vine.slot], t = this.vine.t, tt = t < rv.b ? t : rv.a + ((t - rv.a) % (rv.b - rv.a)), smp = rv.sample(tt);
+      if (pawn && smp) {
+        const P = this.vineRecPose(smp);
+        pawn.fx = { x: P.x, y: P.y, z: P.z, ...P.fx }; pawn.x = P.x; pawn.y = P.y; pawn.z = P.z; pawn.yaw = pawn.faceYaw = P.fx.yaw;
+        const c = rv.cam(tt); if (c) { s.camHold = c; s.snapCamera = true; }
+      }
+    } else if (this.vine) {
+      const pawn = s.pawns[this.vine.slot], v = sp.swing;
       const th = -SWING_AMP * 0.8 * Math.cos(this.vine.t * VINE_W);
       this.ropeTheta = th; this.swinging = true;
       if (pawn) {
