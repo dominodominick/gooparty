@@ -76,7 +76,7 @@ class Log:
         q = self.raw(o, t); return q[0] if q else None
 
     def valid(self, p):
-        return p is not None and all(v == v for v in p) and abs(p[0]) + abs(p[2]) > 1 and abs(p[1]) < 500
+        return p is not None and all(v == v for v in p) and abs(p[0]) + abs(p[1]) + abs(p[2]) > 0.05 and abs(p[1]) < 500  # (not the zero the game leaves when it does not place them)
 
     def space(self, o, t):
         p = self.pos(o, t)
@@ -150,6 +150,9 @@ def track(log, o, t0, t1):
         return ry
     for k in range(i, j):
         r = A[k]; t = max(t0, r[0])
+        if k > i and r[0] - A[k - 1][0] > 0.034 and t - 1 / 60 > t0:  # (logged only when it changes: it held still until the frame before)
+            hy = add(t - 1 / 60, A[k - 1])
+            prev = (hy,) if hy is not None else (None,)
         ry = add(t, r)
         prev = (ry,) if ry is not None else (None,)
     if keys and keys[-1][0] < t1 - t0 - 1e-3 and keys[-1][1] is not None: keys.append([round(t1 - t0, 3)] + keys[-1][1:])
@@ -443,18 +446,151 @@ def summit_miss(log):
         if not o or log.space(o, t) != 'I78': continue
         add('note.finalFail', instance(log, 'fail', t - 0.3, 2.9, [('actor', o)]))
 
+
+def eruption(log):
+    """The volcano space: the eruption's cutscene. The Mii on the volcano space (and everyone on the board: the
+    onlookers) jump at it; the camera holds on them, then two fixed shots of the island where seven meteors each come down
+    onto the spaces I51..I57, then I34..I40 (one a space, at its own moment). It ends when the board comes back (the lava
+    frames' m001_41_2)."""
+    for T in clusters(log.mods['m001_40_2'], 20):
+        end = next((x for x in sorted(log.mods['m001_41_2']) if T + 8 < x < T + 30), None)
+        if end is None: continue
+        o = next((m for m in log.alive(T) if log.space(m, T) == 'I35'), None)
+        if not o: continue
+        mets = []
+        for m, Tm in log.XT.items():
+            if not log.oname.get(m, '').startswith('m001_44'): continue
+            i = bisect.bisect_left(Tm, T); j = bisect.bisect_right(Tm, end)
+            for r in log.X[m][i:j]:
+                p = (r[1] * S, r[2] * S, r[3] * S)
+                if not log.valid(p): continue
+                n = near(p)
+                if n[0] > 0.5 or n[1] != 'I' or any(x[1] == n[2] for x in mets): continue
+                fr = [t for t, v in log.FR.get(m, []) if r[0] - 0.01 <= t <= r[0] + 4 and v == 0.0]
+                if not fr: continue
+                mets.append([round(fr[0] - T, 3), n[2], round(r[5], 1)])
+        if len(mets) < 7: continue
+        lava = next((x for x in sorted(log.mods['m001_41_1']) if T < x < T + 6), None)
+        add('eruption', instance(log, 'eruption', T, end - T, [('actor', o)],
+                                 {'meteors': sorted(mets), 'lava': round(lava - T, 3) if lava else None}))
+
+def board_returns(log):
+    """Times the board comes back after a minigame (or a game starts): the camera leaves the loading shot, far below."""
+    C = log.CAM; out = []
+    for i in range(len(C) - 1):
+        if abs(C[i, 2] * S + 157.3) < 0.5 and abs(C[i + 1, 2] * S + 157.3) > 1: out.append(C[i + 1, 0])
+    return out
+
+def cam_cut(log, a, b):
+    """The first time the camera jumps (a cut) between a and b; None if it does not."""
+    T = log.camT; C = log.CAM
+    i = bisect.bisect_left(T, a); j = bisect.bisect_right(T, b)
+    for k in range(max(i, 1), j):
+        if math.dist(C[k - 1][1:4] * S, C[k][1:4] * S) > 6 and C[k][0] - C[k - 1][0] > 0.02: return C[k][0]
+    return None
+
+def minigames(log):
+    """The 1 vs 1 and 1 vs Rest spaces: landing (Anger, pm011_06, then pm011_12 while the minigame is set up), and the
+    result when the board comes back (only that player reacts: pm001_06 + Smile won, pm001_07 + Sorrow lost)."""
+    for o, L in log.CL.items():
+        if log.kind.get(o) != 'mii': continue
+        last = -99
+        for t, nm, k in L:
+            if nm != 'pm011_06' or t - last < 10: continue
+            sp = log.space(o, t)
+            ty = TYPE.get((sp[0], int(sp[1:]))) if sp else None
+            if ty not in ('mg11', 'mgRest'): continue
+            last = t
+            t12 = first(log, o, {'pm011_12'}, t, t + 2)
+            if t12 is None: continue
+            add('land.' + ty, instance(log, 'land', t - 0.25, t12 - t + 0.25 + 2.0, [('actor', o)]))
+    for R in board_returns(log):
+        for o in log.alive(R):
+            sp = log.space(o, R + 0.5)
+            ty = TYPE.get((sp[0], int(sp[1:]))) if sp else None
+            if ty not in ('mg11', 'mgRest'): continue
+            t = first(log, o, {'pm001_06', 'pm001_07'}, R, R + 0.8)
+            if t is None: continue
+            won = log.clip_at(o, t + 0.01)[1] == 'pm001_06'
+            nxt = next((a for a, c in log.clips(o, t + 0.1, t + 6) if c not in IDLE), None)
+            cut = cam_cut(log, R + 0.6, R + 6)
+            end = min(x for x in (nxt, cut, t + 3.6) if x is not None)
+            inst = instance(log, 'result', R - 0.02, end - (R - 0.02), [('actor', o)])
+            inst['who'][0]['from'] = inst['who'][0]['to'] = sp  # (they are put back on their space as the board comes back)
+            add('mg.won' if won else 'mg.lost', inst)
+
+def game_start(log):
+    """A game's start: the camera's own animation (s001_01) on the start space, everyone there cheering (pm000_40, then
+    pm000_41, a little apart), until the board's own camera (s001_02)."""
+    for T in clusters(log.mods['s001_01'], 30):
+        end = next((x for x in sorted(log.mods['s001_02']) if T + 3 < x < T + 12), None)
+        if end is None: continue
+        i = bisect.bisect_left(log.camT, T)
+        while i < len(log.camT) and log.CAM[i][2] * S < -100: i += 1  # (from the first frame of the board: not the loading camera)
+        if i >= len(log.camT): continue
+        T = log.camT[i]
+        who = [o for o in log.alive(T + 1.5) if log.space(o, T + 1.5) == 'I0']  # (everyone on the start space: each is matched to whoever stands nearest)
+        if not who: continue
+        inst = instance(log, 'start', T, end - T, [('any', o) for o in who])
+        add('game.start', inst)
+
+def win(log):
+    """The winner, after the summit gate is broken: back on the summit space, a fist pump, in through the gate, then the
+    ending (s001_03: the treasure; pm000_11, pm441_03/04); everyone else hangs their heads (pm000_08, pm000_15)."""
+    for T in clusters(log.mods['m001_60_2'], 20):
+        o, t11 = find_mii(log, T + 6, T + 16, {'pm000_11'})
+        if not o: continue
+        T_ = log.XT[o]; i = bisect.bisect_left(T_, T + 3)
+        t0 = T_[i] if i < len(T_) else None
+        end = next((x for x in sorted(log.mods['s001_02']) if t11 + 5 < x < t11 + 30), None)
+        if t0 is None or end is None: continue
+        add('win', instance(log, 'win', t0, end - t0, [('actor', o)]))
+
+def legs(log):
+    """Moments in the middle of a move: the vine (the leap, the swings, the let-go, the cheer) and hopping across the
+    crates or the barrels (when they hold)."""
+    for T in clusters(log.mods['m001_25_2'], 20):
+        o, t = find_mii(log, T - 1.5, T + 0.2, {'pm405_01'})
+        if not o: continue
+        cheer = first(log, o, {'pm001_10'}, T, T + 10)
+        run = first(log, o, {'pm000_04', 'pm000_03'}, cheer + 0.3, cheer + 4) if cheer else None
+        if not run: continue
+        add('leg.swing', instance(log, 'leg', t, run - t, [('actor', o)]))
+    for o, L in log.CL.items():
+        if log.kind.get(o) != 'mii': continue
+        last = -99
+        for t, nm, k in L:
+            if nm != 'pm405_02' or t - last < 6: continue
+            p = log.pos(o, t)
+            if not log.valid(p) or not (35 < p[0] < 52 and -30 < p[2] < 5): continue
+            last = t
+            seq = log.clips(o, t, t + 6)
+            if any(c == 'pm001_01' for _, c in seq): continue  # (it broke: move.swim)
+            hops = [a for a, c in seq if c == 'pm405_02']
+            run = next((a for a, c in seq if c in ('pm000_04', 'pm000_03') and a > hops[-1] + 0.1), None)
+            q = log.pos(o, t + 0.9)
+            if not run or not log.valid(q): continue
+            inst = instance(log, 'leg', t, run - t, [('actor', o)])
+            inst['who'][0]['from'] = 'C' if q[0] > 44.2 else 'B'  # (crates on one side of the pool, barrels on the other)
+            add('leg.crates', inst)
+
 def main():
     out_path = sys.argv[1]
     for k, p in enumerate(sys.argv[2:]):
         log = Log(p, 'L%d' % (k + 1))
-        springs(log); statues(log); dragon(log); gate(log); tornado(log); ufo(log); dinos(log); drops(log); crates(log); spike(log); meteors(log); summit_miss(log)
+        springs(log); statues(log); dragon(log); gate(log); tornado(log); ufo(log); dinos(log); drops(log); crates(log); spike(log); meteors(log); summit_miss(log); eruption(log); minigames(log); game_start(log); win(log); legs(log)
         print(p, {k: len(v) for k, v in REC.items()})
+    # the vine: the ones nearest the usual length first (it is picked by none of its spaces: they are all the same)
+    if REC['leg.swing']:
+        med = sorted(x['len'] for x in REC['leg.swing'])[len(REC['leg.swing']) // 2]
+        REC['leg.swing'].sort(key=lambda x: abs(x['len'] - med))
     data = {'v': 1, 'rec': REC}
     json.dump(data, open(out_path, 'w'), separators=(',', ':'))
     print(out_path, os.path.getsize(out_path) // 1024, 'KB')
     # the index (bundled with the game: the host takes each moment's length from it): key -> [from, to, length, the
     # other's from, phases]
-    idx = {k: [[x['who'][0]['from'], x['who'][0]['to'], x['len'], x['who'][1]['from'] if len(x['who']) > 1 else None] + ([x['phases']] if 'phases' in x else []) for x in L] for k, L in REC.items()}
+    w0 = lambda x, f: x['who'][0][f] if x['who'] else None
+    idx = {k: [[w0(x, 'from'), w0(x, 'to'), x['len'], x['who'][1]['from'] if len(x['who']) > 1 else None] + ([x['phases']] if 'phases' in x else []) for x in L] for k, L in REC.items()}
     js = os.path.join(HERE, '..', 'js15', 'game', 'recIndex.js')
     with open(js, 'w') as f:
         f.write('// Generated by tools/extract_recordings.py. Do not edit. Every recorded moment of the real game (the full\n')

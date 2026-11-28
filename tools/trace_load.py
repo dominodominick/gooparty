@@ -3,8 +3,8 @@ import gzip, sys, re, pickle, collections, numpy as np
 src = sys.argv[1]; dst = sys.argv[2]
 kind = {}; name = {}; X = collections.defaultdict(list)
 # besides the Miis, the map's and the board's own models that move in a set piece: the UFO and its beam, the tornado,
-# the pterodactyl, the T-Rex, the springs
-MODELS = ('m001_82', 'm001_83', 'op001_tornado', 'mr001_01', 'mr001_02', 'op001_jump', 'm001_81')
+# the pterodactyl, the T-Rex, the springs, the eruption's crater, meteors and lava frames
+MODELS = ('m001_82', 'm001_83', 'op001_tornado', 'mr001_01', 'mr001_02', 'op001_jump', 'm001_81', 'm001_44', 'm001_40', 'm001_41')
 keep = lambda o: kind.get(o) == 'mii' or name.get(o, '').startswith(MODELS); CL = collections.defaultdict(list); FR = collections.defaultdict(list); SP = collections.defaultdict(list)
 FACE = collections.defaultdict(list); CAM = []; MOD = []
 rx_s = re.compile(r'obj=(\w+) f1=(\S+)')

@@ -125,7 +125,7 @@ export function walkForward(pos, n, { stopAtChallenges = false, broken = null } 
     const type = nodes[idx].type;
     if (type === 'exit') { exited = true; break; }
     if (isChallenge(type)) {
-      if (stopAtChallenges && !(broken && broken[type])) { challenge = type; break; } // a broken wall is just a free space
+      if (stopAtChallenges && !(broken && broken[type]) && type !== 'vine') { challenge = type; break; } // a broken wall is just a free space; the vine is never stopped at (the real game: everyone swings straight across and runs on)
     } else counted++;
   }
   return { path, end: { track: pos.track, idx }, exited, challenge, remaining: n - counted };
@@ -218,7 +218,7 @@ export class BoardGame {
     });
     this.phase = 'waiting';
     this.readyAt = now + DUR.round + TIMING.gap;
-    return [{ t: 'roundStart', round: this.round, order: [...order], curves: { ...this.curves }, tiers: { ...this.tiers }, dur: DUR.round, ...(this.round === 1 ? { moment: 'game.start' } : {}) }]; // (the first: everyone cheers at the start, as the real game)
+    return [{ t: 'roundStart', round: this.round, order: [...order], curves: { ...this.curves }, tiers: { ...this.tiers }, dur: this.round === 1 ? recordingMs('game.start', null, null, DUR.round) : DUR.round, ...(this.round === 1 ? { moment: 'game.start' } : {}) }]; // (the first as long as the real game's start: its recording) // (the first: everyone cheers at the start, as the real game)
   }
 
   // ---- what to show the player right now ----
@@ -440,7 +440,7 @@ export class BoardGame {
     if (at.track === 'volcano') { this.volcanoReturn[slot] = from.track === 'island' ? from : (this.volcanoReturn[slot] || EXIT_POS); }
     else {
       const type = ISLAND[at.idx] && ISLAND[at.idx].type;
-      if (isChallenge(type) && !this.broken[type] && type !== 'final') {
+      if (isChallenge(type) && !this.broken[type] && type !== 'final' && type !== 'vine') {
         this.step = type === 'crates' ? { kind: 'choice', purpose: 'crates', remaining: 0 } : { kind: 'single', purpose: type, remaining: 0 };
         endTurn = false;
       } else if (at.idx > 0) endTurn = this._after(slot, 'landed', events);
@@ -593,7 +593,7 @@ export class BoardGame {
     events.push({ t: 'broken', slot, challenge: 'final', dur: DUR.gate }); // they kick the summit gate to pieces first
     this.positions[slot] = { track: 'island', idx: FINISH_IDX };
     events.push(move(slot, 'walk', [{ track: 'island', idx: FINISH_IDX }]));
-    events.push({ t: 'win', slot, dur: DUR.round });
+    events.push({ t: 'win', slot, dur: recordingMs('win', 'I78', null, DUR.round) }); // (the real ending: its recording)
     this.over = true; this.winner = slot;
   }
 
@@ -703,12 +703,13 @@ export class BoardGame {
   _duel(slot, opp, events) {
     events.push(note(slot, `1 vs 1! {${slot}} challenges {${opp}}`, { cast: [opp], moment: 'duel.challenge' }));
     events.push({ t: 'minigame', kind: 'duel', slot, opp, dur: DUR.minigame });
-    const r = this.rng();
+    const r = this.rng(), at = spaceName(this.positions[slot]);
+    const result = (won) => ({ recKey: won ? 'mg.won' : 'mg.lost', recSlot: slot, dur: recordingMs(won ? 'mg.won' : 'mg.lost', at, null, DUR.banner) }); // (as the real game: the challenger reacts, back on the board)
     if (r < 0.45) {
-      events.push(note(slot, `{${slot}} wins! +${DUEL_MOVE}, and {${opp}} goes back ${DUEL_MOVE}`, { cast: [opp], moment: 'duel.result' }));
+      events.push(note(slot, `{${slot}} wins! +${DUEL_MOVE}, and {${opp}} goes back ${DUEL_MOVE}`, { cast: [opp], moment: 'duel.result', ...result(true) }));
       this._spring(slot, walkForward(this.positions[slot], DUEL_MOVE), 'green', events, FWD(DUEL_MOVE));
       this._spring(opp, walkBack(this.positions[opp], DUEL_MOVE), 'green', events, BACK(DUEL_MOVE), true);
-    } else if (r < 0.9) events.push(note(opp, `{${opp}} wins. Nothing happens.`, { cast: [slot], moment: 'duel.result' })); // (the winner first: Mii 1)
+    } else if (r < 0.9) events.push(note(opp, `{${opp}} wins. Nothing happens.`, { cast: [slot], moment: 'duel.result', ...result(false) })); // (the winner first: Mii 1)
     else events.push(note(slot, 'A tie! Nothing happens.'));
   }
 
@@ -766,20 +767,22 @@ export class BoardGame {
         this.eruptions.push({ left: ERUPTION_TURNS, fresh: true });
         const others = ERUPTION_STRETCHES.map((_, i) => i).slice(1), hit = [0];
         while (hit.length < 3) hit.push(others.splice(Math.floor(this.rng() * others.length) % others.length, 1)[0]);
-        events.push({ t: 'eruption', slot, active: this.eruptions.length, dur: DUR.eruption, stretches: hit });
+        events.push({ t: 'eruption', slot, active: this.eruptions.length, dur: recordingMs('eruption', spaceName(pos), null, DUR.eruption), stretches: hit }); // (as long as the real one: its recording)
         break;
       }
       case 'mgRest': { // placeholder minigame: the solo player wins with probability 1 / players
-        say('1 vs Rest! {' + slot + '} plays alone against everyone else');
+        events.push(note(slot, '1 vs Rest! {' + slot + '} plays alone against everyone else', { land: 'mgRest', dur: recordingMs('land.mgRest', spaceName(pos), null, DUR.banner) })); // (Anger, as the real game: its recording)
         events.push({ t: 'minigame', kind: 'rest', slot, dur: DUR.minigame });
-        if (this.rng() < 1 / this.players.length) { events.push(note(slot, `{${slot}} wins! +${REST_WIN_MOVE}`, { moment: 'rest.win' })); this._spring(slot, walkForward(pos, REST_WIN_MOVE), 'green', events, FWD(REST_WIN_MOVE)); }
-        else events.push(note(slot, 'The rest win. Nothing happens.', { moment: 'rest.lose' }));
+        const res = (won) => ({ recKey: won ? 'mg.won' : 'mg.lost', recSlot: slot, dur: recordingMs(won ? 'mg.won' : 'mg.lost', spaceName(pos), null, DUR.banner) });
+        if (this.rng() < 1 / this.players.length) { events.push(note(slot, `{${slot}} wins! +${REST_WIN_MOVE}`, { moment: 'rest.win', ...res(true) })); this._spring(slot, walkForward(pos, REST_WIN_MOVE), 'green', events, FWD(REST_WIN_MOVE)); }
+        else events.push(note(slot, 'The rest win. Nothing happens.', { moment: 'rest.lose', ...res(false) }));
         break;
       }
       case 'mg11': { // the roller picks an opponent who is not in the volcano
         const pool = this.players.filter((s) => s !== slot && onIsland(s));
         if (!pool.length) { say('1 vs 1! Nobody to challenge.'); break; }
         const pl = this._places();
+        events.push(note(slot, '1 vs 1!', { land: 'mg11', dur: recordingMs('land.mg11', spaceName(pos), null, DUR.banner) })); // (Anger, as the real game: its recording)
         this.step = { kind: 'choice', purpose: 'duel', options: [...pool].sort((x, y) => pl[x] - pl[y] || x - y) };
         return true;
       }

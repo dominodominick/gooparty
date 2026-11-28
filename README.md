@@ -351,6 +351,31 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 107: the rest of the recordings
+
+The third batch plays straight from the traces of the real game:
+- **The vine:** nobody stops at it any more. In both traces every Mii swings straight across (the leap, the swings, the
+  let-go and the cheer, as recorded: 27 recordings) and runs on; the vine space itself is not counted.
+- **Crates and barrels that hold:** the hops across, as recorded (10).
+- **The eruption** (4 recordings): everyone on the board jumps at it while the camera holds on whoever landed on the
+  volcano space, the crater blows, the lava frames come up, then two fixed shots of the island: seven meteors come down
+  one at a time onto spaces 51 to 57, then seven onto 34 to 40, each at its own moment and turned as recorded. The Miis
+  stay on the board (they are not hidden). The host times it by the recording (about 14 s).
+- **1 vs 1 and 1 vs Rest spaces:** landing (Anger, `pm011_06`, then `pm011_12`, with the real camera: 13 and 15
+  recordings), and the result back on the board: only that player reacts, a fist pump when they won (11) or head hung
+  when they lost (16).
+- **The game's start** (10): the camera's own animation on the start space, everyone turned to it, cheering one after
+  another, then off to their places.
+- **Winning** (3): back on the summit space after the gate breaks, a fist pump, in through the gate and the treasure
+  room ending, as recorded.
+- **The ! space inside the volcano** (never recorded): assumed to shoot you back out the way the exit does, so it plays
+  the exit's recording from the ! space.
+- The recordings now hold still where the real game did until the frame it moved (the trace only logs changes), so
+  nothing slides between two logged positions.
+- New island viewer entries: Game start, 1 vs 1 space, 1 vs Rest space, Minigame won, Minigame lost, ! space. The
+  summit win and the eruption play their recordings.
+- **Not yet:** the every-turn moments (the roll, doubles, running, the round starting) still play as before.
+
 ## Build 106: more set pieces from the recordings
 
 The second batch now plays straight from the traces of the real game (each Mii, the camera, frame by frame):

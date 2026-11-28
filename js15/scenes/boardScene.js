@@ -25,7 +25,7 @@ import { STATUES } from '../world/statueData.js';
 import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
 import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
-import { replay, loadRecordings } from './replay.js';
+import { replay, loadRecordings, fitLegs } from './replay.js';
 
 // The 3D board. Everything the host decides arrives as "events" (roll, move, space, win...)
 // and this scene just plays them back. It never decides anything itself.
@@ -600,7 +600,7 @@ export class BoardScene {
       }
       case 'diceStop': this.anim = this.beginLand(ev); break;
       case 'space': {
-        if (ev.fx === 'crates' && !ev.safe) this.cratePick = `${ev.picked ? 'B' : 'C'}${(ev.hit | 0) + 1}`; // (which crate or barrel gives way: its recording)
+        if (ev.fx === 'crates') this.cratePick = `${ev.picked ? 'B' : 'C'}${(ev.hit | 0) + 1}`; // (crates or barrels, and which one gives way: its recording)
         this.setBanner(this.fillNames(ev.text));
         for (const w of ev.wonder || []) if (this.pawns[w]) this.pawns[w].wonder = true; // (they look around until it happens to them)
         const show = ev.fx ? this.fx.playNote(ev, this.pawns[ev.slot]) : null; // fireball, pit, crates
@@ -998,6 +998,8 @@ export class BoardScene {
       const legs = this.fx.buildLegs(ev, pts, stepMs, pawn);
       const hideLeg = this.fx.hideLegFor(ev, B); // running from the spike ball: the run ends ducked into the tunnel mouth
       if (hideLeg) legs.push(hideLeg);
+      fitLegs(this, ev, legs); // (the vine and the crates, as long as the real game's recordings of them: replay.js plays them)
+      a.legs = legs;
       const total = legs.reduce((x, l) => x + l.ms, 0);
       if (total > a.dur && total < a.dur * 1.5) a.dur = total; // (a little over the host's estimate: the real game's timings are kept, the next event waits; far over, it is hurried)
       const moveFrac = Math.min(1, total / Math.max(1, a.dur));
@@ -1245,8 +1247,8 @@ export class BoardScene {
   }
 
   /** A copy of the game's meteor, in its own group (map units, scaled with the board); a plain dark rock if the map has none. */
-  makeMeteor(parent) {
-    const T = this.T, S = (this.board ? this.board.scale : 0.016) * METEOR_SIZE, grp = new T.Group();
+  makeMeteor(parent, size = METEOR_SIZE) {
+    const T = this.T, S = (this.board ? this.board.scale : 0.016) * size, grp = new T.Group();
     let mesh;
     if (this.meteorTpl && this.meteorTpl.geometry) mesh = new T.Mesh(this.meteorTpl.geometry, this.meteorTpl.material);
     else { mesh = new T.Mesh(new T.SphereGeometry(60, 10, 8), new T.MeshLambertMaterial({ color: 0x3a2a24 })); mesh.userData.own = true; }
@@ -1255,8 +1257,8 @@ export class BoardScene {
     const out = {
       grp, mesh,
       /** Falls (frame 0..METEOR_LAND) onto the ground at P, coming in from the volcano's side. */
-      fall(P, f, fromX, fromZ) {
-        grp.position.set(P.x, P.y, P.z); grp.rotation.y = Math.atan2(-(fromX - P.x), -(fromZ - P.z)); // (the game's meteor comes in along -z)
+      fall(P, f, fromX, fromZ, yaw = null) {
+        grp.position.set(P.x, P.y, P.z); grp.rotation.y = yaw != null ? yaw : Math.atan2(-(fromX - P.x), -(fromZ - P.z)); // (the game's meteor comes in along -z; the real one turned as recorded)
         if (mesh.userData.own) { const k = Math.min(1, f / METEOR_LAND); mesh.matrix.makeTranslation(0, 995 * (1 - k) + 20, -1500 * (1 - k)); }
         else setMat(mesh.matrix, clipFrame(ERUPTION.meteor, f));
         mesh.matrixWorldNeedsUpdate = true; grp.visible = f < METEOR_LAND + 1;
@@ -1319,10 +1321,48 @@ export class BoardScene {
     const hits = shots.flatMap((sh) => sh.hits.map((h) => ({ ...h, shot: sh, m: this.makeMeteor(root), flash: this.eruptSprite(root, 'burst'), dust: this.eruptSprite(root, 'smoke'), done: false })));
     const fallMs = METEOR_LAND / ERUPTION_FPS * 1000 * 1.25; // (a touch slower than the game's 25 frames, so it reads from further back)
     const a = { t: 0, dur, fast: true };
-    let shot = null;
+    let shot = null, rec = null;
     const cut = (name, cam) => { if (shot !== name) { shot = name; this.snapCamera = true; } this.camHold = cam; };
+    // The real game's eruption (its recording, played by replay.js: the Miis, everyone jumping at it, and the camera): the
+    // crater blows at once; the lava frames come up as the first shot of the island starts; then seven meteors, one a
+    // space, onto I51..I57 and seven onto I34..I40, each at its own moment and turned as recorded. Nobody is hidden.
+    a.useRecording = (R) => {
+      if (!R || !R.meteors) return;
+      rec = { R, lava: R.lava != null ? R.lava * 1000 : 2500, done: false,
+        mets: R.meteors.map(([tm, idx, yaw]) => ({ t: tm * 1000, idx, yaw: yaw * Math.PI / 180, m: this.makeMeteor(root, 1), flash: this.eruptSprite(root, 'burst'), dust: this.eruptSprite(root, 'smoke') })) };
+      for (const r of ups) r.m.grp.visible = false;
+      for (const h of hits) { h.m.grp.visible = false; h.flash.visible = false; h.dust.visible = false; }
+    };
+    const recStep = (t) => {
+      if (this.crater) { this.crater.matrixAutoUpdate = false; setMat(this.crater.matrix, clipFrame(ERUPTION.crater.erupt, t / 1000 * ERUPTION_FPS)); this.crater.matrixWorldNeedsUpdate = true; }
+      this.shake = 0; this.hidePawns = false;
+      const b = t / 1000; // (it blows as it starts)
+      blast.visible = b < 1.4;
+      if (blast.visible) { const k = b / 1.4; blast.position.set(top.x, top.y + 2 + 10 * k, top.z); blast.scale.setScalar(top.r * (1.2 + 2.6 * Math.sqrt(k))); blast.material.opacity = 1 - k * k; }
+      for (const p of puffs) {
+        const life = 3.2, ph = ((b + p.k * life / puffs.length) % life) / life;
+        p.s.visible = true;
+        const r = 0.6 * top.r * (0.5 + ph * 1.6), sway = Math.sin(p.k * 2.1) * top.r * 0.3 * ph;
+        p.s.position.set(top.x + sway, top.y + 1 + ph * 26, top.z + Math.cos(p.k * 1.7) * top.r * 0.25 * ph);
+        p.s.scale.setScalar(r); p.s.material.opacity = 0.85 * Math.sin(Math.PI * ph);
+      }
+      if (!rec.done && t >= rec.lava) { rec.done = true; this.lavaPending = new Set(); this.paintTiles(); }
+      const frames = ERUPTION.meteor.frames, land = METEOR_LAND / ERUPTION_FPS * 1000;
+      for (const h of rec.mets) {
+        const P = this.pos.island[h.idx], f = (t - h.t) / 1000 * ERUPTION_FPS;
+        if (!P) continue;
+        if (f >= 0 && f <= frames) h.m.fall(P, f, 0, 0, h.yaw); else h.m.grp.visible = false;
+        const k = (t - h.t - land) / 650;
+        h.flash.visible = k >= 0 && k < 1;
+        if (h.flash.visible) { h.flash.position.set(P.x, P.y + 1.2, P.z); h.flash.scale.setScalar(2.5 + 6 * Math.sqrt(k)); h.flash.material.opacity = 1 - k; }
+        const kd = (t - h.t - land) / 1400;
+        h.dust.visible = kd >= 0 && kd < 1;
+        if (h.dust.visible) { h.dust.position.set(P.x, P.y + 1 + kd * 2.5, P.z); h.dust.scale.setScalar(2 + 4 * kd); h.dust.material.opacity = 0.7 * (1 - kd); }
+      }
+    };
     a.step = (u) => {
       const t = u * dur;
+      if (rec) { recStep(t); return; }
       // the crater: rumbling, then blowing (the game's own animations)
       if (this.crater) {
         const clip = t < vol.blow ? ERUPTION.crater.rumble : ERUPTION.crater.erupt, f = t < vol.blow ? (t / 1000 * ERUPTION_FPS) % (clip.frames - 1) : (t - vol.blow) / 1000 * ERUPTION_FPS;

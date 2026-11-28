@@ -23,8 +23,9 @@ assert.equal(walkBack(I(45), 18).end.idx, 26, 'red statue lands on the tile the 
 assert.equal(walkForward(I(28), 18).end.idx, 47, 'blue statue #1');
 assert.equal(walkForward(I(30), 16).end.idx, 47, 'blue statue #2 (16 spaces)');
 assert.equal(walkForward(I(6), 3).end.idx, 10, 'effect moves pass challenge spaces freely');
-const stopped = walkForward(I(6), 3, { stopAtChallenges: true });
-assert.deepEqual([stopped.end.idx, stopped.challenge, stopped.remaining], [7, 'vine', 3], 'dice moves stop ON a challenge');
+const stopped = walkForward(I(22), 3, { stopAtChallenges: true });
+assert.deepEqual([stopped.end.idx, stopped.challenge, stopped.remaining], [24, 'dragon', 2], 'dice moves stop ON a challenge');
+{ const pv = walkForward(I(6), 3, { stopAtChallenges: true }); assert.deepEqual([pv.end.idx, pv.challenge || null], [10, null], 'the vine is never a stop: the trace shows everyone swinging straight across'); }
 assert.equal(walkForward(I(77), 9).end.idx, FINAL_IDX, "can't pass the final challenge");
 assert.equal(walkBack(I(2), 9).end.idx, 0, 'stops at start');
 const ve = walkForward({ track: 'volcano', idx: 6 }, 6);
@@ -121,11 +122,9 @@ g = game(); const only = g.update(g.readyAt + 1);
 assert.equal(ev1(only, 'diceStart').dice.length, 1, 'last place: a single die');
 
 // ---------- challenges ----------
-// Vine swing: never fails; the roll is bonus spaces on top of what was left
-g = game(); g.positions[0] = I(5); r = roll(g, 2);     // 6, then vine(7) with 1 left
-assert.deepEqual(g.positions[0], I(7)); assert.equal(g.step.purpose, 'vine'); assert.equal(g.current(), 0, 'same player continues');
-r = roll(g, 3);                                        // +3 bonus -> 4 spaces from 7: 8,9,10,11
-assert.deepEqual(g.positions[0], I(11)); assert.equal(g.current(), 1);
+// Vine swing: as in the trace, nobody stops there; the Mii swings across and carries on
+g = game(); g.positions[0] = I(5); r = roll(g, 3);     // 6, over the vine(7), 8, 9
+assert.deepEqual(g.positions[0], I(9)); assert.notEqual(g.step && g.step.purpose, 'vine'); assert.equal(g.current(), 1, 'turn passes on');
 
 // Dragon wall: needs 4+; fail = back one space
 g = game(); g.positions[0] = I(22); roll(g, 2);        // 23, dragon(24)

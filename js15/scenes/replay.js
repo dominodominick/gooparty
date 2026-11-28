@@ -34,6 +34,8 @@ const spaceName = (track, idx) => (track && idx != null ? `${track === 'volcano'
 /** The recording key for a scene event (none: '') and which of its Miis plays which part. */
 export function recKeyOf(ev) {
   if (!ev) return '';
+  if (ev.recKey) return REC_INDEX[ev.recKey] ? ev.recKey : ''; // (the event names its recording: a minigame's result)
+  if (ev.t === 'space' && ev.land && !ev.fx) return REC_INDEX[`land.${ev.land}`] ? `land.${ev.land}` : ''; // (landing on a 1 vs 1 or 1 vs Rest space)
   if (ev.t === 'ufo') return 'ufo';
   if (ev.t === 'move' && ev.mode === 'fly' && ev.dino) return `move.fly.${ev.dino}`;
   if (ev.t === 'move' && ev.mode === 'fast' && ev.spike) return 'move.fast.spike';
@@ -122,16 +124,74 @@ function choose(key, from, to, otherFrom) {
 }
 
 /**
+ * A move's legs (the scene cuts a move into steps, jumps, the vine, the crates...): the ones the real game recorded
+ * (the vine; hopping across the crates or the barrels when they hold) take the recording's length, and remember it.
+ */
+export function fitLegs(scene, ev, legs) {
+  if (!DATA || !legs || scene.noReplay) return;
+  for (const lg of legs) {
+    let key = null, from = null;
+    if (lg.kind === 'swing' && !ev.swing) key = 'leg.swing';
+    else if (lg.kind === 'crates' && !ev.swim) { key = 'leg.crates'; from = scene.cratePick ? scene.cratePick[0] : null; }
+    if (!key || !REC_INDEX[key]) continue;
+    const pick = choose(key, from, null, null);
+    if (!pick) continue;
+    lg.ms = pick.rec.len * 1000; lg.rec = pick;
+  }
+}
+
+/** A move with recorded legs: the move as the scene plays it, and in those legs the Mii and the camera as recorded. */
+function legReplay(scene, anim, ev) {
+  const pawn = scene.pawns && scene.pawns[ev.slot];
+  if (!pawn) return anim;
+  const windows = []; let at = 0;
+  for (const lg of anim.legs) { if (lg.rec) windows.push({ a: at, b: at + lg.ms, R: lg.rec.rec, P: null }); at += lg.ms; }
+  if (!windows.length) return anim;
+  const hold = { v: scene.camHold };
+  const W = {
+    t: 0, dur: anim.dur, moment: anim.moment, inner: anim, replayed: { key: 'legs', src: windows.map((w) => w.R.src).join(' ') }, fast: anim.fast,
+    step(u) {
+      anim.t = u * anim.dur; anim.step(u);
+      const ms = u * anim.dur * (anim.moveFrac ? 1 : 1);
+      for (const w of windows) {
+        if (ms < w.a || ms > w.b) { if (w.on) { w.on = false; pawn.fx = null; scene.camHold = hold.v; scene.snapCamera = true; } continue; }
+        const t = (ms - w.a) / 1000, R = w.R, q = R.who[0];
+        w.on = true; // (the vine and the pool are where the real ones are: played where it was recorded)
+        const k = keyAt(q.k, t); if (!k) continue;
+        const c = clipAt(q.c, t), f = faceAt(q.f, t), p = apply(w.P, k[0], k[1], k[2], 0), ry = k[4] * D2R;
+        pawn.x = p.x; pawn.y = p.y; pawn.z = p.z;
+        pawn.fx = { x: p.x, y: p.y, z: p.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null };
+        if ((Math.abs(k[3]) > 1e-3 || Math.abs(k[5]) > 1e-3) && scene.T && scene.T.Quaternion) pawn.fx.quat = new scene.T.Quaternion().setFromEuler(new scene.T.Euler(k[3] * D2R, ry, k[5] * D2R, 'ZYX'));
+        pawn.faceYaw = ry; pawn.yaw = ry;
+        if (scene.place) scene.place(pawn);
+        const sw = scene.fx && scene.fx.sp && scene.fx.sp.swing; // the vine: hanging from it, it goes where they go
+        if (sw && c && /^pm(001_13|434_0[12]|405_01)$/.test(c.clip)) {
+          const d = (p.x - sw.pivot.x) * sw.u.x + (p.z - sw.pivot.z) * sw.u.z;
+          scene.fx.ropeTheta = Math.atan2(d, Math.max(0.1, sw.pivot.y - p.y)); scene.fx.swinging = true;
+        }
+        const cam = keyAt(R.cam, t);
+        if (cam) { const e = apply(w.P, cam[0], cam[1], cam[2], 0), g = apply(w.P, cam[3], cam[4], cam[5], 0); scene.camHold = { x: e.x, y: e.y, z: e.z, tx: g.x, ty: g.y, tz: g.z, up: [cam[6], cam[7], cam[8]] }; scene.snapCamera = true; }
+      }
+    },
+    end() { if (anim.end) anim.end(); if (windows.some((w) => w.on)) { scene.camHold = hold.v; scene.snapCamera = true; } },
+  };
+  if (anim.cleanup) W.cleanup = anim.cleanup;
+  return W;
+}
+
+/**
  * Wrap a set piece of the scene (an anim: { t, dur, step(u), end() }) in its recording. Unchanged when there is none
  * (or the recordings are not in yet).
  */
 export function replay(scene, anim, ev) {
   if (!anim || !ev || !DATA || scene.noReplay) return anim;
+  if (anim.legs && anim.legs.some((l) => l.rec)) return legReplay(scene, anim, ev);
   let key = recKeyOf(ev);
   if (!key) return anim;
   const pawns = scene.pawns || {};
-  const actorSlot = ev.slot, actor = pawns[actorSlot];
-  if (!actor) return anim;
+  const actorSlot = ev.recSlot ?? ev.slot, actor = pawns[actorSlot];
+  const fixed = key === 'win' || key === 'game.start'; // (played where it was recorded: the summit, the start space)
+  if (!actor && key !== 'game.start') return anim;
   if (key === 'move.drop') { // into the volcano (from the volcano-or-not star, or a skull), or back out of it
     const dest = ev.path && ev.path[ev.path.length - 1], here = actor.track === 'island' ? ISLAND[actor.idx] : null;
     key = dest && dest.track === 'volcano' ? (here && here.type === 'skull' ? 'move.drop.skull' : here && here.type === 'volcanoOrNot' ? 'move.drop.von' : '') : dest ? 'move.drop.exit' : '';
@@ -141,7 +201,7 @@ export function replay(scene, anim, ev) {
   let otherSlot = null;
   if (key === 'ufo') otherSlot = ev.with;
   const node = (p) => spaceName(p.track, p.idx);
-  let from = key === 'move.swim' ? scene.cratePick || null : node(actor), to = null, ourA = { x: actor.x, y: actor.y, z: actor.z }, ourB = null;
+  let from = key === 'move.swim' ? scene.cratePick || null : actor ? node(actor) : null, to = null, ourA = actor ? { x: actor.x, y: actor.y, z: actor.z } : null, ourB = null;
   if (ev.t === 'move' && ev.path && ev.path.length) {
     const last = ev.stopShort && ev.to ? ev.to : ev.path[ev.path.length - 1];
     to = spaceName(last.track, last.idx); ourB = scene.nodeXYZ(last.track, last.idx, actorSlot, true);
@@ -172,9 +232,14 @@ export function replay(scene, anim, ev) {
   if (!pick) return anim;
   const R = pick.rec, t0 = window ? window[0] : 0, len = window ? Math.max(0, window[1] - window[0]) : R.len;
   // each recorded Mii: their part, our pawn, and how their recording is placed on our spaces
-  const parts = [];
+  const parts = [], taken = new Set();
   for (const w of R.who) {
-    const slot = roleSlots[w.role];
+    let slot = roleSlots[w.role];
+    if (w.role === 'any') { // (one of everyone there, as the game's start: whoever of ours stands nearest where they stood)
+      const k0 = (w.k || []).find((x) => x[1] !== null); slot = null;
+      if (k0) { let best = 8; for (const [k, p] of Object.entries(pawns)) { const sl = Number(k); if (!p || taken.has(sl)) continue; const d = Math.hypot(p.x - k0[1], p.z - k0[3]); if (d < best) { best = d; slot = sl; } } }
+      if (slot != null) taken.add(slot);
+    }
     const p = slot != null ? pawns[slot] : null;
     if (!p) continue;
     const E = ends(w.k);
@@ -184,6 +249,7 @@ export function replay(scene, anim, ev) {
       same = w.role === 'actor' ? w.from === node(pawns[U.lander]) && (R.who[1] || {}).from === node(pawns[U.other]) : (R.who[0].from === node(pawns[U.lander]) && w.from === node(pawns[U.other]));
     } else if (slot === actorSlot) { A = ourA; B = ourB; same = w.from === from && (to == null || !w.to || w.to === to); }
     else { A = { x: p.x, y: p.y, z: p.z }; same = w.from === node(p); }
+    if (fixed && E) { A = { x: E.a.x, y: E.a.y, z: E.a.z }; B = null; same = true; }
     const P = placement(E, A, B, same);
     parts.push({ w, p, slot, E, P, mv: E ? moving(w.k, E) : null });
   }
@@ -210,6 +276,7 @@ export function replay(scene, anim, ev) {
       const tl = u * len, t = t0 + tl;
       // the game's own set piece (its models), on its own clock
       anim.t = Math.min(innerDur, tl * 1000);
+      if (anim.useRecording && !st.used) { st.used = true; anim.useRecording(R, t0); } // (a set piece that plays its own models as recorded: the eruption's meteors)
       if (anim.step) anim.step(Math.min(1, anim.t / innerDur));
       if (key.startsWith('move.drop') && scene.hideFade) scene.hideFade(); // (the real game does not fade to black: it shows it)
       // the Miis, as recorded
@@ -243,7 +310,7 @@ export function replay(scene, anim, ev) {
         if (scene.place) scene.place(q.p);
       }
       for (const o of look) {
-        const c = clipAt(o.L.c.map((x) => [x[0], x[1], 0, 1]), t);
+        const c = o.L.c.length && t >= o.L.c[0][0] ? clipAt(o.L.c.map((x) => [x[0], x[1], 0, 1]), t) : null; // (nothing before their first: they stand as they were)
         o.p.recClip = c && c.clip !== 'pm011_08' && c.clip !== 'pm000_16' && c.clip !== 'pm000_17' && c.clip !== 'pm000_03' && c.clip !== 'pm000_04' ? c : null;
         o.p.recFace = faceAt(o.L.f, t);
       }
