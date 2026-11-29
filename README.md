@@ -351,6 +351,18 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 111: no captions
+
+All the old text boxes are gone until the final ones are made:
+- the banners ("Round 1 / Order... / Random order for now", "Me is rolling", "Me rolled 7", every space's caption, the
+  minigame stand-in's, "wins!");
+- the round's order on the black screen and the player's name card;
+- the "Your turn!" / "CPU 2's turn" line.
+
+The Stop button, the crates/barrels and 1 vs 1 buttons, the spaces-left number, the move counter, the map and the pause
+menu stay: they are what you play with. The game still knows each caption (`scene.bannerText`), ready for the new
+text boxes.
+
 ## Build 110: every turn from the recordings
 
 Everything a Mii does on the board, and the camera with it, now plays from the two traces. The old animations only

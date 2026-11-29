@@ -551,7 +551,7 @@ export class BoardScene {
           this.fromBlack = false; this.blackIn = true;
           this.clearBanner();
           this.camSlot = ev.order[0]; this.snapCamera = true; this.clearDice();
-          nm.innerHTML = `<div style="text-align:center">Round ${ev.round}<div style="font-size:1.4rem;margin-top:10px">Order: ${names}</div></div>`;
+          nm.innerHTML = ''; // (no caption on the black: the final text boxes come later)
           nm.style.opacity = '1'; fade.style.opacity = '1';
           this.anim = { t: 0, dur: ev.dur, end: () => { nm.style.opacity = '0'; } };
           break;
@@ -708,7 +708,7 @@ export class BoardScene {
   beginTurnStart(ev) {
     const fade = app.ui.querySelector('#fade'), nm = app.ui.querySelector('#fadeName');
     const c = PLAYER_COLORS[ev.slot];
-    nm.innerHTML = `<span class="badge" style="--c:${c.hex};--ink-on:${c.ink}">${ev.slot + 1}</span><span>${esc(this.nameOf(ev.slot))}</span>`;
+    nm.innerHTML = ''; // (no name card: the final text boxes come later)
     this.clearBanner();
     if (this.fx) this.fx.reset();
     const blackIn = this.blackIn; this.blackIn = false; // coming straight from the black round screen: no fade-in
@@ -2264,7 +2264,7 @@ export class BoardScene {
     }).join('');
   }
 
-  setBanner(html) { app.ui.querySelector('#banner').innerHTML = html; }
+  setBanner(html) { this.bannerText = html; app.ui.querySelector('#banner').innerHTML = ''; } // (no captions for now: the final text boxes come later. The text is kept for the test scripts)
   clearBanner() { app.ui.querySelector('#banner').innerHTML = ''; }
 
   canStop() {
@@ -2299,6 +2299,7 @@ export class BoardScene {
     this.updateHudLive();
     if (this.paused) this.fillPause();
     const c = this.control, mine = this.shownTurn === this.s.mySlot;
+    app.ui.querySelector('#turnmsg').hidden = true; // (no captions for now: the final text boxes come later)
     app.ui.querySelector('#turnmsg').textContent = hold ? '' : b.over ? `${this.nameOf(b.winner)} won!`
       : c && c.slot === this.s.mySlot ? (c.type === 'roll' ? 'Your turn! Press Stop (or Space)' : 'Your turn! Pick a path')
       : mine ? 'Your turn!' : (this.shownTurn == null ? '' : `${this.nameOf(this.shownTurn)}'s turn`);

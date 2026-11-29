@@ -124,7 +124,7 @@ for (const seed of [11, 12, 13, 14]) {
     }
   }
   assert.ok(bg.over && sawSpin, 'game ended');
-  assert.match(String(els['#banner'].innerHTML), /wins/);
+  assert.match(String(scene.bannerText), /wins/); assert.equal(String(els['#banner'].innerHTML), '', 'no captions shown (the final text boxes come later)');
   scene.exit();
 }
 for (const k of ['flyover', 'roundStart', 'turnStart', 'diceStart', 'diceStop', 'space', 'win', 'move:walk', 'move:fast', 'move:fly', 'move:drop', 'choiceStart', 'choiceStop']) {
