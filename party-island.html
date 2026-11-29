@@ -352,7 +352,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '108'; // shown in the menu and in games; every player must have the same build
+const BUILD = '109'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -4592,11 +4592,13 @@ function legReplay(scene, anim, ev) {
   const windows = []; let at = 0;
   for (const lg of anim.legs) { if (lg.rec) windows.push({ a: at, b: at + lg.ms, R: lg.rec.rec, P: null }); at += lg.ms; }
   if (!windows.length) return anim;
-  const hold = { v: scene.camHold };
+  const hold = { v: scene.camHold }; // (the camera the move itself wants: it can let go of a challenge's camera as it goes)
   const W = {
     t: 0, dur: anim.dur, moment: anim.moment, inner: anim, replayed: { key: 'legs', src: windows.map((w) => w.R.src).join(' ') }, fast: anim.fast,
     step(u) {
+      if (windows.some((w) => w.on)) scene.camHold = hold.v;
       anim.t = u * anim.dur; anim.step(u);
+      hold.v = scene.camHold;
       const ms = u * anim.dur * (anim.moveFrac ? 1 : 1);
       for (const w of windows) {
         if (ms < w.a || ms > w.b) { if (w.on) { w.on = false; pawn.fx = null; scene.camHold = hold.v; scene.snapCamera = true; } continue; }
@@ -4618,7 +4620,7 @@ function legReplay(scene, anim, ev) {
         if (cam) { const e = apply(w.P, cam[0], cam[1], cam[2], 0), g = apply(w.P, cam[3], cam[4], cam[5], 0); scene.camHold = { x: e.x, y: e.y, z: e.z, tx: g.x, ty: g.y, tz: g.z, up: [cam[6], cam[7], cam[8]] }; scene.snapCamera = true; }
       }
     },
-    end() { if (anim.end) anim.end(); if (windows.some((w) => w.on)) { scene.camHold = hold.v; scene.snapCamera = true; } },
+    end() { if (windows.some((w) => w.on)) { scene.camHold = hold.v || null; scene.snapCamera = true; } if (anim.end) anim.end(); },
   };
   if (anim.cleanup) W.cleanup = anim.cleanup;
   return W;
@@ -4722,7 +4724,9 @@ function replay(scene, anim, ev) {
       // the game's own set piece (its models), on its own clock
       anim.t = Math.min(innerDur, tl * 1000);
       if (anim.useRecording && !st.used) { st.used = true; anim.useRecording(R, t0); } // (a set piece that plays its own models as recorded: the eruption's meteors)
+      scene.camHold = st.hold; // (the camera the set piece itself wants, under the recorded one: it can let go of a challenge's camera)
       if (anim.step) anim.step(Math.min(1, anim.t / innerDur));
+      st.hold = scene.camHold;
       if (key.startsWith('move.drop') && scene.hideFade) scene.hideFade(); // (the real game does not fade to black: it shows it)
       // the Miis, as recorded
       for (const q of parts) {
@@ -4780,12 +4784,12 @@ function replay(scene, anim, ev) {
     },
     end() {
       if (st.ended) return; st.ended = true;
+      scene.camHold = st.hold || null; scene.snapCamera = true; // (back to the camera the set piece wants: the recorded one is done)
       if (anim.step && anim.t < innerDur) anim.step(1);
       for (const q of parts) { q.p.fx = null; q.p.scale = 1; }
       for (const o of look) { o.p.recClip = null; o.p.recFace = null; }
       if (anim.end) anim.end();
       if (R.models && scene.recModel) for (const name of Object.keys(R.models)) scene.recModel(name, null);
-      scene.camHold = st.hold && st.hold !== scene.camHold ? st.hold : null; scene.snapCamera = true;
       if (key === 'ufo' && scene.ufoRec && scene.ufoRec.done) scene.ufoRec = null;
     },
   };
@@ -5270,6 +5274,8 @@ class ChallengeFX {
   }
 
   burst(at, n = 26) {
+    return; // (our own grey chips: the real game has none of them, so they are gone; the disc's break pieces and effects play instead)
+    // eslint-disable-next-line no-unreachable
     for (let i = 0; i < Math.min(n, this.chips.length); i++) {
       const m = this.chips[i], r = ((i * 37) % 11) / 11, a = i * 2.4;
       m.visible = true; m.position.set(at.x + Math.cos(a) * 1.2, at.y + 1 + r * 4, at.z + Math.sin(a) * 1.2); m.scale.set(1.4, 1.4, 1.4);

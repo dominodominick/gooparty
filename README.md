@@ -351,6 +351,18 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 109: the challenges' camera fixed
+
+I played real offline games against a CPU (a script drove them) through every challenge: the vine, the dragon wall
+(fireball and smash), the crates (swim and hop), the volcano-or-not (dodge and fall in), the spike ball (chase, pass,
+statue smashed) and the summit (miss and win).
+- **The camera no longer sticks.** Each challenge holds its own camera while you roll there. When a recorded moment
+  (the fireball, the knock-back, the smash, the swim, the hop...) ended, it put that camera back, and nothing let go
+  of it again. It stayed on the dragon wall, the pool or the summit through the CPU's turn, the next round and your
+  next roll. Now a recording ends on whatever camera the moment itself wanted, so once the challenge lets go the camera
+  follows the player again. A test covers this.
+- **The grey cubes are gone.** They flew off the fireball, the crates and the statues, and were our own invention.
+
 ## Build 108: the vine roll fixed
 
 - **The vine is a stop again, with its roll.** Build 107 dropped the stop, which was wrong. The real game rolls while

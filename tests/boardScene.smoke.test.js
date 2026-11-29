@@ -1123,6 +1123,20 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
   }
   a.step(1); a.end();
   assert.equal(p.fx, null); assert.equal(sc.camHold, null, 'the camera goes back to the board camera');
+  { // a challenge's camera that the set piece lets go of stays let go when its recording ends (it used to come back and stick)
+    at(sc.pawns[0], 'island', 24);
+    const fe = { t: 'space', slot: 0, fx: 'fireball', text: 'Fireball!', dur: 1500 };
+    sc.camHold = { x: 1, y: 2, z: 3, tx: 0, ty: 0, tz: 0 };
+    const inner2 = { t: 0, dur: 1500, step: (u) => { if (u > 0.5) sc.camHold = null; } }, a2 = replay(sc, inner2, fe);
+    assert.ok(a2 !== inner2, 'the fireball plays its recording');
+    for (const u of [0.2, 0.6, 1]) a2.step(u);
+    a2.end();
+    assert.equal(sc.camHold, null, "the challenge's camera does not come back after the recording");
+    sc.camHold = { x: 1, y: 2, z: 3, tx: 0, ty: 0, tz: 0 }; const keep = sc.camHold;
+    const a3 = replay(sc, { t: 0, dur: 1500, step() {} }, fe); a3.step(0.5); a3.step(1); a3.end();
+    assert.equal(sc.camHold, keep, 'one the set piece keeps comes back');
+    sc.camHold = null;
+  }
   // from a space without a recording (+4 from 56 in log 2... any): moved onto our start and end
   at(p, 'island', 66);
   const ev2 = { t: 'move', slot: 0, mode: 'spring', spring: 'blue', path: [67, 68, 69, 70].map((idx) => ({ track: 'island', idx })), count: { total: 4, dir: 'fwd' }, dur: 6000 };

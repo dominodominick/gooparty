@@ -471,6 +471,8 @@ export class ChallengeFX {
   }
 
   burst(at, n = 26) {
+    return; // (our own grey chips: the real game has none of them, so they are gone; the disc's break pieces and effects play instead)
+    // eslint-disable-next-line no-unreachable
     for (let i = 0; i < Math.min(n, this.chips.length); i++) {
       const m = this.chips[i], r = ((i * 37) % 11) / 11, a = i * 2.4;
       m.visible = true; m.position.set(at.x + Math.cos(a) * 1.2, at.y + 1 + r * 4, at.z + Math.sin(a) * 1.2); m.scale.set(1.4, 1.4, 1.4);
