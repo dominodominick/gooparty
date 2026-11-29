@@ -8,6 +8,7 @@ import {
   BoardGame, walkForward, walkBack, spacesToGo, rollDie, CURVE_MAX, TIERS, DUR, DROP, TIMING, SPIKE_START,
 } from '../js15/game/boardGame.js';
 import { mulberry32 } from '../js15/util/rng.js';
+import { walkMs, recordingMs } from '../js15/game/recPick.js';
 
 // ---------- data matches the wiki ----------
 assert.equal(ISLAND.length, 80);
@@ -193,13 +194,13 @@ for (const sl of [0, 1]) { const mv = r.events.find((e) => e.t === 'move' && e.s
 assert.equal(walkForward(g.positions[0], 1).end.idx, VOLCANO_CHALLENGE_IDX + 1, 'the next roll counts that space first');
 { // and that walk is an ordinary one: no extra time for the tunnel it has already come through
   const h = game(); h.positions[0] = { ...I(VOLCANO_CHALLENGE_IDX), across: true }; const res = roll(h, 2), mv = res.events.find((e) => e.t === 'move' && e.slot === 0);
-  assert.equal(mv.dur, 2 * DUR.walkStep + DUR.moveTail, 'two plain steps from the spot past the pit'); }
+  assert.equal(mv.dur, walkMs(h.positions[0] && { ...I(VOLCANO_CHALLENGE_IDX), across: true }, mv.path, () => null) + DUR.moveTail, 'two plain steps from the spot past the pit: each as long as the real run of it, no extra for the tunnel'); }
 assert.deepEqual(g.positions[2], I(70), 'players already past it are safe');
 assert.equal(g.spikeNeeds, SPIKE_START - 1);
 assert.ok(r.events.some((e) => e.t === 'move' && e.slot === 1 && e.with === true), 'they run at the same time as the roller');
 { const evs = r.events, mv0 = evs.findIndex((e) => e.t === 'move' && e.slot === 0), mv1 = evs.findIndex((e) => e.t === 'move' && e.slot === 1), cnt = evs.findIndex((e) => e.fx === 'spikeCount');
   assert.ok(mv1 === mv0 + 1, 'right after the roller\'s run (so they play together)');
-  assert.ok(cnt > mv1 && evs[cnt].from === SPIKE_START && evs[cnt].to === SPIKE_START - 1 && evs[cnt].dur === DUR.spikeCount, 'then the number beside the statue counts down'); }
+  assert.ok(cnt > mv1 && evs[cnt].from === SPIKE_START && evs[cnt].to === SPIKE_START - 1 && evs[cnt].dur === recordingMs('note.spikeCount', null, null, DUR.spikeCount), 'then the number beside the statue counts down (as long as the real one: its recording)'); }
 g = game(); g.spikeNeeds = 2; g.positions[0] = I(59); roll(g, 3); roll(g, 2);
 assert.ok(g.positions[0].idx > 61, 'needs only 2+ after enough failures');
 g = game(); for (let i = 0; i < SPIKE_START - 1; i++) { g.positions[0] = I(59); g.turn = 0; g.step = null; roll(g, 3); r = roll(g, 1); }
@@ -318,15 +319,16 @@ assert.equal(tg.requestStop(1), false, 'not your turn');
 tg.requestStop(0); tg.rng = scripted(dieR(2)); // lands on a plain space, so the turn passes on
 assert.ok(tg.update(tg.readyAt + 1).events.some((e) => e.t === 'diceStop'));
 const t0 = tg.readyAt;
-assert.ok(ev1(tg.update(t0), 'diceStart'));
-const dd = DUR.turnIntro;
+const r0 = tg.update(t0);
+assert.ok(ev1(r0, 'diceStart'));
+const dd = r0.events.find((e) => e.t === 'turnStart').dur; // (the turn start: as long as the real one, its recording)
 assert.equal(tg.update(t0 + dd + TIMING.npcRoll - 5), null, 'CPU lets the dice spin a moment (after the fade intro)');
 assert.ok(tg.update(t0 + dd + TIMING.npcRoll + 5).events.some((e) => e.t === 'diceStop'), 'then stops them');
 // a human who walks away does not freeze the game
 const afk = new BoardGame({ slots: [0, 1], rng: mulberry32(2), isNpc: () => false });
 afk.start(0); afk.order = [0, 1]; afk.turn = 0;
-const a0 = afk.readyAt; afk.update(a0);
-assert.ok(afk.update(a0 + DUR.turnIntro + TIMING.autoStop + 1).events.some((e) => e.t === 'diceStop'));
+const a0 = afk.readyAt, ai = afk.update(a0).events.find((e) => e.t === 'turnStart').dur;
+assert.ok(afk.update(a0 + ai + TIMING.autoStop + 1).events.some((e) => e.t === 'diceStop'));
 // a stop pressed outside a roll is ignored (can't pre-stop the next dice)
 assert.equal(afk.requestStop(afk.current()), false);
 
@@ -553,10 +555,11 @@ for (let i = 1; i < V.length; i++) {
   const wonders = (e) => e.filter((x) => x.t === 'space' && x.wonder).map((x) => x.wonder);
   const land = (bg, slot, pos) => { const e = []; bg.positions[slot] = { ...pos }; bg._landing(slot, pos, e); return e; };
   const stop = (bg, slot = 0) => { bg.phase = 'rolling'; bg.turn = slot; return bg._resolveRoll(0).events; };
-  let bg = make(); assert.deepEqual(wonders(land(bg, 0, I(at('plus4')))), [[0]], 'a blue spring: they look around first');
-  bg = make(); assert.deepEqual(wonders(land(bg, 0, I(at('minus4')))), [], 'not before a red spring');
-  bg = make(); assert.deepEqual(wonders(land(bg, 0, I(at('skull')))), [[0]], 'the skull (into the volcano)');
-  bg = make(); assert.deepEqual(wonders(land(bg, 0, { track: 'volcano', idx: VOLCANO.findIndex((n) => n.type === 'shout') })), [[0]], 'the ! space (out of the volcano)');
+  const lands = (e) => e.filter((x) => x.t === 'space' && x.land).map((x) => x.land);
+  let bg = make(); assert.deepEqual(lands(land(bg, 0, I(at('plus4')))), ['plus4'], 'a blue spring: arriving plays the real game (it looks round in it)');
+  bg = make(); assert.deepEqual(lands(land(bg, 0, I(at('minus4')))), ['minus4'], 'a red spring too');
+  bg = make(); assert.deepEqual(lands(land(bg, 0, I(at('skull')))), ['skull'], 'the skull (into the volcano)');
+  bg = make(); assert.deepEqual(lands(land(bg, 0, { track: 'volcano', idx: VOLCANO.findIndex((n) => n.type === 'shout') })), ['shout'], 'the ! space (out of the volcano)');
   bg = make(); bg.positions[1] = I(at('ufo') + 6); land(bg, 0, I(at('ufo'))); { const e = stop(bg), w = wonders(e), up = e.filter((x) => x.t === 'ufo' && x.phase === 'up').map((x) => x.slot); assert.ok(w.length === 1 && w[0].length === 2 && w[0][0] === 0 && w[0][1] !== 0, 'the UFO: both of them'); assert.deepEqual(up, w[0], 'both, before each is beamed up'); }
   bg = make(); bg.positions[1] = I(at('tornado') + 3); bg.positions[2] = { track: 'volcano', idx: 2 }; bg.positions[3] = { track: 'volcano', idx: 2 };
   land(bg, 0, I(at('tornado'))); assert.deepEqual(wonders(stop(bg)), [[1]], 'the tornado: the one it sweeps back');
@@ -583,7 +586,7 @@ for (let i = 1; i < V.length; i++) {
     assert.ok(!e.some((x) => x.t === 'broken'), 'not smashed before they go on'); assert.ok(e.some((x) => x.t === 'move' && x.slot === 0));
     const r = bg._commit(0, e, done); const k = r.events.findIndex((x) => x.t === 'broken');
     assert.ok(k > r.events.findIndex((x) => x.t === 'move'), 'it breaks after they have gone on');
-    assert.equal(r.events[k].later, true); assert.equal(r.events[k].challenge, 'spike'); assert.equal(r.events[k].dur, D.spikeBreak);
+    assert.equal(r.events[k].later, true); assert.equal(r.events[k].challenge, 'spike'); assert.equal(r.events[k].dur, recordingMs('smash.spike', null, null, D.spikeBreak), 'as long as the real one (its recording)');
     assert.equal(bg.pendingBreak, null); }
   // ... and with a 1v1 to pick first: not until the turn is over
   bg = make(); { const s = at('spike'), mg = at('mg11'); bg.positions[0] = I(s); bg.phase = 'rolling';
@@ -596,7 +599,7 @@ for (let i = 1; i < V.length; i++) {
     assert.deepEqual([...e[k].slots].sort(), [0, 1], 'the roller and whoever is on the stretch (not below it, not beside them on the star)'); assert.ok(e[k].dur > 500, 'as long as the real fright (its recording)'); }
   // the summit: kicked open before the walk up and the win; a miss is shown
   bg = make(); { bg.positions[0] = I(FINAL_IDX); const { e } = single(bg, 0, 'final', 6); const t = e.map((x) => x.t);
-    assert.ok(t.indexOf('broken') >= 0 && t.indexOf('broken') < t.indexOf('move') && t.indexOf('move') < t.indexOf('win'), 'kick, walk up, win');
+    assert.ok(t.indexOf('broken') >= 0 && t.indexOf('broken') < t.indexOf('win') && t.indexOf('move') < 0, 'kick, then the win (its recording walks them in through the gate)');
     assert.equal(e[t.indexOf('broken')].challenge, 'final'); assert.equal(e[t.indexOf('broken')].dur, D.gate); }
   bg = make(); { bg.positions[0] = I(FINAL_IDX); const { e } = single(bg, 0, 'final', 3); const n = e.find((x) => x.t === 'space');
     assert.equal(n.fx, 'finalFail'); assert.ok(n.dur > 1000, 'as long as the real miss (its recording)'); assert.ok(!e.some((x) => x.t === 'broken')); }

@@ -25,7 +25,7 @@ import { STATUES } from '../world/statueData.js';
 import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
 import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
-import { replay, loadRecordings, fitLegs } from './replay.js';
+import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
 // The 3D board. Everything the host decides arrives as "events" (roll, move, space, win...)
 // and this scene just plays them back. It never decides anything itself.
@@ -535,6 +535,11 @@ export class BoardScene {
 
   startNext() {
     const ev = this.queue.shift();
+    this.lastEv = ev; // (what is playing: for the test scripts)
+    if (!['diceStart', 'diceStop', 'choiceStart', 'choiceStop'].includes(ev.t) && this.recHold) { // (the roll's recorded pose and camera: until something else happens)
+      if (this.camHold && this.camHold === this.recHold.cam) this.camHold = null; // (its camera goes with it)
+      this.recHold = null;
+    }
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
     switch (ev.t) {
       case 'roundStart': {
@@ -588,6 +593,7 @@ export class BoardScene {
         this.applyControl({ type: 'roll', slot: ev.slot, dice: ev.dice, label: ev.label, landed: ev.landed, wheel: ev.wheel });
         this.setBanner(this.controlBanner(this.control));
         this.fx.begin(ev.slot); // a challenge space: the camera stays put and the vine swings
+        this.holdRoll(ev.slot, ev.wheel ? 'land' : 'roll'); // (the UFO's and the tornado's wheel: they stand as on arriving there)
         this.anim = { t: 0, dur: 0 };
         break;
       }
@@ -595,6 +601,7 @@ export class BoardScene {
         this.applyControl({ type: 'choose', slot: ev.slot, label: ev.label, options: ev.options, slots: ev.slots, places: ev.places });
         this.setBanner(this.controlBanner(this.control));
         this.fx.begin(ev.slot);
+        if (this.pawns[ev.slot] && this.pawns[ev.slot].track === 'island' && this.pawns[ev.slot].idx === CRATES_IDX) this.holdRoll(ev.slot); // (at the crates: standing as the real game had them while they pick)
         this.anim = { t: 0, dur: 0 };
         break;
       }
@@ -602,7 +609,7 @@ export class BoardScene {
       case 'space': {
         if (ev.fx === 'crates') this.cratePick = `${ev.picked ? 'B' : 'C'}${(ev.hit | 0) + 1}`; // (crates or barrels, and which one gives way: its recording)
         this.setBanner(this.fillNames(ev.text));
-        for (const w of ev.wonder || []) if (this.pawns[w]) this.pawns[w].wonder = true; // (they look around until it happens to them)
+        if (!recordingsLoaded()) for (const w of ev.wonder || []) if (this.pawns[w]) this.pawns[w].wonder = true; // (they look around until it happens to them: only without the recordings, which have the real look round)
         const show = ev.fx ? this.fx.playNote(ev, this.pawns[ev.slot]) : null; // fireball, pit, crates
         this.anim = show || { t: 0, dur: ev.dur };
         const end = this.anim.end;
@@ -642,7 +649,7 @@ export class BoardScene {
     if (this.anim) { // the real game's recording of this moment, if there is one (replay.js); otherwise its sequence (director.js)
       const r = replay(this, this.anim, ev);
       if (r !== this.anim) this.anim = r;
-      else if (this.anim.dur > 0 && !this.anim.moment) this.anim = direct(this, this.anim, ev);
+      else if (this.anim.dur > 0 && !this.anim.moment && (!recordingsLoaded() || this.seqEdit || this.seqRecord)) this.anim = direct(this, this.anim, ev); // (the old sequences only without the recordings)
     }
   }
 
@@ -650,6 +657,54 @@ export class BoardScene {
   stopWondering(slot) { const p = this.pawns && this.pawns[slot]; if (p) p.wonder = false; }
 
   /** Between turns: fade to black, show whose turn it is, fade back in. The camera cuts while it's black. */
+  /**
+   * While the dice spin: the roller as the real game recorded them rolling on that space (pm011_07; eager at the dragon
+   * wall and the summit, nervous at the volcano-or-not), where they stood, and its camera. One made on another space is
+   * set down on theirs, turned along the board. The vine has its own (the swing).
+   */
+  holdRoll(slot, kind = 'roll') {
+    const p = this.pawns && this.pawns[slot];
+    if (!p) return;
+    if (this.recHold && this.recHold.slot === slot) return; // (more dice after doubles: the same roll goes on)
+    const nodes = p.track === 'volcano' ? VOLCANO : ISLAND, type = nodes[p.idx] && nodes[p.idx].type;
+    if (p.track === 'island' && type === 'vine' && !p.across) return;
+    const from = `${p.track === 'volcano' ? 'V' : 'I'}${p.idx}`, h = holdRecording(kind === 'land' ? `land.${type}` : 'roll', from);
+    if (!h) return;
+    this.recHold = { slot, h, t: 0, xf: this.holdXf(h, p) };
+    if (this.fx) this.fx.walkTo = null; // (they stand where the real one stood: nothing of ours walks them there)
+  }
+
+  /** Doubles: the real game's fist pump and smile (recorded), then standing while the bonus die spins. */
+  holdDoubles(slot) {
+    const r = this.recHold, p = this.pawns && this.pawns[slot];
+    if (!r || r.slot !== slot || !p) return false;
+    const h = holdRecording('doubles', `${p.track === 'volcano' ? 'V' : 'I'}${p.idx}`);
+    if (!h) return false;
+    this.recHold = { slot, h, t: 0, xf: this.holdXf(h, p), cut: true }; // (then they stand as recorded while the bonus die spins)
+    return true;
+  }
+
+  /** A held recording made on another space: set down on this one, turned the way the board goes here. */
+  holdXf(h, p) {
+    if (h.same || !h.from) return null;
+    const tr = h.from[0] === 'V' ? 'volcano' : 'island', ri = Number(h.from.slice(1)), P = this.pos[tr], Q = this.pos[p.track];
+    const o = P && P[ri], o2 = P && (P[ri + 1] || P[ri - 1]), to = Q && Q[p.idx], to2 = Q && (Q[p.idx + 1] || Q[p.idx - 1]);
+    const sg = P && P[ri + 1] ? 1 : -1, sg2 = Q && Q[p.idx + 1] ? 1 : -1;
+    if (!o || !o2 || !to || !to2) return null;
+    return { o, to, rot: Math.atan2(sg2 * (to2.x - to.x), sg2 * (to2.z - to.z)) - Math.atan2(sg * (o2.x - o.x), sg * (o2.z - o.z)) };
+  }
+
+  tickRecHold(dt) {
+    let r = this.recHold;
+    if (!r) return;
+    r.t += dt;
+
+    const p = this.pawns && this.pawns[r.slot];
+    if (p) posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
+    const c = moveCam(r.h.cam(r.t), r.xf);
+    if (c) { if (!r.cut) { r.cut = true; this.snapCamera = true; } this.camHold = c; r.cam = c; }
+  }
+
   beginTurnStart(ev) {
     const fade = app.ui.querySelector('#fade'), nm = app.ui.querySelector('#fadeName');
     const c = PLAYER_COLORS[ev.slot];
@@ -657,12 +712,13 @@ export class BoardScene {
     this.clearBanner();
     if (this.fx) this.fx.reset();
     const blackIn = this.blackIn; this.blackIn = false; // coming straight from the black round screen: no fade-in
+    const real = hasRecording('turn.start'); // (the real game simply cuts to the roller: its recording plays the camera and them)
     const a = { t: 0, dur: ev.dur, cut: false };
     a.step = (u) => {
-      const o = blackIn ? (u < 0.675 ? 1 : 1 - (u - 0.675) / 0.325) : u < 0.175 ? u / 0.175 : u < 0.675 ? 1 : 1 - (u - 0.675) / 0.325;
+      const o = real ? (blackIn ? Math.max(0, 1 - u / 0.15) : 0) : blackIn ? (u < 0.675 ? 1 : 1 - (u - 0.675) / 0.325) : u < 0.175 ? u / 0.175 : u < 0.675 ? 1 : 1 - (u - 0.675) / 0.325;
       fade.style.opacity = String(clamp01(o));
       nm.style.opacity = String(clamp01(o));
-      if (!a.cut && u >= 0.2) { a.cut = true; this.camSlot = ev.slot; this.snapCamera = true; this.clearDice(); this.staged = true; this.shownTurn = ev.slot; this.refreshHud(); }
+      if (!a.cut && (u >= 0.2 || real)) { a.cut = true; this.camSlot = ev.slot; this.snapCamera = true; this.clearDice(); this.staged = true; this.shownTurn = ev.slot; this.refreshHud(); }
     };
     a.end = () => { fade.style.opacity = '0'; nm.style.opacity = '0'; this.camSlot = ev.slot; };
     return a;
@@ -674,9 +730,11 @@ export class BoardScene {
     this.clearBanner(); this.clearDice(); this.setCounter(null);
     this.holdHud = true; this.shownTurn = null; this.refreshHud(); // the next round's order and dice tiers are not shown until the round starts
     const a = { t: 0, dur: ev.dur, cut: false };
+    const real = recordingsLoaded(); // (the real game has no flight round the island here: it goes to the minigame. Black.)
     a.step = (u) => {
-      const o = u < 0.07 ? u / 0.07 : u < 0.14 ? 1 - (u - 0.07) / 0.07 : u < 0.93 ? 0 : (u - 0.93) / 0.07;
+      const o = real ? clamp01(u / 0.07) : u < 0.07 ? u / 0.07 : u < 0.14 ? 1 - (u - 0.07) / 0.07 : u < 0.93 ? 0 : (u - 0.93) / 0.07;
       fade.style.opacity = String(clamp01(o));
+      if (real) return;
       if (!a.cut && u >= 0.08) { a.cut = true; this.flying = true; }
       if (this.flying) {
         const v = clamp01((u - 0.07) / 0.86), ang = -0.6 + v * Math.PI * 2 * 1.05;
@@ -884,7 +942,7 @@ export class BoardScene {
       if (!a.shown && u > 0.6) {
         a.shown = true;
         const roller = this.pawns && this.pawns[ev.slot];
-        if (ev.partial && roller) roller.after = { clip: 'pm000_07', face: 1, left: 1.05 }; // doubles: a fist pump and a smile (pm000_07, as the real game)
+        if (ev.partial && roller && !this.holdDoubles(ev.slot)) roller.after = { clip: 'pm000_07', face: 1, left: 1.05 }; // doubles: a fist pump and a smile (pm000_07, as the real game: its recording)
         if (ev.wheel) this.setBanner(`${esc(this.nameOf(ev.wheel.target))}<small>${ev.total ? `Back ${ev.total} spaces!` : 'is picked!'}</small>`);
         else this.setBanner(ev.partial
           ? `${esc(this.nameOf(ev.slot))} rolled ${ev.total}<small>Doubles! One more die to stop.</small>`
@@ -1003,6 +1061,7 @@ export class BoardScene {
       const total = legs.reduce((x, l) => x + l.ms, 0);
       if (total > a.dur && total < a.dur * 1.5) a.dur = total; // (a little over the host's estimate: the real game's timings are kept, the next event waits; far over, it is hurried)
       const moveFrac = Math.min(1, total / Math.max(1, a.dur));
+      a.moveFrac = moveFrac; a.legsTotal = total; // (replay.js plays the recorded legs on the same clock)
       if (count) this.setCounter(count, count.total);
       if (count && count.dir === 'back' && !this.camHold && !ev.side) { // running backwards: cut to a camera in front of the pawn and let it run towards it; nothing spins
         const dx = B.x - A.x, dz = B.z - A.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
@@ -1177,6 +1236,7 @@ export class BoardScene {
     this.t += dt;
     this.tickAnim(dt);
     if (this.fx) this.fx.update(dt);
+    this.tickRecHold(dt);
     this.updateDice(dt);
     if (this.wheel && !this.wheel.landing) this.wheel.theta += 6.5 * dt; // spins until somebody presses Stop
     this.drawWheel();
@@ -1196,6 +1256,7 @@ export class BoardScene {
   }
 
   tickAnim(dt) {
+    if (!this.anim && this.queue.length && this.queue[0].moment === 'game.start' && recordingsPending() && (this.recWait = (this.recWait || 0) + dt) < 8) return; // (wait a moment for the real game's recordings: the game's start is one)
     if (!this.anim) {
       while (!this.anim && this.queue.length) this.startNext(); // events with nothing to show are skipped
       if (!this.anim) { if (!this.idle) this.syncIdle(); return; }

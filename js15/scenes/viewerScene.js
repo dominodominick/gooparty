@@ -183,7 +183,7 @@ export class ViewerScene extends BoardScene {
       'game.start': () => { at(0); put(1, 0); put(2, 0); put(3, 0); this.demo.push(game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], moment: 'game.start', dur: DUR.round })); },
       'move.spring.green.back': () => { const s = stopOf('mg11') + 4; at(s); this.demo.push(move({ t: 'move', slot: 0, mode: 'spring', spring: 'green', path: walkBack({ track: 'island', idx: s }, 7).path, count: { total: 7, dir: 'back' }, dur: DUR.spring })); },
       'minigame.rest': () => { const s = stopOf('mgRest'); at(s); put(1, s - 2); put(2, s - 5); put(3, s + 3); this.demo.push(game({ t: 'minigame', kind: 'rest', slot: 0, dur: DUR.minigame })); },
-      'win': () => { const s = stopOf('final'); at(s); put(1, s - 4); put(2, s - 9); put(3, s - 14); this.demo.push(move(walk(s, 1, 'walk')), game({ t: 'win', slot: 0, dur: 3000 })); },
+      'win': () => { const s = stopOf('final'); at(s); put(1, s - 4); put(2, s - 9); put(3, s - 14); this.demo.push(game({ t: 'win', slot: 0, dur: 3000 })); },
     };
     // landing on each kind of space: its note, as the game shows it
     for (const type of new Set([...ISLAND.map((n) => n.type), 'shout', 'exit'])) {
@@ -220,7 +220,7 @@ export class ViewerScene extends BoardScene {
       return { t: 'move', slot: 0, mode: 'fly', statue: color, path: w.path, count: { total: n, dir: color === 'blue' ? 'fwd' : 'back' }, dur: DUR.statueThrow }; };
     const spring = (slot, from, n, color) => { const path = []; const st = n > 0 ? 1 : -1; for (let i = 1; i <= Math.abs(n); i++) path.push({ track: 'island', idx: from + i * st }); return { t: 'move', slot, mode: 'spring', spring: color, path, count: { total: Math.abs(n), dir: n > 0 ? 'fwd' : 'back' }, dur: DUR.spring }; };
     const look = (...slots) => () => { for (const s of slots) if (this.pawns[s]) this.pawns[s].wonder = true; return { t: 0, dur: DUR.wonder, ev: { t: 'space', slot: slots[0], wonder: slots, dur: DUR.wonder } }; }; // ("what is about to happen?" while the banner shows, as in a game)
-    const rolling = (slot, ms = 1800) => () => { this.fx.begin(slot); return { t: 0, dur: ms, end: () => { if (this.pawns[slot]) this.pawns[slot].rollClip = null; } }; }; // (eager, or puzzled at the spike ball)
+    const rolling = (slot, ms = 1800) => () => { this.fx.begin(slot); this.holdRoll(slot); return { t: 0, dur: ms, end: () => { if (this.pawns[slot]) this.pawns[slot].rollClip = null; if (this.recHold) { if (this.camHold === this.recHold.cam) this.camHold = null; this.recHold = null; } } }; }; // (the real game's roll there: its recording)
     const tag = (a, ev) => { if (a) a.ev = ev; return a; }; // (which moment a set piece is: its recording plays over it)
     const done = () => () => { this.fx.release(); this.camHold = null; return { t: 0, dur: 0 }; };
     const game = (ev) => () => { this.queue.unshift(ev); this.startNext(); const a = this.anim; this.anim = null; return a || { t: 0, dur: 1 }; }; // (the game's own event, as a game plays it)
@@ -258,7 +258,7 @@ export class ViewerScene extends BoardScene {
         if (next !== n) this.demo.push(() => this.fx.playNote({ fx: 'spikeCount', from: n, to: next, dur: DUR.spikeCount }, p));
       }],
       ['Spike statue passed', () => { const s = stopOf('spike'), p = at(s); this.demo.push(rolling(0), move(walk(s, 3, 'walk')), () => ({ t: 0, dur: 900 }), () => this.fx.brokenAnim({ challenge: 'spike', slot: 0, later: true, dur: DUR.spikeBreak }, p), done()); }], // rolled high enough: on at once; the statue breaks once the turn is over
-      ['Summit: gate kicked open (win)', () => { const s = stopOf('final'), p = at(s); this.demo.push(rolling(0), () => tag(this.fx.brokenAnim({ challenge: 'final', slot: 0, dur: DUR.gate }, p), { t: 'broken', challenge: 'final', slot: 0, dur: DUR.gate }), move(walk(s, 1, 'walk')), game({ t: 'win', slot: 0, dur: recordingMs('win', 'I78', null, 2200) }), () => { p.cheer = null; for (const o of Object.values(this.pawns)) o.cheer = null; return { t: 0, dur: 0 }; }, done()); }], // (the real ending: its recording)
+      ['Summit: gate kicked open (win)', () => { const s = stopOf('final'), p = at(s); this.demo.push(rolling(0), () => tag(this.fx.brokenAnim({ challenge: 'final', slot: 0, dur: DUR.gate }, p), { t: 'broken', challenge: 'final', slot: 0, dur: DUR.gate }), game({ t: 'win', slot: 0, dur: recordingMs('win', 'I78', null, 2200) }), () => { p.cheer = null; for (const o of Object.values(this.pawns)) o.cheer = null; return { t: 0, dur: 0 }; }, done()); }], // (the real ending: its recording)
       ['Game start', () => { at(0); for (const k of [0, 1, 2, 3]) { const p = this.pawns[k]; if (!p) continue; const q = this.nodeXYZ('island', 0, k); Object.assign(p, { track: 'island', idx: 0, x: q.x, y: q.y, z: q.z, scale: 1, fx: null }); p.group.visible = true; this.place(p); }
         this.demo.push(game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], moment: 'game.start', dur: recordingMs('game.start', null, null, DUR.round) })); }], // (everyone on the start space cheers: the real game's start)
       ['1 vs 1 space', () => { const s = stopOf('mg11'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs 1!', land: 'mg11', dur: recordingMs('land.mg11', `I${s}`, null, DUR.banner) })); }],

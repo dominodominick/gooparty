@@ -24,7 +24,7 @@ const st = async () => p.evaluate(async () => { try {
   const P = s.pawns[0], c = s.camera.position, h = s.camHold, ctl = s.control;
   const ban = (app.ui.querySelector('.banner, #banner') || {}).textContent || '';
   return { cam: [c.x, c.y, c.z].map((v) => +v.toFixed(1)), hold: h ? [h.x, h.y, h.z].map((v) => +(+v).toFixed(1)) : null, me: `${P.track}${P.idx}`, meXYZ: [P.x, P.y, P.z].map((v) => +v.toFixed(1)),
-    anim: s.anim ? (s.anim.ev ? s.anim.ev.t + (s.anim.ev.mode ? ':' + s.anim.ev.mode : '') + (s.anim.ev.fx ? ':' + s.anim.ev.fx : '') : 'anim') + (s.anim.replayed ? ' REC ' + s.anim.replayed.key : '') : '-',
+    anim: s.anim ? ((e) => e ? e.t + (e.mode ? ':' + e.mode : '') + (e.fx ? ':' + e.fx : '') + (e.land ? ':land.' + e.land : '') + (e.moment ? ':' + e.moment : '') : 'anim')(s.lastEv) + (s.anim.replayed ? ' REC ' + s.anim.replayed.key : ' OWN') : (s.recHold ? 'HOLD ' + s.recHold.h.src : '-'),
     q: s.queue.length, ctl: ctl ? `${ctl.type}:${ctl.slot}${ctl.purpose ? ':' + ctl.purpose : ''}` : null, step: g.step ? `${g.step.kind}:${g.step.purpose || ''}` : null, cur: g.current(), pos: g.positions[0] ? `${g.positions[0].track}${g.positions[0].idx}` : null,
     ban: ban.trim().slice(0, 60), clip: (P.fx && P.fx.clip) || (P.wp && P.wp.clip) || '', canStop: s.canStop(), canChoose: s.canChoose ? s.canChoose() : false, devReady: s.devReady(), fxActive: s.fx.active ? s.fx.active.kind : null };
 } catch (e) { return { err: String(e.stack).slice(0, 300) }; } });

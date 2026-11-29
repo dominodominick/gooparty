@@ -21,12 +21,15 @@ let DATA = null, loading = null;
 export function loadRecordings() {
   if (DATA || loading) return loading || Promise.resolve(true);
   if (typeof fetch !== 'function') return Promise.resolve(false);
-  loading = fetch(`${MII_BASE}clips/recordings.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.rec) DATA = j.rec; return !!DATA; }).catch(() => false);
+  loading = fetch(`${MII_BASE}clips/recordings.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.rec) DATA = j.rec; settled = true; return !!DATA; }).catch(() => { settled = true; return false; });
   return loading;
 }
 /** For tests: use these recordings. */
 export function setRecordings(rec) { DATA = rec; }
 export const recordingsLoaded = () => !!DATA;
+let settled = false;
+/** Still fetching the recordings (worth waiting a moment for). */
+export const recordingsPending = () => !DATA && !!loading && !settled;
 
 const D2R = Math.PI / 180;
 const spaceName = (track, idx) => (track && idx != null ? `${track === 'volcano' ? 'V' : 'I'}${idx}` : null);
@@ -35,6 +38,7 @@ const spaceName = (track, idx) => (track && idx != null ? `${track === 'volcano'
 export function recKeyOf(ev) {
   if (!ev) return '';
   if (ev.recKey) return REC_INDEX[ev.recKey] ? ev.recKey : ''; // (the event names its recording: a minigame's result)
+  if (ev.t === 'turnStart') return REC_INDEX['turn.start'] ? 'turn.start' : ''; // (the turn camera cuts to whoever is to roll)
   if (ev.t === 'space' && ev.land && !ev.fx) return REC_INDEX[`land.${ev.land}`] ? `land.${ev.land}` : ''; // (landing on a 1 vs 1 or 1 vs Rest space)
   if (ev.t === 'ufo') return 'ufo';
   if (ev.t === 'move' && ev.mode === 'fly' && ev.dino) return `move.fly.${ev.dino}`;
@@ -107,6 +111,17 @@ function placement(E, ourA, ourB, sameSpaces) {
   if (ourB) { const tb = turn(E.b.x, E.b.z); fix = { x: ourB.x - (tb.x + sh.x), y: ourB.y - (E.b.y + sh.y), z: ourB.z - (tb.z + sh.z) }; }
   return { rot, c, s, turn, sh, fix };
 }
+/** How much the board's way on space `ours` is turned from its way on `recorded` ('I12', 'V3'). */
+export function boardTurn(scene, recorded, ours) {
+  const at = (n) => { const tr = n[0] === 'V' ? 'volcano' : 'island', i = Number(n.slice(1)), L = scene.pos && scene.pos[tr]; if (!L || !L[i]) return null; const a = L[i], b = L[i + 1] || L[i - 1], sg = L[i + 1] ? 1 : -1; return b ? Math.atan2(sg * (b.x - a.x), sg * (b.z - a.z)) : null; };
+  const r = at(recorded), o = at(ours);
+  return r == null || o == null ? 0 : o - r;
+}
+function turned(P, E, rot) {
+  if (!rot) return P;
+  const c = Math.cos(rot), s = Math.sin(rot);
+  return { ...P, rot, c, s, turn: (x, z) => ({ x: E.a.x + (x - E.a.x) * c + (z - E.a.z) * s, z: E.a.z - (x - E.a.x) * s + (z - E.a.z) * c }) };
+}
 function apply(P, x, y, z, w) {
   if (!P) return { x, y, z };
   const q = P.turn(x, z);
@@ -129,14 +144,78 @@ function choose(key, from, to, otherFrom) {
  */
 export function fitLegs(scene, ev, legs) {
   if (!DATA || !legs || scene.noReplay) return;
-  for (const lg of legs) {
-    let key = null, from = null;
+  const n = legs.reduce((x, l) => x + (l.steps || 0), 0);
+  let k = 0, prevStep = false;
+  legs.forEach((lg, i) => {
+    let key = null, from = null, to = null;
     if (lg.kind === 'crates' && !ev.swim) { key = 'leg.crates'; from = scene.cratePick ? scene.cratePick[0] : null; }
-    if (!key || !REC_INDEX[key]) continue;
-    const pick = choose(key, from, null, null);
-    if (!pick) continue;
+    else if (lg.span && ev.mode === 'walk' && lg.steps === 1 && lg.kind !== 'swing') { // a step of a run: the real game's run of that step
+      const last = k + 1 >= n, first = k === 0 || !prevStep;
+      key = `step.${first && last ? 'single' : first ? 'start' : last ? 'end' : 'mid'}`; [from, to] = lg.span;
+    }
+    const stepped = !!key && key.startsWith('step.');
+    k += lg.steps || 0; prevStep = stepped;
+    if (!key || !REC_INDEX[key]) return;
+    const pick = choose(key, from, to, null);
+    if (!pick) return;
     lg.ms = pick.rec.len * 1000; lg.rec = pick;
-  }
+    if (stepped) { // (moved onto our step: from where we stand to where the step ends, turned onto it if it is another step)
+      const w = pick.rec.who[0];
+      lg.recA = lg.pose(0); lg.recB = lg.pose(1); lg.recSame = w.from === from && w.to === to;
+    }
+  });
+}
+
+/** Is there a recording of `key`? */
+export const hasRecording = (key) => !!(DATA && DATA[key] && DATA[key].length);
+
+/**
+ * A pose to hold, as recorded (`roll`: the pose and the camera while the dice spin), for a Mii on space `from`. Past its
+ * end it holds the last place and camera and the clip plays on. Returns null without one.
+ *   { src, len, sample(t): { x, y, z, rx, ry, rz, clip, clipF, face }, cam(t) }
+ */
+export function holdRecording(key, from) {
+  if (!DATA || !DATA[key]) return null;
+  const pick = choose(key, from, null, null);
+  if (!pick) return null;
+  const R = pick.rec, q = R.who[0], same = q.from === from;
+  const end = Math.max(0.05, R.len - 0.05); // (the last moment before they move off)
+  return {
+    src: R.src, len: R.len, same, from: q.from,
+    sample(t) {
+      const tt = Math.min(t, end), k = keyAt(q.k, tt); if (!k) return null;
+      const c = clipAt(q.c, Math.min(t, end)), f = faceAt(q.f, tt);
+      return { x: k[0], y: k[1], z: k[2], rx: k[3], ry: k[4], rz: k[5], clip: c ? c.clip : 'pm011_08', clipF: c ? c.f + Math.max(0, t - end) * 60 : null, face: f == null ? 0 : f };
+    },
+    cam(t) { const c = keyAt(R.cam, Math.min(t, end)); return c ? { x: c[0], y: c[1], z: c[2], tx: c[3], ty: c[4], tz: c[5], up: [c[6], c[7], c[8]] } : null; },
+  };
+}
+
+/**
+ * Moving a recorded pose made on another space onto ours: turned by `rot` about the recorded space `o` and set down on
+ * ours `to` (the way along the board turned onto ours). xf = { o, to, rot }.
+ */
+export function moveSample(smp, xf) {
+  if (!smp || !xf) return smp;
+  const c = Math.cos(xf.rot), s = Math.sin(xf.rot), dx = smp.x - xf.o.x, dz = smp.z - xf.o.z;
+  return { ...smp, x: xf.to.x + dx * c + dz * s, y: smp.y + xf.to.y - xf.o.y, z: xf.to.z - dx * s + dz * c, ry: smp.ry + xf.rot / D2R };
+}
+export function moveCam(cam, xf) {
+  if (!cam || !xf) return cam;
+  const e = moveSample({ x: cam.x, y: cam.y, z: cam.z, ry: 0 }, xf), g = moveSample({ x: cam.tx, y: cam.ty, z: cam.tz, ry: 0 }, xf);
+  const c = Math.cos(xf.rot), s = Math.sin(xf.rot), u = cam.up || [0, 1, 0];
+  return { x: e.x, y: e.y, z: e.z, tx: g.x, ty: g.y, tz: g.z, up: [u[0] * c + u[2] * s, u[1], -u[0] * s + u[2] * c] };
+}
+
+/** Put a pawn in a recorded pose (a sample from holdRecording / vineRecording). */
+export function posePawn(scene, pawn, smp) {
+  if (!pawn || !smp) return;
+  const ry = smp.ry * D2R;
+  pawn.x = smp.x; pawn.y = smp.y; pawn.z = smp.z;
+  pawn.fx = { x: smp.x, y: smp.y, z: smp.z, yaw: ry, raw: true, clip: smp.clip, clipF: smp.clipF, face: smp.face, groundY: null };
+  if ((Math.abs(smp.rx) > 1e-3 || Math.abs(smp.rz) > 1e-3) && scene.T && scene.T.Quaternion) pawn.fx.quat = new scene.T.Quaternion().setFromEuler(new scene.T.Euler(smp.rx * D2R, ry, smp.rz * D2R, 'ZYX'));
+  pawn.faceYaw = ry; pawn.yaw = ry;
+  if (scene.place) scene.place(pawn);
 }
 
 /**
@@ -170,7 +249,14 @@ function legReplay(scene, anim, ev) {
   const pawn = scene.pawns && scene.pawns[ev.slot];
   if (!pawn) return anim;
   const windows = []; let at = 0;
-  for (const lg of anim.legs) { if (lg.rec) windows.push({ a: at, b: at + lg.ms, R: lg.rec.rec, P: null }); at += lg.ms; }
+  for (const lg of anim.legs) {
+    if (lg.rec) {
+      const R = lg.rec.rec, E = lg.recA ? ends(R.who[0].k) : null;
+      const P = E ? placement(E, lg.recA, lg.recB, lg.recSame) : null; // (a step: moved onto ours; the vine and the crates: where they are)
+      windows.push({ a: at, b: at + lg.ms, R, P, mv: P ? moving(R.who[0].k, E) : null });
+    }
+    at += lg.ms;
+  }
   if (!windows.length) return anim;
   const hold = { v: scene.camHold }; // (the camera the move itself wants: it can let go of a challenge's camera as it goes)
   const W = {
@@ -179,13 +265,14 @@ function legReplay(scene, anim, ev) {
       if (windows.some((w) => w.on)) scene.camHold = hold.v;
       anim.t = u * anim.dur; anim.step(u);
       hold.v = scene.camHold;
-      const ms = u * anim.dur * (anim.moveFrac ? 1 : 1);
+      const ms = anim.legsTotal != null ? Math.min(1, u / Math.max(1e-6, anim.moveFrac)) * anim.legsTotal : u * anim.dur;
       for (const w of windows) {
         if (ms < w.a || ms > w.b) { if (w.on) { w.on = false; pawn.fx = null; scene.camHold = hold.v; scene.snapCamera = true; } continue; }
         const t = (ms - w.a) / 1000, R = w.R, q = R.who[0];
         w.on = true; // (the vine and the pool are where the real ones are: played where it was recorded)
         const k = keyAt(q.k, t); if (!k) continue;
-        const c = clipAt(q.c, t), f = faceAt(q.f, t), p = apply(w.P, k[0], k[1], k[2], 0), ry = k[4] * D2R;
+        const mv = w.mv, wgt = !mv ? 0 : mv.t1 <= mv.t0 ? (t >= mv.t1 ? 1 : 0) : Math.max(0, Math.min(1, (t - mv.t0) / (mv.t1 - mv.t0)));
+        const c = clipAt(q.c, t), f = faceAt(q.f, t), p = apply(w.P, k[0], k[1], k[2], wgt), ry = k[4] * D2R + (w.P ? w.P.rot : 0);
         pawn.x = p.x; pawn.y = p.y; pawn.z = p.z;
         pawn.fx = { x: p.x, y: p.y, z: p.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null };
         if ((Math.abs(k[3]) > 1e-3 || Math.abs(k[5]) > 1e-3) && scene.T && scene.T.Quaternion) pawn.fx.quat = new scene.T.Quaternion().setFromEuler(new scene.T.Euler(k[3] * D2R, ry, k[5] * D2R, 'ZYX'));
@@ -197,7 +284,12 @@ function legReplay(scene, anim, ev) {
           scene.fx.ropeTheta = Math.atan2(d, Math.max(0.1, sw.pivot.y - p.y)); scene.fx.swinging = true;
         }
         const cam = keyAt(R.cam, t);
-        if (cam) { const e = apply(w.P, cam[0], cam[1], cam[2], 0), g = apply(w.P, cam[3], cam[4], cam[5], 0); scene.camHold = { x: e.x, y: e.y, z: e.z, tx: g.x, ty: g.y, tz: g.z, up: [cam[6], cam[7], cam[8]] }; scene.snapCamera = true; }
+        if (cam) {
+          const e = apply(w.P, cam[0], cam[1], cam[2], wgt), g = apply(w.P, cam[3], cam[4], cam[5], wgt);
+          let up = [cam[6], cam[7], cam[8]];
+          if (w.P && w.P.rot) { const c2 = w.P.c, s2 = w.P.s; up = [up[0] * c2 + up[2] * s2, up[1], -up[0] * s2 + up[2] * c2]; }
+          scene.camHold = { x: e.x, y: e.y, z: e.z, tx: g.x, ty: g.y, tz: g.z, up }; scene.snapCamera = true;
+        }
       }
     },
     end() { if (windows.some((w) => w.on)) { scene.camHold = hold.v || null; scene.snapCamera = true; } if (anim.end) anim.end(); },
@@ -277,7 +369,8 @@ export function replay(scene, anim, ev) {
     } else if (slot === actorSlot) { A = ourA; B = ourB; same = w.from === from && (to == null || !w.to || w.to === to); }
     else { A = { x: p.x, y: p.y, z: p.z }; same = w.from === node(p); }
     if (fixed && E) { A = { x: E.a.x, y: E.a.y, z: E.a.z }; B = null; same = true; }
-    const P = placement(E, A, B, same);
+    let P = placement(E, A, B, same);
+    if (P && !same && !P.rot && E && Math.hypot(E.b.x - E.a.x, E.b.z - E.a.z) < 1 && w.from && node(p)) P = turned(P, E, boardTurn(scene, w.from, node(p))); // (made standing on another space: turned the way the board goes on ours)
     parts.push({ w, p, slot, E, P, mv: E ? moving(w.k, E) : null });
   }
   // the camera follows the recorded Mii it is placed with (the actor's placement)

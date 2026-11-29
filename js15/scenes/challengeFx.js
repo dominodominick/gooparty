@@ -20,6 +20,7 @@ import { vineRecording } from './replay.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => t * t * (3 - 2 * t);
+const sname = (track, idx) => `${track === 'volcano' ? 'V' : 'I'}${idx}`;
 const lerp3 = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -1220,8 +1221,9 @@ export class ChallengeFX {
       const g = same && track === 'island' ? gapBetween(prev, cur) : null, fwd = cur > prev;
       if (!g) {
         const via = same ? legVia(track, prev, cur) : [];
-        if (via.length) legs.push({ ms: stepMs * 2, steps: 1, kind: 'walk', pose: chainPose([P0, ...via, P1]) }); // e.g. from the start area through the gate
-        else legs.push({ ms: stepMs, steps: 1, kind: 'walk', pose: (l) => lerp3(P0, P1, l) });
+        const span = prev != null ? [sname(track, prev), sname(node.track, cur)] : null; // (which step of the board: its recording, replay.js)
+        if (via.length) legs.push({ ms: stepMs * 2, steps: 1, kind: 'walk', span, pose: chainPose([P0, ...via, P1]) }); // e.g. from the start area through the gate
+        else legs.push({ ms: stepMs, steps: 1, kind: 'walk', span, pose: (l) => lerp3(P0, P1, l) });
         prev = cur; track = node.track; continue;
       }
       if (g.kind === 'swing' && fwd && i === 0 && ev.swing > 0 && hanging && hanging.rec) {
@@ -1257,7 +1259,7 @@ export class ChallengeFX {
       else if (g.kind === 'crates') { if (ev.swim) ms = Math.max(ms, ev.dur - 400); const pp = this.poolPose(chain, fwd, i === 0 ? this.pending : null); pose = pp.pose; if (!ev.swim) ms = Math.max(ms, pp.ms); }
       else pose = chainPose(chain);
       const done = { v: false };
-      legs.push({ ms, steps: 1, kind: g.kind, pose: (l) => { const p = pose(l); if (l > 0.96 && !done.v && this.active) { done.v = true; this.release(); } return p; } });
+      legs.push({ ms, steps: 1, kind: g.kind, span: [sname(track, prev), sname(node.track, cur)], pose: (l) => { const p = pose(l); if (l > 0.96 && !done.v && this.active) { done.v = true; this.release(); } return p; } });
       prev = cur;
     }
     this.pending = null;

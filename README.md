@@ -351,6 +351,31 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 110: every turn from the recordings
+
+Everything a Mii does on the board, and the camera with it, now plays from the two traces. The old animations only
+come back if the recordings can't load (the single .html file).
+- **Running along the board:** every move is played step by step from the real game's runs of those steps: running
+  off, running through, and arriving. There are 581 recorded steps, camera included. A step that was never recorded is
+  played from the nearest one, turned onto ours. Each step lasts as long as the real one (the host times moves by them).
+- **The turn start:** the real turn camera cuts straight to the roller (no black fade any more).
+- **The roll:** the roller's pose and the camera while the dice spin, recorded on that space. This includes the dragon
+  wall, the summit, the volcano-or-not, the spike ball, the crates while picking, and the wheels. Doubles get the real
+  fist pump.
+- **Arriving on a space,** until the space does its thing (the look round before a spring, the wait before a statue, a
+  dino, a tornado, the UFO, a challenge's roll): recorded for every kind of space.
+- **Getting past the volcano-or-not and the spike ball, the wall's first blow, falling into the volcano, the spike
+  ball's chase banner, and the spike ball shattering** when the turn is over: all recorded.
+- **Inside the volcano:** the game places everything there in the volcano's own frame. The recordings now move it out
+  to the volcano, the camera too, so moves, rolls and drops in there are where they should be.
+- **Removed:**
+  - The made-up flight round the island between rounds (it is black until the next round).
+  - The walk to the treasure before the win (the recording walks them in).
+  - The "look round" we added before moments.
+  - The old sequences: they only play without the recordings, or in the sequence studio.
+- **Still ours:** the dice themselves and the wheels (the trace doesn't log them), the lava colour on the spaces, and
+  the eruption's smoke and flashes.
+
 ## Build 109: the challenges' camera fixed
 
 I played real offline games against a CPU (a script drove them) through every challenge: the vine, the dragon wall

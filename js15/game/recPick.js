@@ -16,12 +16,33 @@ export function pickRecording(key, from, to = null, otherFrom = null) {
     let s = (e[0] === from ? 0 : 4) + (to == null || e[1] === to ? 0 : 2) + (otherFrom == null || e[3] === otherFrom ? 0 : 1);
     if (from && to && e[0] && e[1] && from[0] === e[0][0]) s += Math.abs((num(to) - num(from)) - (num(e[1]) - num(e[0]))) * 0.25;
     if (!e[0]) s += 0.5; // (a recording whose start was not on a space: last)
+    if (key.startsWith('step.') && from && e[0]) s += (from[0] === e[0][0] ? 0 : 1) + Math.abs(num(from) - num(e[0])) * 0.01; // (a step from elsewhere: the nearest one)
     if (s < bs) { bs = s; best = i; }
   });
   return best;
 }
 /** The length (ms) of the recording a moment plays, or `fallback` if there is none. */
+let scale = 1;
+/** Tests only: run every recorded moment's time faster (0.001: a thousandth). */
+export const setRecordingScale = (f) => { scale = f; };
 export function recordingMs(key, from, to, fallback, otherFrom = null) {
   const i = pickRecording(key, from, to, otherFrom);
-  return i < 0 ? fallback : Math.round(REC_INDEX[key][i][2] * 1000);
+  return i < 0 ? fallback : Math.max(1, Math.round(REC_INDEX[key][i][2] * 1000 * scale));
+}
+
+/** Which recording a step of a move plays ('step.start' running off, 'step.mid', 'step.end' arriving, 'step.single'). */
+export const stepKind = (k, n) => (n === 1 ? 'single' : k === 0 ? 'start' : k === n - 1 ? 'end' : 'mid');
+/**
+ * How long a walk along `path` from `start` takes, step by step as the real game's recordings of each step run it (ms);
+ * `fallback(i)` for a step without one (a gap with its own: the vine, the crates).
+ */
+export function walkMs(start, path, fallback) {
+  let ms = 0, prev = start;
+  path.forEach((p, k) => {
+    const from = prev ? `${prev.track === 'volcano' ? 'V' : 'I'}${prev.idx}` : null, to = `${p.track === 'volcano' ? 'V' : 'I'}${p.idx}`;
+    const f = fallback(k, prev, p);
+    ms += f != null ? f : recordingMs(`step.${stepKind(k, path.length)}`, from, to, Math.round(270 * scale));
+    prev = p;
+  });
+  return ms;
 }

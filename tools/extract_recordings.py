@@ -27,6 +27,14 @@ FPS = 30
 IDLE = {'pm011_08', 'pm000_16', 'pm000_17'}
 MOVE_CLIPS = {'pm000_04', 'pm000_03'}
 
+def P(r):
+    """A logged position in the scene: inside the volcano the game places everything in the volcano's own frame (round
+    its middle, low down), 43750 game units (700 here) from where the island's volcano is; the camera is logged there
+    already. So a place near the middle and low (no island space is) is in the volcano: moved out to it."""
+    x, y, z = r[1] * S, r[2] * S, r[3] * S
+    if abs(x) + abs(y) + abs(z) > 0.05 and math.hypot(x, z) < 24 and y < 30: x += 700
+    return (x, y, z)
+
 def near(p):
     best = None
     for tr, L in (('I', ISL), ('V', VOL)):
@@ -70,7 +78,7 @@ class Log:
         i = bisect.bisect_right(T, t) - 1
         if i < 0: return None
         r = self.X[o][i]
-        return (r[1] * S, r[2] * S, r[3] * S), (r[4], r[5], r[6]), r[8]
+        return P(r), (r[4], r[5], r[6]), r[8]
 
     def pos(self, o, t):
         q = self.raw(o, t); return q[0] if q else None
@@ -114,7 +122,7 @@ def movers(log, a, b, mind=0.8):
         T = log.XT[o]; i = bisect.bisect_left(T, a); j = bisect.bisect_right(T, b)
         m = 0
         for r in log.X[o][i:j]:
-            p = (r[1] * S, r[2] * S, r[3] * S)
+            p = P(r)
             if log.valid(p): m = max(m, math.dist(p, p0))
         if m > mind: out.append(o)
     return out
@@ -140,7 +148,7 @@ def track(log, o, t0, t1):
     i = max(0, bisect.bisect_right(T, t0) - 1); j = bisect.bisect_right(T, t1)
     keys = []; prev = None
     def add(t, r):
-        p = (r[1] * S, r[2] * S, r[3] * S)
+        p = P(r)
         if not log.valid(p): keys.append([round(t - t0, 3), None]); return
         ry = r[5]
         if prev is not None and prev[0] is not None:  # unwrap the turn so it eases the short way
@@ -211,7 +219,9 @@ def camera(log, t0, t1):
     keys = []
     for k in range(i, j):
         r = C[k]
-        keys.append([round(max(0, r[0] - t0), 3)] + [round(v * S, 3) for v in r[1:7]] + [round(v, 3) for v in r[7:10]])
+        v = [x * S for x in r[1:7]]
+        if math.hypot(v[3], v[5]) < 26 and v[4] < 30: v[0] += 700; v[3] += 700  # (looking into the volcano, in its own frame: out to it, as P)
+        keys.append([round(max(0, r[0] - t0), 3)] + [round(x, 3) for x in v] + [round(x, 3) for x in r[7:10]])
     if keys and keys[-1][0] < t1 - t0: keys.append([round(t1 - t0, 3)] + keys[-1][1:])
     # a cut: the camera jumps; keep a key just before it so it does not slide
     out = []
@@ -462,7 +472,7 @@ def eruption(log):
             if not log.oname.get(m, '').startswith('m001_44'): continue
             i = bisect.bisect_left(Tm, T); j = bisect.bisect_right(Tm, end)
             for r in log.X[m][i:j]:
-                p = (r[1] * S, r[2] * S, r[3] * S)
+                p = P(r)
                 if not log.valid(p): continue
                 n = near(p)
                 if n[0] > 0.5 or n[1] != 'I' or any(x[1] == n[2] for x in mets): continue
@@ -546,6 +556,184 @@ def win(log):
         if t0 is None or end is None: continue
         add('win', instance(log, 'win', t0, end - t0, [('actor', o)]))
 
+STEP_KEEP = 3  # (recordings kept for each step of the board: the three nearest the usual length)
+STEPS = collections.defaultdict(list)
+
+def steps(log):
+    """Every run along the board, cut into its steps (one space to the next), for moves to be played step by step as
+    the real game ran them: `step.start` (from standing, running off), `step.mid` (running through), `step.end`
+    (arriving: the walk, pm000_03, and stopping), `step.single` (a one-space move: all three). The Mii and the camera as
+    recorded. A run that goes over the vine or the crates (their own recordings) is not cut there."""
+    for o, L in log.CL.items():
+        if log.kind.get(o) != 'mii': continue
+        T = log.XT.get(o)
+        if T is None or not len(T): continue
+        clips = log.clips(o, -1, 1e9)
+        for n, (ts, c) in enumerate(clips):
+            if c != 'pm000_04' or (n and clips[n - 1][1] in MOVE_CLIPS): continue
+            if not log.onboard(o, ts): continue
+            # the run: until a clip that is not running or walking
+            te = next((t for t, c2 in clips[n + 1:] if c2 not in MOVE_CLIPS), None)
+            if te is None or te - ts > 30: continue
+            nxt = log.clip_at(o, te + 0.01)[1]
+            arrives = nxt in IDLE or nxt in ('pm001_02', 'pm001_06', 'pm001_07', 'pm011_06', 'pm001_14', 'pm001_15', 'pm301_01')
+            # where it went: the spaces it came nearest, in order, and when
+            i = bisect.bisect_left(T, ts - 0.05); j = bisect.bisect_right(T, te + 0.6)
+            seq = []
+            for r in log.X[o][i:j]:
+                p = P(r)
+                if not log.valid(p): continue
+                d, tr, k = near(p)
+                if d > 1.6: continue
+                sp = (tr, k)
+                if seq and seq[-1][0] == sp:
+                    if d < seq[-1][2]: seq[-1] = (sp, r[0], d)
+                else: seq.append((sp, r[0], d))
+            if len(seq) < 2: continue
+            # stopped: the last time it moved
+            rest = None; prev = None
+            for r in log.X[o][i:j]:
+                if prev is not None and math.dist(r[1:4], prev[1:4]) * S > 0.02: rest = r[0]
+                prev = r
+            if rest is None: continue
+            for a in range(len(seq) - 1):
+                (ta, k1), (tb, k2) = (seq[a][0], seq[a + 1][0]), (seq[a][0], seq[a + 1][0])
+                A, B = seq[a][0], seq[a + 1][0]
+                if A[0] != B[0] or B[1] != A[1] + 1: break  # (a jump, a gap with its own recording: stop cutting there)
+                first_, last_ = a == 0, a == len(seq) - 2
+                if last_ and not arrives: last_ = False
+                t0 = ts if first_ else seq[a][1]
+                t1 = (rest + 0.15) if last_ else seq[a + 1][1]
+                if last_ and t1 < seq[a + 1][1]: t1 = seq[a + 1][1]
+                kind = 'single' if first_ and last_ else 'start' if first_ else 'end' if last_ else 'mid'
+                if t1 - t0 < 0.08 or t1 - t0 > 4: continue
+                fr = '%s%d' % A; to = '%s%d' % B
+                STEPS[(kind, fr, to)].append((log, t0, t1 - t0, o))
+
+def steps_done():
+    for (kind, fr, to), L in STEPS.items():
+        L = sorted(L, key=lambda x: x[2]); med = L[len(L) // 2][2]
+        for log, t0, ln, o in sorted(L, key=lambda x: abs(x[2] - med))[:STEP_KEEP]:
+            inst = instance(log, 'step', t0, ln, [('actor', o)])
+            inst['who'][0]['from'] = fr; inst['who'][0]['to'] = to
+            inst['look'] = []  # (the others stand as they are: a step is the runner's)
+            add('step.' + kind, inst)
+
+ROLL_CLIPS = {'pm011_07', 'pm011_09', 'pm001_18'}
+KEEP = collections.defaultdict(list)  # (key, space) -> candidates; three kept for each, nearest the usual length
+
+def turns(log):
+    """Every turn's start and roll. `turn.start`: the board's turn camera (s001_00) cuts to whoever is to roll, standing
+    (until their dice spin). `roll`: their pose while the dice spin (pm011_07; pm011_09 at the dragon wall and the summit,
+    pm001_18 at the volcano-or-not) and the camera, until they move off. The game holds the pose and loops the clip."""
+    starts = clusters(log.mods['s001_00'], 0.5)
+    for o, L in log.CL.items():
+        if log.kind.get(o) != 'mii': continue
+        cl = log.clips(o, -1, 1e9)
+        for n, (t, c) in enumerate(cl):
+            if c not in ROLL_CLIPS or (n and cl[n - 1][1] == c): continue
+            sp = log.space(o, t)
+            if not sp: continue
+            end = next((t2 for t2, c2 in cl[n + 1:] if c2 not in ROLL_CLIPS), None)
+            if end is None or end - t > 15 or end - t < 0.5: continue
+            KEEP[('roll', sp)].append((log, t, end - t, o, sp))
+            if log.clip_at(o, end + 0.01)[1] == 'pm000_07':  # doubles: a fist pump and a smile, then the next die
+                nx = next((t2 for t2, c2 in cl[n + 1:] if t2 > end and c2 == 'pm000_04'), None)  # (then they stand while the bonus die spins, until they run)
+                if nx and nx - end < 12: KEEP[('doubles', sp)].append((log, end, nx - end, o, sp))
+            T = next((x for x in reversed(starts) if t - 4 < x <= t), None)
+            if T is not None and t - T > 0.3: KEEP[('turn.start', sp)].append((log, T, t - T, o, sp))
+
+LAND_MODS = {'m001_30_1': 0, 'm001_31_1': 0, 'op001_tornado_1': 0, 'm001_83': 0, 'm001_40_2': 0, 'm001_36_1': -0.2, 'm001_84': -0.4, 's001_00': 0}
+LAND_CLIPS = {'pm001_15': 0, 'pm001_17': -0.2, 'pm011_06': -0.25, 'pm011_07': 0, 'pm011_09': 0, 'pm001_18': 0, 'pm405_02': 0}
+
+def arrivals(log):
+    """Arriving on a space at the end of a run, until what the space does next starts (its own recording: the spring,
+    the statue waking, the UFO, the roll at a challenge...) or the next turn: `land.<type>` (the plus spaces' look round,
+    the wait before a challenge's roll...). At the crates the wait for the pick is a `roll` (held while they choose)."""
+    marks = sorted((t + off, nm) for nm, off in LAND_MODS.items() for t in log.mods.get(nm, []))
+    mt = [m[0] for m in marks]
+    for o, L in log.CL.items():
+        if log.kind.get(o) != 'mii': continue
+        cl = log.clips(o, -1, 1e9)
+        for n, (t, c) in enumerate(cl):
+            if c not in MOVE_CLIPS or n + 1 >= len(cl) or cl[n + 1][1] in MOVE_CLIPS: continue
+            te = cl[n + 1][0]; sp = log.space(o, te + 0.3)
+            if not sp: continue
+            ty = TYPE.get((sp[0], int(sp[1:])))
+            if ty in (None, 'mg11', 'mgRest', 'vine'): continue
+            ends = []
+            clipm = dict(LAND_CLIPS)
+            if ty in ('skull', 'dino'): clipm['pm001_02'] = 0  # (their recordings start with the look round)
+            for t2, c2 in cl[n + 1:]:
+                if t2 - te > 10: break
+                if c2 in clipm and t2 > te: ends.append(t2 + clipm[c2]); break
+            i = bisect.bisect_right(mt, te + 0.05)
+            if i < len(mt): ends.append(mt[i])
+            end = min(ends) if ends else te + 3
+            if end - te > 9 or end - te < 0.15: continue
+            if ty == 'crates': KEEP[('roll', sp)].append((log, te, end - te, o, sp)); continue
+            KEEP[('land.' + ty, sp)].append((log, te, end - te, o, sp))
+
+def passes(log):
+    """Getting past the volcano-or-not and the spike ball: from the roll to running on (`pass.volcanoOrNot`: a smile,
+    then surprise; `pass.spike`: a step on and a fist pump). And the spike ball shattering in its statue's mouth, shown
+    when the turn is over (`smash.spike`: the camera on the statue; m001_50_2)."""
+    starts = clusters(log.mods['s001_00'], 0.5)
+    passed = []
+    for o, L in log.CL.items():
+        if log.kind.get(o) != 'mii': continue
+        cl = log.clips(o, -1, 1e9)
+        for n, (t, c) in enumerate(cl):
+            if c not in ROLL_CLIPS or (n and cl[n - 1][1] == c): continue
+            sp = log.space(o, t)
+            ty = TYPE.get((sp[0], int(sp[1:]))) if sp else None
+            if ty not in ('volcanoOrNot', 'spike', 'dragon'): continue
+            te = next((t2 for t2, c2 in cl[n + 1:] if c2 not in ROLL_CLIPS), None)
+            if te is None: continue
+            if ty == 'dragon':  # the wall: from the roll to the first blow (smash.dragon), when it breaks
+                if not any(te - 1 < x < te + 8 for x in log.mods.get('m001_35_2', [])): continue
+                blow = first(log, o, {'pm301_04', 'pm301_02', 'pm301_03'}, te - 0.5, te + 6)
+                if blow and blow - te > 0.05: KEEP[('pass.dragon', sp)].append((log, te, blow - te, o, sp))
+                continue
+            fail = 'm001_36_1' if ty == 'volcanoOrNot' else 'm001_50_1'
+            fx = next((x for x in log.mods.get(fail, []) if te - 1 < x < te + 8), None)
+            if fx is not None:  # it failed: from the roll to what happens (the block shoving them in; everyone jumping at the ball)
+                if ty == 'volcanoOrNot': KEEP[('fail.volcanoOrNot', sp)].append((log, te, max(0.2, fx - 0.2 - te), o, sp))
+                else:
+                    t03 = first(log, o, {'pm001_03'}, te, te + 8)
+                    if t03: KEEP[('note.pit', sp)].append((log, te, max(0.2, t03 - 0.1 - te), o, sp))
+                continue
+            run = next((t2 for t2, c2 in cl[n + 1:] if c2 == 'pm000_04' and t2 > te), None)
+            nt = next((x for x in starts if x > te), None)
+            end = min(x for x in (run, nt, te + 6) if x is not None)
+            KEEP[('pass.' + ty, sp)].append((log, te, end - te, o, sp))
+            if ty == 'spike': passed.append(te)
+    shat = clusters(log.mods.get('m001_50_2', []), 3)
+    for te in passed:  # (the first time it shatters after someone got past it)
+        T = next((x for x in shat if te < x < te + 120), None)
+        if T is None: continue
+        nt = next((x for x in starts if x > T + 1), None)
+        end = min(nt, T + 10) if nt else T + 7
+        add('smash.spike', instance(log, 'smash', T - 0.05, end - T + 0.05, []))
+
+def spike_back(log):
+    """After the spike ball's chase, when the turn is over: the camera on the statue as the ball goes back into its mouth
+    (m001_51_2) and its number counts down (`note.spikeCount`), until the next turn."""
+    starts = clusters(log.mods['s001_00'], 0.5)
+    for T in clusters(log.mods.get('m001_51_2', []), 10):
+        if not any(T - 30 < x < T for x in log.mods.get('m001_50_1', [])): continue
+        nt = next((x for x in starts if x > T + 0.3), None)
+        if nt is None or nt - T > 8: continue
+        add('note.spikeCount', instance(log, 'spikeCount', T, nt - T, []))
+
+def keep_done():
+    for (key, sp), L in KEEP.items():
+        med = sorted(x[2] for x in L)[len(L) // 2]
+        for log, t0, ln, o, sp_ in sorted(L, key=lambda x: abs(x[2] - med))[:3]:
+            inst = instance(log, key, t0, ln, [('actor', o)])
+            inst['who'][0]['from'] = sp_
+            add(key, inst)
+
 def legs(log):
     """Moments in the middle of a move: the vine (the leap, the swings, the let-go, the cheer) and hopping across the
     crates or the barrels (when they hold)."""
@@ -578,8 +766,9 @@ def main():
     out_path = sys.argv[1]
     for k, p in enumerate(sys.argv[2:]):
         log = Log(p, 'L%d' % (k + 1))
-        springs(log); statues(log); dragon(log); gate(log); tornado(log); ufo(log); dinos(log); drops(log); crates(log); spike(log); meteors(log); summit_miss(log); eruption(log); minigames(log); game_start(log); win(log); legs(log)
+        springs(log); statues(log); dragon(log); gate(log); tornado(log); ufo(log); dinos(log); drops(log); crates(log); spike(log); meteors(log); summit_miss(log); eruption(log); minigames(log); game_start(log); win(log); steps(log); turns(log); arrivals(log); passes(log); spike_back(log); legs(log)
         print(p, {k: len(v) for k, v in REC.items()})
+    steps_done(); keep_done()
     # the vine: the ones nearest the usual length first (it is picked by none of its spaces: they are all the same)
     if REC['leg.swing']:
         med = sorted(x['len'] for x in REC['leg.swing'])[len(REC['leg.swing']) // 2]
