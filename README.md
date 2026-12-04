@@ -351,6 +351,19 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 113: Miis stay put, the vine camera lets go
+
+- After a recording or set piece lets a Mii go (pushed forward or back, a spring, a flight, a knock, a run), the Mii
+  is drawn exactly where it was left, then settles the last bit onto its spot. Build 112 kept their position, but the
+  Mii's drawn offset beside its position (the step aside for space-mates and the roller's centring) was still left over
+  from before the move. They were drawn that far off, then glided back.
+- The vine: once the flight lands, the board camera takes over again (blended from the flight's last shot). Build 112
+  kept the flight's last shot until the move ended, so the camera stayed stuck while they ran on. After a flight that
+  ends the move, they ease onto their spot over 0.4 s (was a 0.2 s slide).
+
+Checked by playing games against a CPU (the vine with a rigged roll, minus 4, dino, statue, UFO, dragon), logging where
+every Mii is drawn and the camera each frame: no jump at the end of any moment, and the camera follows after the vine.
+
 ## Build 112: a steady camera, and no jump back
 
 The camera:

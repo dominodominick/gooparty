@@ -1237,7 +1237,7 @@ export class ChallengeFX {
         legs.push({ ms: (lead + main) * 1000, steps: d, kind: 'swing', stepAt: (l) => (l * (lead + main) > lead + Math.min(1.2, main * 0.4) ? d : 0), pose: (l) => { const p = at(l); if (l > 0.98 && this.active) { this.active = null; this.walkTo = null; } return p; } });
         const E = { x: end.x, y: end.y, z: end.z };
         restoreAt = legs.length; // (the next leg: the board's own camera again)
-        if (d >= n) legs.push({ ms: 200, steps: 0, kind: 'walk', pose: (l) => lerp3(E, pts[n], l) }); // (onto their spot on the space)
+        if (d >= n) legs.push({ ms: 400, steps: 0, kind: 'walk', pose: (l) => lerp3(E, pts[n], l * l * (3 - 2 * l)) }); // (onto their spot on the space)
         else startAt = { i: d, P: E }; // (they run on from where they landed)
         prev = land.idx; track = 'island'; i = d - 1;
         continue;

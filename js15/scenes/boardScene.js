@@ -1091,6 +1091,7 @@ export class BoardScene {
         let ms = clamp01(u / moveFrac) * total, done = 0, leg = legs[legs.length - 1], l = 1;
         for (const lg of legs) { if (ms <= lg.ms) { leg = lg; l = lg.ms ? ms / lg.ms : 1; break; } ms -= lg.ms; done += lg.steps; }
         const P = leg.pose(clamp01(l));
+        if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
         pawn.fx = P.fx ? { x: P.x, y: P.y, z: P.z, ...P.fx } : null;
         if (!P.fx) pawn.groundY = null; // back on their feet: no leftover "in the air" from a jump (arms up while running)
@@ -1979,9 +1980,13 @@ export class BoardScene {
           else toh = (this.pos.volcano[Math.min(this.pos.volcano.length - 1, spot.idx + 1)].y - c.y);
         }
       }
-      pawn.ox = (pawn.ox || 0) + (tox - (pawn.ox || 0)) * ko;
-      pawn.oz = (pawn.oz || 0) + (toz - (pawn.oz || 0)) * ko;
-      pawn.oh = (pawn.oh || 0) + (toh - (pawn.oh || 0)) * ko;
+      if (pawn.fx && pawn.fx.x != null && isFinite(pawn.fx.x)) { // (while a recording or a set piece has them, the offset is just where they are: when it lets go they stay there, then settle onto their spot from there, never from a stale offset)
+        pawn.ox = pawn.fx.x - pawn.x; pawn.oz = pawn.fx.z - pawn.z; pawn.oh = pawn.fx.y - pawn.y;
+      } else {
+        pawn.ox = (pawn.ox || 0) + (tox - (pawn.ox || 0)) * ko;
+        pawn.oz = (pawn.oz || 0) + (toz - (pawn.oz || 0)) * ko;
+        pawn.oh = (pawn.oh || 0) + (toh - (pawn.oh || 0)) * ko;
+      }
       pawn.group.position.x = pawn.x + pawn.ox; pawn.group.position.z = pawn.z + pawn.oz; pawn.group.position.y = pawn.y + pawn.oh;
       if (pawn.fx) { // a challenge or a jump is taking over this pawn's body
         const F = pawn.fx;
