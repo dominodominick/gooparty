@@ -1233,7 +1233,7 @@ export class ChallengeFX {
         const d = Math.min(ev.swing, n), r0 = hanging.rec, land = ev.path[d - 1], rv = vineRecording(`I${land.idx}`) || r0;
         const th = hanging.t, t0 = th < r0.b ? th : r0.a + ((th - r0.a) % (r0.b - r0.a)), lead = Math.max(0, r0.b - t0), main = Math.max(0.1, rv.len - rv.b);
         const end = rv.sample(rv.len) || { ...pts[d] };
-        const at = (l) => { const t = l * (lead + main); const [R, tt] = t < lead ? [r0, t0 + t] : [rv, rv.b + (t - lead)]; const c = R.cam(tt); if (c) { this.s.camHold = c; this.s.snapCamera = true; } return this.vineRecPose(R.sample(tt) || end); };
+        const at = (l) => { const t = l * (lead + main); const [R, tt] = t < lead ? [r0, t0 + t] : [rv, rv.b + (t - lead)]; const c = R.cam(tt); if (c) { this.s.camHold = { ...c, legCam: true }; this.s.snapCamera = true; } return this.vineRecPose(R.sample(tt) || end); };
         legs.push({ ms: (lead + main) * 1000, steps: d, kind: 'swing', stepAt: (l) => (l * (lead + main) > lead + Math.min(1.2, main * 0.4) ? d : 0), pose: (l) => { const p = at(l); if (l > 0.98 && this.active) { this.active = null; this.walkTo = null; } return p; } });
         const E = { x: end.x, y: end.y, z: end.z };
         restoreAt = legs.length; // (the next leg: the board's own camera again)
@@ -1430,7 +1430,7 @@ export class ChallengeFX {
       if (pawn && smp) {
         const P = this.vineRecPose(smp);
         pawn.fx = { x: P.x, y: P.y, z: P.z, ...P.fx }; pawn.x = P.x; pawn.y = P.y; pawn.z = P.z; pawn.yaw = pawn.faceYaw = P.fx.yaw;
-        const c = rv.cam(tt); if (c) { s.camHold = c; s.snapCamera = true; }
+        const c = rv.cam(tt); if (c) { s.camHold = { ...c, ease: 0.6 }; s.snapCamera = true; } // (eased into from the board camera as they reach it)
       }
     } else if (this.vine) {
       const pawn = s.pawns[this.vine.slot], v = sp.swing;

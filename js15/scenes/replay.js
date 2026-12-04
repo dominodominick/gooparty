@@ -253,7 +253,7 @@ function legReplay(scene, anim, ev) {
     if (lg.rec) {
       const R = lg.rec.rec, E = lg.recA ? ends(R.who[0].k) : null;
       const P = E ? placement(E, lg.recA, lg.recB, lg.recSame) : null; // (a step: moved onto ours; the vine and the crates: where they are)
-      windows.push({ a: at, b: at + lg.ms, R, P, mv: P ? moving(R.who[0].k, E) : null });
+      windows.push({ a: at, b: at + lg.ms, R, P, mv: P ? moving(R.who[0].k, E) : null, step: !!lg.recA, near: lg.span && lg.span[0][0] === 'I' ? Number(lg.span[0].slice(1)) : null }); // (a step of a run: the real game's own board camera follows it, as below)
     }
     at += lg.ms;
   }
@@ -266,15 +266,23 @@ function legReplay(scene, anim, ev) {
       anim.t = u * anim.dur; anim.step(u);
       hold.v = scene.camHold;
       const ms = anim.legsTotal != null ? Math.min(1, u / Math.max(1e-6, anim.moveFrac)) * anim.legsTotal : u * anim.dur;
+      const live = windows.find((w) => ms >= w.a && ms <= w.b);
       for (const w of windows) {
-        if (ms < w.a || ms > w.b) { if (w.on) { w.on = false; pawn.fx = null; scene.camHold = hold.v; scene.snapCamera = true; } continue; }
+        if (w === live) continue;
+        if (w.on) { // (left it: unless the next step's recording carries straight on, back to the move's own)
+          w.on = false;
+          if (!live) pawn.fx = null;
+          if (!w.step) { scene.camHold = hold.v; scene.snapCamera = true; }
+        }
+      }
+      for (const w of [live].filter(Boolean)) {
         const t = (ms - w.a) / 1000, R = w.R, q = R.who[0];
         w.on = true; // (the vine and the pool are where the real ones are: played where it was recorded)
         const k = keyAt(q.k, t); if (!k) continue;
         const mv = w.mv, wgt = !mv ? 0 : mv.t1 <= mv.t0 ? (t >= mv.t1 ? 1 : 0) : Math.max(0, Math.min(1, (t - mv.t0) / (mv.t1 - mv.t0)));
         const c = clipAt(q.c, t), f = faceAt(q.f, t), p = apply(w.P, k[0], k[1], k[2], wgt), ry = k[4] * D2R + (w.P ? w.P.rot : 0);
         pawn.x = p.x; pawn.y = p.y; pawn.z = p.z;
-        pawn.fx = { x: p.x, y: p.y, z: p.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null };
+        pawn.fx = { x: p.x, y: p.y, z: p.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null, near: w.near }; // (near: which step of the board, for the board camera)
         if ((Math.abs(k[3]) > 1e-3 || Math.abs(k[5]) > 1e-3) && scene.T && scene.T.Quaternion) pawn.fx.quat = new scene.T.Quaternion().setFromEuler(new scene.T.Euler(k[3] * D2R, ry, k[5] * D2R, 'ZYX'));
         pawn.faceYaw = ry; pawn.yaw = ry;
         if (scene.place) scene.place(pawn);
@@ -283,7 +291,10 @@ function legReplay(scene, anim, ev) {
           const d = (p.x - sw.pivot.x) * sw.u.x + (p.z - sw.pivot.z) * sw.u.z;
           scene.fx.ropeTheta = Math.atan2(d, Math.max(0.1, sw.pivot.y - p.y)); scene.fx.swinging = true;
         }
-        const cam = keyAt(R.cam, t);
+        // The camera: on a step, the real game's board camera (boardScene.realCamera, measured from the trace) follows them
+        // as they go, as it does in the game; each step's own recording was made on a different run, whose camera (a
+        // turn shot blending away, a different shot) jumps from one step to the next. The vine and the crates: theirs.
+        const cam = w.step ? null : keyAt(R.cam, t);
         if (cam) {
           const e = apply(w.P, cam[0], cam[1], cam[2], wgt), g = apply(w.P, cam[3], cam[4], cam[5], wgt);
           let up = [cam[6], cam[7], cam[8]];
@@ -292,7 +303,14 @@ function legReplay(scene, anim, ev) {
         }
       }
     },
-    end() { if (windows.some((w) => w.on)) { scene.camHold = hold.v || null; scene.snapCamera = true; } if (anim.end) anim.end(); },
+    end() {
+      if (windows.some((w) => w.on && !w.step)) { // (the vine, the crates: their last shot stays until the next thing happens, unless the move wants its own)
+        const last = scene.camHold;
+        if (hold.v && !hold.v.legCam) { scene.camHold = hold.v; scene.snapCamera = true; } else if (last) scene.camHold = { ...last, linger: true }; else scene.snapCamera = true;
+      }
+      if (anim.end) anim.end();
+      if (scene.camHold && scene.camHold.legCam) scene.camHold = { ...scene.camHold, legCam: false, linger: true }; // (a leg's recorded camera never outlives its move)
+    },
   };
   if (anim.cleanup) W.cleanup = anim.cleanup;
   return W;
@@ -371,7 +389,7 @@ export function replay(scene, anim, ev) {
     if (fixed && E) { A = { x: E.a.x, y: E.a.y, z: E.a.z }; B = null; same = true; }
     let P = placement(E, A, B, same);
     if (P && !same && !P.rot && E && Math.hypot(E.b.x - E.a.x, E.b.z - E.a.z) < 1 && w.from && node(p)) P = turned(P, E, boardTurn(scene, w.from, node(p))); // (made standing on another space: turned the way the board goes on ours)
-    parts.push({ w, p, slot, E, P, mv: E ? moving(w.k, E) : null });
+    parts.push({ w, p, slot, E, P, mv: E ? moving(w.k, E) : null, stood: p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z } }); // (stood: where they were as it began)
   }
   // the camera follows the recorded Mii it is placed with (the actor's placement)
   const camP = parts.length ? parts[0].P : null, camMv = parts.length ? parts[0].mv : null;
@@ -424,6 +442,11 @@ export function replay(scene, anim, ev) {
         q.hang = null;
         const mv = q.mv, wgt = !mv || mv.t1 <= mv.t0 ? (t >= (mv ? mv.t1 : 0) ? 1 : 0) : Math.max(0, Math.min(1, (t - mv.t0) / (mv.t1 - mv.t0)));
         const at = apply(q.P, k[0], k[1], k[2], wgt);
+        if (q.from === undefined) { const f0 = q.stood; q.from = isFinite(f0.x) && Math.hypot(f0.x - at.x, f0.z - at.z) < 4 ? { x: f0.x, y: f0.y, z: f0.z, t: 0 } : null; }
+        if (q.from && tl - q.from.t < 0.3) { // (from where they stood to where the recording's Mii starts: a step over, not a pop)
+          const u2 = (tl - q.from.t) / 0.3, e = u2 * u2 * (3 - 2 * u2);
+          at.x = q.from.x + (at.x - q.from.x) * e; at.y = q.from.y + (at.y - q.from.y) * e; at.z = q.from.z + (at.z - q.from.z) * e;
+        }
         const ry = k[4] * D2R + (q.P ? q.P.rot : 0), rx = k[3] * D2R, rz = k[5] * D2R;
         q.p.x = at.x; q.p.y = at.y; q.p.z = at.z; q.p.scale = 1; q.p.group.visible = true;
         q.p.fx = { x: at.x, y: at.y, z: at.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null };
@@ -457,9 +480,18 @@ export function replay(scene, anim, ev) {
     },
     end() {
       if (st.ended) return; st.ended = true;
-      scene.camHold = st.hold || null; scene.snapCamera = true; // (back to the camera the set piece wants: the recorded one is done)
+      // back to the camera the set piece wants; with none, its last shot stays until the next thing happens (startNext): no
+      // flash of the board camera in between (the next turn's own shot cuts in, as in the game)
+      const last = scene.camHold;
+      if (st.hold) { scene.camHold = st.hold; scene.snapCamera = true; }
+      else if (last && last.up && R.cam && R.cam.length) scene.camHold = { ...last, linger: true };
+      else { scene.camHold = null; scene.snapCamera = true; }
       if (anim.step && anim.t < innerDur) anim.step(1);
-      for (const q of parts) { q.p.fx = null; q.p.scale = 1; }
+      for (const q of parts) { // (they stay where the recording left them: no jump back to where it started)
+        const f = q.p.fx;
+        if (f && f.x != null && isFinite(f.x)) { q.p.x = f.x; q.p.y = f.y; q.p.z = f.z; if (f.yaw != null) { q.p.yaw = q.p.faceYaw = f.yaw; } }
+        q.p.fx = null; q.p.scale = 1;
+      }
       for (const o of look) { o.p.recClip = null; o.p.recFace = null; }
       if (anim.end) anim.end();
       if (R.models && scene.recModel) for (const name of Object.keys(R.models)) scene.recModel(name, null);

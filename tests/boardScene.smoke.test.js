@@ -1122,7 +1122,10 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
     assert.ok(sc.camHold && Number.isFinite(sc.camHold.x + sc.camHold.tx) && Array.isArray(sc.camHold.up), 'the recorded camera');
   }
   a.step(1); a.end();
-  assert.equal(p.fx, null); assert.equal(sc.camHold, null, 'the camera goes back to the board camera');
+  assert.equal(p.fx, null); assert.ok(sc.camHold && sc.camHold.linger, 'its last shot stays until the next thing happens');
+  assert.ok(Math.hypot(p.x - R.who[0].k[R.who[0].k.length - 1][1], p.z - R.who[0].k[R.who[0].k.length - 1][3]) < 0.6, 'they stay where the recording left them (no jump back)');
+  sc.queue.push({ t: 'choiceStop', slot: 0 }); sc.startNext(); sc.anim = null; sc.queue.length = 0;
+  assert.equal(sc.camHold, null, 'then the camera goes back to the board camera');
   { // a challenge's camera that the set piece lets go of stays let go when its recording ends (it used to come back and stick)
     at(sc.pawns[0], 'island', 24);
     const fe = { t: 'space', slot: 0, fx: 'fireball', text: 'Fireball!', dur: 1500 };

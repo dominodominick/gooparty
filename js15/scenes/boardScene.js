@@ -1,6 +1,6 @@
 import { direct, setPawnFace } from './director.js';
 import { SPRING, springSecs, REACT_CAM, FIREBALL, STATUE_FLIGHT } from '../game/realTimings.js';
-import { presetAt, shotAround, placeOnPath } from '../game/boardCamera.js';
+import { presetAt, shotAround, placeOnPath, GAME_UNIT, TARGET_UP } from '../game/boardCamera.js';
 import { app } from '../app.js';
 import { PLAYER_COLORS, VIRTUAL, BUILD } from '../config.js';
 import { ISLAND, VOLCANO, LABELS, TILE_COLORS, isChallenge, EXIT_POS } from '../game/boardData.js';
@@ -536,10 +536,12 @@ export class BoardScene {
   startNext() {
     const ev = this.queue.shift();
     this.lastEv = ev; // (what is playing: for the test scripts)
-    if (!['diceStart', 'diceStop', 'choiceStart', 'choiceStop'].includes(ev.t) && this.recHold) { // (the roll's recorded pose and camera: until something else happens)
-      if (this.camHold && this.camHold === this.recHold.cam) this.camHold = null; // (its camera goes with it)
+    const plainNote = ev.t === 'space' && !ev.fx && !ev.land && !ev.recKey; // (a line of text: the roll's shot stays on it)
+    if (!['diceStart', 'diceStop', 'choiceStart', 'choiceStop'].includes(ev.t) && !plainNote && this.recHold) { // (the roll's recorded pose and camera: until something else happens)
+      if (this.camHold && this.camHold === this.recHold.cam) { this.rcFrom = this.camHold; this.camHold = null; } // (its camera goes with it: the board camera blends on from it)
       this.recHold = null;
     }
+    if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
     switch (ev.t) {
       case 'roundStart': {
@@ -700,9 +702,24 @@ export class BoardScene {
     r.t += dt;
 
     const p = this.pawns && this.pawns[r.slot];
-    if (p) posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
+    if (p) {
+      if (r.p0 === undefined) r.p0 = p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z };
+      posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
+      // (the turn's recording left them a step from where the roll's own run starts: they go over, not jump)
+      if (r.p0 && r.t < 0.5 && Math.hypot(p.x - r.p0.x, p.z - r.p0.z) < 5) {
+        const u = r.t / 0.5, w = u * u * (3 - 2 * u);
+        for (const k of ['x', 'y', 'z']) { p[k] = r.p0[k] + (p[k] - r.p0[k]) * w; p.fx[k] = p[k]; }
+        if (this.place) this.place(p);
+      } else if (r.t >= 0.5) r.p0 = null;
+    }
     const c = moveCam(r.h.cam(r.t), r.xf);
-    if (c) { if (!r.cut) { r.cut = true; this.snapCamera = true; } this.camHold = c; r.cam = c; }
+    if (c) {
+      if (!r.cut) { // (from the last shot of the turn's own recording, a different run: eased over, not a jump)
+        r.cut = true; this.snapCamera = true; const h = this.camHold || this.rcFrom;
+        r.ease = !!(h && h.linger && Math.hypot(h.x - c.x, h.y - c.y, h.z - c.z) < 8);
+      }
+      this.camHold = r.ease ? { ...c, ease: 0.5 } : c; r.cam = this.camHold;
+    }
   }
 
   beginTurnStart(ev) {
@@ -1831,7 +1848,16 @@ export class BoardScene {
     const vn = this.fx && this.fx.sp && this.fx.sp.volcano, onV = !volcano && !pawn.across && ISLAND[pawn.idx] && ISLAND[pawn.idx].type === 'volcanoOrNot'; // (not someone already past it)
     const vView = vn && onV && !this.camHold && (this.rolling || this.pushing);
     if (vView) { const st = vn.star, d = vn.dir; want = { x: st.x + d.x * 11, y: st.y + 5.2, z: st.z + d.z * 11, tx: st.x - d.x * 0.6, ty: st.y + 2.2, tz: st.z - d.z * 0.6 }; }
-    if (this.camHold) want = { ...this.camHold };
+    if (this.camHold) { want = { ...this.camHold }; this.rcFrom = null; } // (whatever comes next cuts from a held camera)
+    if (this.camHold && this.camHold.ease) { // a recorded shot that takes over from a near one (made on another run): eased into, not a jump
+      if (!this.easeS) this.easeS = this.cam ? { from: { ...this.cam }, t: 0, dur: this.camHold.ease } : { done: true };
+      const E = this.easeS;
+      if (!E.done) {
+        E.t += dt; const u = Math.min(1, E.t / E.dur), w = u * u * (3 - 2 * u);
+        for (const k of ['x', 'y', 'z', 'tx', 'ty', 'tz']) want[k] = E.from[k] + (want[k] - E.from[k]) * w;
+        if (u >= 1) E.done = true;
+      }
+    } else this.easeS = null;
     if (!volcano && !this.camHold && !vView && !this.oldCamera) { this.realCamera(dt, pawn); return; } // the real game's board camera (boardCamera.js)
     if (!volcano && !this.camHold && !vView) want = this.fitCamera(want, pawn);
     if (!this.cam || this.camTrack !== pawn.track || this.snapCamera || this.camHold) { // cuts only happen behind a black screen
@@ -1859,13 +1885,15 @@ export class BoardScene {
     // straight line over one second; the reaction close-up is a cut, and so is the cut back.
     const pre = this.camPreset, who = (pre && pre.slot != null && this.pawns[pre.slot]) || pawn;
     const q = who.fx && who.fx.x != null ? who.fx : who, P = this.pos.island;
-    const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? who.idx : null);
+    const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? (q.near != null ? q.near : who.idx) : null); // (on a recorded step: the step they are on)
     const name = pre ? pre.name : this.rolling || this.staged ? 'turn' : 'follow';
     const live = presetAt(name, at.i, at.u);
     const cut = !this.rc || this.snapCamera || this.camTrack !== 'island' || name === 'react' || this.rcName === 'react' && name !== 'react' || this.rcWho !== who;
-    if (cut) { this.rc = { d: live.d, p: live.p, yaw: live.yaw }; this.rcBlend = null; }
+    const from = cut && this.rcFrom ? this.shotOf(this.rcFrom, q, live) : null; this.rcFrom = null;
+    if (from) { this.rc = from; this.rcBlend = { from, t: 0 }; } // (from a recorded shot near this one, as the roll's: the real game's one-second blend on to the board's own)
+    else if (cut) { this.rc = { d: live.d, p: live.p, yaw: live.yaw }; this.rcBlend = null; }
     else if (name !== this.rcName) this.rcBlend = { from: { d: this.rc.d, p: this.rc.p, yaw: this.rc.yaw }, t: 0 }; // (turn <-> follow: a one-second blend)
-    if (!cut) {
+    if (!cut || from) {
       const B = this.rcBlend;
       if (B) {
         B.t += dt; const w = Math.min(1, B.t / 1.0);
@@ -1879,6 +1907,19 @@ export class BoardScene {
     this.camera.position.set(this.cam.x + Math.sin(this.t * 53) * sh, this.cam.y + Math.sin(this.t * 61) * sh, this.cam.z + Math.cos(this.t * 47) * sh);
     if (this.camera.up) this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.cam.tx, this.cam.ty, this.cam.tz);
+  }
+
+  /**
+   * A held camera (a recording's) as a board shot around the Mii (distance, pitch, angle as boardCamera.js has them), to
+   * blend from; null when it is too far from the shot the board wants (the other side of them, much further): then a cut.
+   */
+  shotOf(h, q, live) {
+    const ty = q.y + TARGET_UP * GAME_UNIT, dx = h.x - q.x, dy = h.y - ty, dz = h.z - q.z, L = Math.hypot(dx, dy, dz);
+    if (!(L > 0.5)) return null;
+    const s = { d: L / GAME_UNIT, p: Math.asin(Math.max(-1, Math.min(1, dy / L))) * 180 / Math.PI, yaw: Math.atan2(dx, dz) * 180 / Math.PI };
+    const dyaw = Math.abs((((live.yaw - s.yaw) % 360) + 540) % 360 - 180);
+    if (dyaw > 60 || Math.abs(s.p - live.p) > 45 || s.d > live.d * 2.5 || s.d < live.d * 0.4) return null;
+    return s;
   }
 
   /** Flat unit vector along the path at this pawn's space (the way the next step goes). */

@@ -351,6 +351,27 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 112: a steady camera, and no jump back
+
+The camera:
+- On a run, the board camera (the real game's, decoded from the trace) follows every step. Each step's recording was
+  made on a different run of the real game, and their cameras jumped 4–5 units from one step to the next.
+- From the roll to the run it blends over a second, as the real game goes from the turn shot to the running shot (it was
+  a cut).
+- After a recorded moment (a spring, the UFO, the dragon, game start...), its last shot stays until the next thing
+  happens. Before, the board camera flashed for half a second before the next turn cut in.
+- The vine flight's camera no longer sticks after the move (it stayed on through the next landing and the next spring).
+- A plain caption between the roll and what it leads to (the tornado's flight, the crates) keeps the roll's shot.
+- The roll's shot eases in from the turn's last shot, and the vine's from the board camera, where they are close. The
+  roller eases over too instead of popping.
+
+The Miis: when a moment ends (pushed forward or back, a spring, a knock...) they stay where the recording left them. They
+used to jump back to where it started, then glide to the space. When a moment starts, they step from where they
+stood to where the recording's Mii starts instead of popping.
+
+Checked by playing whole games against a CPU and logging the camera and every Mii each frame. The jumps left are the
+recordings' own cuts, the black screens, and the dev tools' teleports.
+
 ## Build 111: no captions
 
 All the old text boxes are gone until the final ones are made:
