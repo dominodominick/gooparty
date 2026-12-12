@@ -670,7 +670,7 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     at(sc.pawns[0], 'island', 10);
     const before = sc.leftFor(0), path = [11, 12, 13, 14].map((idx) => ({ track: 'island', idx }));
     const mv = sc.beginMove({ t: 'move', slot: 0, mode: 'walk', path, count: { total: 4, dir: 'fwd' }, dur: 4 * 340 + 350 });
-    mv.step(0.5);
+    mv.step((mv.moveFrac || 1) / 2); // (half way through the run: the real game's run is quicker than the host's time for it)
     const mid = sc.leftFor(0);
     assert.ok(mid < before && mid > before - 4, `fewer spaces left half way (${before} -> ${mid})`);
     mv.step(1); mv.end();

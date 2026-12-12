@@ -1074,6 +1074,7 @@ export class BoardScene {
       const hideLeg = this.fx.hideLegFor(ev, B); // running from the spike ball: the run ends ducked into the tunnel mouth
       if (hideLeg) legs.push(hideLeg);
       fitLegs(this, ev, legs); // (the vine and the crates, as long as the real game's recordings of them: replay.js plays them)
+      { let t0 = 0; for (const lg of legs) { lg.t0 = t0; t0 += lg.ms; } } // (the run clip's frame goes on from leg to leg)
       a.legs = legs;
       const total = legs.reduce((x, l) => x + l.ms, 0);
       if (total > a.dur && total < a.dur * 1.5) a.dur = total; // (a little over the host's estimate: the real game's timings are kept, the next event waits; far over, it is hurried)
@@ -1094,6 +1095,7 @@ export class BoardScene {
         if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
         pawn.fx = P.fx ? { x: P.x, y: P.y, z: P.z, ...P.fx } : null;
+        if (pawn.fx && pawn.fx.near == null) { const fromN = done > 0 ? ev.path[done - 1] : null, ni = fromN ? (fromN.track === 'island' ? fromN.idx : null) : this.idxBefore; if (ni != null) pawn.fx.near = ni; } // (which step of the board they are on: for the board camera's shot)
         if (!P.fx) pawn.groundY = null; // back on their feet: no leftover "in the air" from a jump (arms up while running)
         this.place(pawn);
         const reached = Math.min(n, done + (leg.stepAt ? leg.stepAt(clamp01(l)) : Math.min(leg.steps, Math.floor(clamp01(l) * leg.steps + 1e-9))));
@@ -1889,7 +1891,7 @@ export class BoardScene {
     const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? (q.near != null ? q.near : who.idx) : null); // (on a recorded step: the step they are on)
     const name = pre ? pre.name : this.rolling || this.staged ? 'turn' : 'follow';
     const live = presetAt(name, at.i, at.u);
-    const cut = !this.rc || this.snapCamera || this.camTrack !== 'island' || name === 'react' || this.rcName === 'react' && name !== 'react' || this.rcWho !== who;
+    const cut = !this.rc || this.snapCamera || !!this.rcFrom || this.camTrack !== 'island' || name === 'react' || this.rcName === 'react' && name !== 'react' || this.rcWho !== who;
     const from = cut && this.rcFrom ? this.shotOf(this.rcFrom, q, live) : null; this.rcFrom = null;
     if (from) { this.rc = from; this.rcBlend = { from, t: 0 }; } // (from a recorded shot near this one, as the roll's: the real game's one-second blend on to the board's own)
     else if (cut) { this.rc = { d: live.d, p: live.p, yaw: live.yaw }; this.rcBlend = null; }
@@ -2000,7 +2002,7 @@ export class BoardScene {
       this.animateLimbs(pawn, dt);
 
       let target = pawn.faceYaw;
-      if (pawn.fx && pawn.fx.raw) { target = pawn.fx.yaw; pawn.yaw = target; inShot = false; } // (played back as the real game recorded it)
+      if (pawn.fx && (pawn.fx.raw || pawn.fx.snapYaw)) { target = pawn.fx.yaw; pawn.yaw = target; inShot = false; } // (played back as the real game recorded it; running: the real game turns them straight to where they run)
       if (inShot) target = Math.atan2(cam.x - (pawn.x + pawn.ox), cam.z - (pawn.z + pawn.oz));
       const diff = Math.atan2(Math.sin(target - pawn.yaw), Math.cos(target - pawn.yaw));
       pawn.yaw += diff * k;

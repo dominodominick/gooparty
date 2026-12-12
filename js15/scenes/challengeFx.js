@@ -17,6 +17,7 @@ import { SPIKE_HEAD } from '../world/spikeHeadData.js';
 import { rigSpikeHead, JAW_FPS, jawSecs } from '../world/spikeHead.js';
 import { islandWorld, legVia, terrainHeight, MAP_SCALE } from '../game/boardLayout.js';
 import { vineRecording } from './replay.js';
+import { realPath, RUN_SPEED, RUN_CLIP } from '../game/realWalk.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -107,6 +108,18 @@ export function challengeSpecs(W = islandWorld()) {
   const pit = { g: gap('pit'), stand: H.star2, from: w(-1425, 2350, 0), mid: H.count, head: w(-1612, 2281, 212), R: 2.5,
     popTo: w(-2050, 2340, 0), overEdge: w(1205, 1480, 1825), hide: w(524, 1505, 1670) };
   return { swing, wall, crates, pit, volcano };
+}
+
+/**
+ * A plain step of a run, as the real game makes it (realWalk.js): along its curve at the real speed, facing the way
+ * they run every frame, the run clip pm000_04 at normal speed (its frame counted from the start of the whole move:
+ * leg.t0, set by the scene once the legs are built).
+ */
+function realLeg(points, span) {
+  const R = realPath(points), leg = { ms: (R.len / RUN_SPEED) * 1000, steps: 1, kind: 'walk', span, real: R, t0: 0 };
+  const near = span && span[0][0] === 'I' ? Number(span[0].slice(1)) : null; // (which step of the board: for the board camera's shot)
+  leg.pose = (l) => { const d = l * R.len, p = R.at(d); return { x: p.x, y: p.y, z: p.z, fx: { yaw: R.heading(d), snapYaw: true, clip: RUN_CLIP, clipF: ((leg.t0 + l * leg.ms) / 1000) * 60, near } }; };
+  return leg;
 }
 
 export class ChallengeFX {
@@ -1222,7 +1235,8 @@ export class ChallengeFX {
       if (!g) {
         const via = same ? legVia(track, prev, cur) : [];
         const span = prev != null ? [sname(track, prev), sname(node.track, cur)] : null; // (which step of the board: its recording, replay.js)
-        if (via.length) legs.push({ ms: stepMs * 2, steps: 1, kind: 'walk', span, pose: chainPose([P0, ...via, P1]) }); // e.g. from the start area through the gate
+        if (ev.mode === 'walk') legs.push(realLeg([P0, ...via, P1], span)); // (the real game's run: realWalk.js)
+        else if (via.length) legs.push({ ms: stepMs * 2, steps: 1, kind: 'walk', span, pose: chainPose([P0, ...via, P1]) }); // (fleeing the spike ball: its own run)
         else legs.push({ ms: stepMs, steps: 1, kind: 'walk', span, pose: (l) => lerp3(P0, P1, l) });
         prev = cur; track = node.track; continue;
       }

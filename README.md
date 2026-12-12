@@ -351,6 +351,26 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 114: the real game's run, read out of its code
+
+From here on, Party Island moves things the way the real game's code does, not by replaying a recording of one run.
+The recomp's translated Board Game Island module (`mr001`) was searched with the traces' caller addresses. Its Mii
+mover (the state machine at `0102ec20`, the run at `0102fa60`, the path builder `01035810` and the path follower
+`01035bd0`) gives this, all checked against the traces:
+- Each step is its own path, from the Mii's spot on one space to its spot on the next, through the map's path points
+  in between. The points are joined by Catmull-Rom curves (cubic Hermite, tangents half the chord).
+- They run it at one speed, 1650 game units a second (27.5 a frame; the traces show 27.5 on every running frame).
+  What is left at the end of a step goes into the next, so the speed never drops between spaces. A plain step is
+  0.17 s (10.2 frames; the traces: 10).
+- Every frame they face the way they run; no turning.
+- The run clip `pm000_04` plays at normal speed, blended in over 0.25 s; on the last space the board idle `pm011_08`.
+
+So the recorded steps are gone, and with them the seams between runs that were recorded on different games. The host
+times a walk by the same maths (`js15/game/realWalk.js`). The vine, the crates and the other challenges are as before.
+
+The board camera now blends from the roll's shot even when nothing else asked for a cut. Every leg of a move tells the
+camera which step it is on (a bridge leg used to make it jump).
+
 ## Build 113: Miis stay put, the vine camera lets go
 
 - After a recording or set piece lets a Mii go (pushed forward or back, a spring, a flight, a knock, a run), the Mii

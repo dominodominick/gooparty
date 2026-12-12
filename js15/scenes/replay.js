@@ -149,7 +149,7 @@ export function fitLegs(scene, ev, legs) {
   legs.forEach((lg, i) => {
     let key = null, from = null, to = null;
     if (lg.kind === 'crates' && !ev.swim) { key = 'leg.crates'; from = scene.cratePick ? scene.cratePick[0] : null; }
-    else if (lg.span && ev.mode === 'walk' && lg.steps === 1 && lg.kind !== 'swing') { // a step of a run: the real game's run of that step
+    else if (false && lg.span && ev.mode === 'walk' && lg.steps === 1 && lg.kind !== 'swing') { // (build 114: no recorded steps; a run is the real game's own run, realWalk.js)
       const last = k + 1 >= n, first = k === 0 || !prevStep;
       key = `step.${first && last ? 'single' : first ? 'start' : last ? 'end' : 'mid'}`; [from, to] = lg.span;
     }

@@ -1,3 +1,4 @@
+import { stepMs } from './realWalk.js';
 // Which recording of the real game a moment plays (js15/scenes/replay.js), and how long it is: the host times the
 // moment by it (the index is bundled with the game; the recordings themselves are fetched).
 import { REC_INDEX } from './recIndex.js';
@@ -41,7 +42,8 @@ export function walkMs(start, path, fallback) {
   path.forEach((p, k) => {
     const from = prev ? `${prev.track === 'volcano' ? 'V' : 'I'}${prev.idx}` : null, to = `${p.track === 'volcano' ? 'V' : 'I'}${p.idx}`;
     const f = fallback(k, prev, p);
-    ms += f != null ? f : recordingMs(`step.${stepKind(k, path.length)}`, from, to, Math.round(270 * scale));
+    const real = f == null && prev && !prev.across && prev.track === p.track && Math.abs(prev.idx - p.idx) === 1 ? stepMs(p.track, prev.idx, p.idx) : null; // (a plain step: as long as the real game runs it, realWalk.js)
+    ms += f != null ? f : real != null ? Math.max(1, Math.round(real * scale)) : Math.round(270 * scale);
     prev = p;
   });
   return ms;
