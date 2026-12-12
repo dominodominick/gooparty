@@ -351,6 +351,20 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 116: the board idles, from the real game's code
+
+Deleted (invented): switching idles every 2 to 9 s, starting each one from its first frame, and blending clips over
+0.2 s.
+
+Replaced by mr001 `01030090` and the board Mii's states:
+- A new idle every 15 to 20 s while they stand (the time only runs while they are idling): any of `pm011_08`,
+  `pm000_16`, `pm000_17` but the one playing, from a random frame of its first second.
+- The board Mii's clip changes blend over 0.25 s (`shiftMotion(id, 0, 0.25)` everywhere in its code).
+- At the end of a run: `pm011_08`, with the 15 to 20 s count starting again. After stepping aside: any of the idles.
+- Faces on the board stay Normal between moments (its states set face 0); the moments' faces are their recordings'.
+
+Next, the board camera: a trace build that logs who sets the camera (see the project notes) is ready in the recomp.
+
 ## Build 115: where the Miis stand, from the real game's code
 
 Deleted, all of it invented:

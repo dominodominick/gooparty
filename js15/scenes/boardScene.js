@@ -1085,6 +1085,7 @@ export class BoardScene {
         pawn.faceYaw = Math.atan2(pts[1].x - A.x, pts[1].z - A.z); pawn.yaw = pawn.faceYaw; // turn round instantly, not in a spin
       }
       a.step = (u) => {
+        if (u >= moveFrac && !a.arrived && ev.mode === 'walk') { a.arrived = true; pawn.idleCycle = { clip: 'pm011_08', left: 15 + Math.random() * 5, f0: 0 }; } // (there: the board idle, as the real game's run ends)
         let ms = clamp01(u / moveFrac) * total, done = 0, leg = legs[legs.length - 1], l = 1;
         for (const lg of legs) { if (ms <= lg.ms) { leg = lg; l = lg.ms ? ms / lg.ms : 1; break; } ms -= lg.ms; done += lg.steps; }
         if (leg !== a.lastLeg) { a.lastLeg = leg; const tgt = leg.steps > 0 ? ev.path[Math.min(ev.path.length - 1, done + leg.steps - 1)] : null; if (tgt) this.stepAside(ev.slot, tgt.track, tgt.idx); } // (the others on the space ahead make room, as the real game)
@@ -1947,7 +1948,7 @@ export class BoardScene {
         H.t += dt * 1000; const u = Math.min(1, H.t / STEP_ASIDE_MS);
         pawn.x = H.from.x + (H.to.x - H.from.x) * u; pawn.z = H.from.z + (H.to.z - H.from.z) * u; pawn.y = H.from.y + (H.to.y - H.from.y) * u;
         pawn.yaw = H.yaw;
-        if (u >= 1) { pawn.yaw = H.back; pawn.hop = null; }
+        if (u >= 1) { pawn.yaw = H.back; pawn.hop = null; const o = BOARD_IDLES; pawn.idleCycle = { clip: o[Math.floor(Math.random() * o.length)], left: 15 + Math.random() * 5, f0: Math.floor(Math.random() * 60) }; } // (then any of the idles, as 01030090)
       } else if (H) pawn.hop = null;
       pawn.ox = 0; pawn.oz = 0; pawn.oh = 0;
       pawn.group.position.set(pawn.x, pawn.y, pawn.z);
@@ -2053,10 +2054,10 @@ export class BoardScene {
     else clip = pawn.rollClip || pawn.cheer || this.boardIdle(pawn, dt);
     if (clip === pawn.cheer && (clip === 'pm000_11' || clip === 'pm000_15')) setPawnFace(pawn, clip === 'pm000_11' ? 1 : 3); // (after the win: the winner smiling, the others sad) // (rollClip: waiting on the die: puzzled, or eager at the dragon wall and the summit)
     const W = pawn.wp || (pawn.wp = { clip: null, t: 0, prev: null, prevF: 0, blend: 1, dist: 0 });
-    if (clip !== W.clip) { W.prev = W.clip; W.prevF = W.f || 0; W.clip = clip; W.t = 0; W.blend = W.prev ? 0 : 1; }
-    W.t += dt; W.blend = Math.min(1, W.blend + dt / 0.2);
+    if (clip !== W.clip) { W.prev = W.clip; W.prevF = W.f || 0; W.clip = clip; W.t = 0; W.blend = W.prev ? 0 : 1; W.f0 = pawn.idleCycle && clip === pawn.idleCycle.clip ? pawn.idleCycle.f0 || 0 : 0; }
+    W.t += dt; W.blend = Math.min(1, W.blend + dt / 0.25); // (the board Mii's clip changes blend over 0.25 s: shiftMotion(id, 0, 0.25) everywhere in its code)
     if (clip === 'walk' || clip === 'run') W.dist += Math.min(moved, 2) * (clip === 'run' ? 8 : 19); // (frames per unit walked: the feet keep up with the ground)
-    const f = frame != null ? frame : clip === 'walk' || clip === 'run' ? W.dist : W.t * 60;
+    const f = frame != null ? frame : clip === 'walk' || clip === 'run' ? W.dist : (W.f0 || 0) + W.t * 60;
     W.f = f;
     if (W.blend < 1 && W.prev) { wp.pose(W.prev, W.prevF); wp.pose(clip, f, W.blend); } else wp.pose(clip, f);
     // the body stays where the game puts the pawn: the clip's own travel (its root bone moving off) is left out
@@ -2073,9 +2074,11 @@ export class BoardScene {
     const at = pawn.track === 'island' && !pawn.across && ISLAND[pawn.idx] ? ISLAND[pawn.idx].type : null;
     if (at === 'volcanoOrNot') return 'pm001_18';
     if (at === 'final' && !(this.fx && this.fx.broken.final)) return 'pm301_01';
-    const I = pawn.idleCycle || (pawn.idleCycle = { clip: 'pm011_08', left: 2 + Math.random() * 6 });
+    // the real game (mr001 01030090): a new idle every 15 to 20 s while standing, any of the three but the one playing,
+    // blended in over 0.25 s from a random frame of its first second; the time only runs while they are idling
+    const I = pawn.idleCycle || (pawn.idleCycle = { clip: 'pm011_08', left: 15 + Math.random() * 5, f0: 0 });
     I.left -= dt;
-    if (I.left <= 0) { const o = BOARD_IDLES.filter((c) => c !== I.clip); I.clip = o[Math.floor(Math.random() * o.length)]; I.left = 3 + Math.random() * 6; }
+    if (I.left <= 0) { const o = BOARD_IDLES.filter((c) => c !== I.clip); I.clip = o[Math.floor(Math.random() * o.length)]; I.left = 15 + Math.random() * 5; I.f0 = Math.floor(Math.random() * 60); }
     return I.clip;
   }
 
