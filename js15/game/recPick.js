@@ -26,6 +26,8 @@ export function pickRecording(key, from, to = null, otherFrom = null) {
 let scale = 1;
 /** Tests only: run every recorded moment's time faster (0.001: a thousandth). */
 export const setRecordingScale = (f) => { scale = f; };
+/** A real-game time (ms), at the test speed when one is set. */
+export const scaledMs = (ms) => Math.max(1, Math.round(ms * scale));
 export function recordingMs(key, from, to, fallback, otherFrom = null) {
   const i = pickRecording(key, from, to, otherFrom);
   return i < 0 ? fallback : Math.max(1, Math.round(REC_INDEX[key][i][2] * 1000 * scale));

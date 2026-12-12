@@ -351,6 +351,15 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 118: the rope bridge, as the real game walks it
+
+Deleted: the bridge leg (a straight line through the planks in 0.27 s plus a fixed crossing time). The real game's
+walk over the bridge (its `SUSPENSION BRIDGE ACTION`) is the same every time: in the traces, 33 crossings agree to the
+unit. So `js15/game/bridgeRun.js` holds that walk frame by frame (186 frames, 3.1 s): the Mii slows right down in the
+middle (3 units a frame against the run's 27.5), sags with the bridge and faces straight along it, the run clip playing
+all the way. Party Island plays it from the Mii's own spot at one end to their spot at the other (backwards, the same
+walk the other way round), and the host times the step by it.
+
 ## Build 117: the gate, the stairs, the tunnel, the ledge and the wall are plain runs
 
 The traces show the real game runs these steps like any other: the start's gate, the temple stairs, the cave tunnel, the

@@ -6,7 +6,8 @@
 // One turn can contain several rolls: the main roll, then e.g. a challenge roll, then a final-challenge roll.
 import { momentKey, sequenceFrames } from './moments.js';
 import { springSecs, STATUE, FIREBALL, SMASH_REAL } from './realTimings.js';
-import { recordingMs, pickRecording, walkMs } from './recPick.js';
+import { recordingMs, pickRecording, walkMs, scaledMs } from './recPick.js';
+import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
 import { SEQUENCES } from './sequences.js';
 import {
@@ -163,7 +164,8 @@ const crossings = (start, path) => { // the extra time of the steps that cross a
 const move = (slot, mode, path, count, follow = false, start = null) => {
   const dur = mode === 'walk' ? walkMs(start, path, (k, a, b) => { // (each step as long as the real game's run of it: its recording)
       const g = a && !a.across && a.track === 'island' && b.track === 'island' ? gapBetween(a.idx, b.idx) : null;
-      return g && (g.kind === 'swing' || g.kind === 'crates' || g.kind === 'bridge') ? DUR.walkStep + crossMs(g.kind) : null; // (the rest are run like any other step: realWalk.js)
+      if (g && g.kind === 'bridge') return scaledMs(((BRIDGE_RUN.length - 1) / BRIDGE_FPS) * 1000); // (the real game's walk over the rope bridge: bridgeRun.js)
+      return g && (g.kind === 'swing' || g.kind === 'crates') ? DUR.walkStep + crossMs(g.kind) : null; // (the rest are run like any other step: realWalk.js)
     }) + DUR.moveTail
     : mode === 'fast' ? path.length * DUR.fastStep + DUR.moveTail + crossings(start, path)
     : mode === 'fly' ? DUR.fly : mode === 'spring' ? DUR.spring : mode === 'knock' ? DUR.knock : DUR.drop;

@@ -18,6 +18,7 @@ import { rigSpikeHead, JAW_FPS, jawSecs } from '../world/spikeHead.js';
 import { islandWorld, legVia, terrainHeight, MAP_SCALE } from '../game/boardLayout.js';
 import { vineRecording } from './replay.js';
 import { realPath, RUN_SPEED, RUN_CLIP } from '../game/realWalk.js';
+import { BRIDGE_RUN, BRIDGE_FPS } from '../game/bridgeRun.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -1267,6 +1268,19 @@ export class ChallengeFX {
         legs.push({ ms: stepMs, steps: 1, kind: 'walk', pose: (l) => lerp3(far, P1, l) });
         prev = cur; track = node.track;
         continue;
+      }
+      if (ev.mode === 'walk' && g.kind === 'bridge') { // the rope bridge, as the real game walks it (bridgeRun.js), moved onto their own spots at either end
+        const R = fwd ? BRIDGE_RUN : BRIDGE_RUN.slice().reverse(), nF = R.length - 1, turn = fwd ? 0 : Math.PI;
+        const r0 = R[0], r1 = R[nF], o0 = { x: P0.x - r0[0], y: P0.y - r0[1], z: P0.z - r0[2] }, o1 = { x: P1.x - r1[0], y: P1.y - r1[1], z: P1.z - r1[2] };
+        const leg = { ms: (nF / BRIDGE_FPS) * 1000, steps: 1, kind: 'bridge', span: [sname(track, prev), sname(node.track, cur)], t0: 0 }, rel = { v: false };
+        leg.pose = (l) => {
+          const f = l * nF, k = Math.min(nF - 1, Math.floor(f)), w = f - k, a = R[k], b = R[k + 1];
+          const x = a[0] + (b[0] - a[0]) * w + o0.x + (o1.x - o0.x) * l, y = a[1] + (b[1] - a[1]) * w + o0.y + (o1.y - o0.y) * l, z = a[2] + (b[2] - a[2]) * w + o0.z + (o1.z - o0.z) * l;
+          const yaw = R[Math.max(1, Math.min(nF, Math.round(f)))][3] * Math.PI / 180 + turn;
+          if (l > 0.96 && !rel.v && this.active) { rel.v = true; this.release(); }
+          return { x, y, z, fx: { yaw, snapYaw: true, clip: RUN_CLIP, clipF: ((leg.t0 + l * leg.ms) / 1000) * 60 } };
+        };
+        legs.push(leg); prev = cur; track = node.track; continue;
       }
       if (ev.mode === 'walk' && PLAIN_RUN.has(g.kind)) { // (the real game runs these like any other step: the traces' step times match realWalk.js to a frame)
         const lg = realLeg([P0, ...legVia(track, prev, cur), P1], [sname(track, prev), sname(node.track, cur)]), pose0 = lg.pose, rel = { v: false };
