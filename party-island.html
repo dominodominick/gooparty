@@ -352,7 +352,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '116'; // shown in the menu and in games; every player must have the same build
+const BUILD = '117'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -1273,7 +1273,7 @@ const crossings = (start, path) => { // the extra time of the steps that cross a
 const move = (slot, mode, path, count, follow = false, start = null) => {
   const dur = mode === 'walk' ? walkMs(start, path, (k, a, b) => { // (each step as long as the real game's run of it: its recording)
       const g = a && !a.across && a.track === 'island' && b.track === 'island' ? gapBetween(a.idx, b.idx) : null;
-      return g && (g.kind === 'swing' || g.kind === 'crates') ? DUR.walkStep + crossMs(g.kind) : null;
+      return g && (g.kind === 'swing' || g.kind === 'crates' || g.kind === 'bridge') ? DUR.walkStep + crossMs(g.kind) : null; // (the rest are run like any other step: realWalk.js)
     }) + DUR.moveTail
     : mode === 'fast' ? path.length * DUR.fastStep + DUR.moveTail + crossings(start, path)
     : mode === 'fly' ? DUR.fly : mode === 'spring' ? DUR.spring : mode === 'knock' ? DUR.knock : DUR.drop;
@@ -5201,6 +5201,7 @@ function challengeSpecs(W = islandWorld()) {
  * they run every frame, the run clip pm000_04 at normal speed (its frame counted from the start of the whole move:
  * leg.t0, set by the scene once the legs are built).
  */
+const PLAIN_RUN = new Set(['walk', 'stairs', 'tunnel', 'pit', 'wall']); // (gaps the real game simply runs through, once nothing stops them)
 function realLeg(points, span) {
   const R = realPath(points), leg = { ms: (R.len / RUN_SPEED) * 1000, steps: 1, kind: 'walk', span, real: R, t0: 0 };
   const near = span && span[0][0] === 'I' ? Number(span[0].slice(1)) : null; // (which step of the board: for the board camera's shot)
@@ -6352,6 +6353,11 @@ class ChallengeFX {
         legs.push({ ms: stepMs, steps: 1, kind: 'walk', pose: (l) => lerp3(far, P1, l) });
         prev = cur; track = node.track;
         continue;
+      }
+      if (ev.mode === 'walk' && PLAIN_RUN.has(g.kind)) { // (the real game runs these like any other step: the traces' step times match realWalk.js to a frame)
+        const lg = realLeg([P0, ...legVia(track, prev, cur), P1], [sname(track, prev), sname(node.track, cur)]), pose0 = lg.pose, rel = { v: false };
+        lg.pose = (l) => { const p = pose0(l); if (l > 0.96 && !rel.v && this.active) { rel.v = true; this.release(); } return p; };
+        legs.push(lg); prev = cur; track = node.track; continue;
       }
       const chain = this.chainFor(prev, cur, P0, P1, i === 0);
       let ms = stepMs + crossMs(g.kind), pose;
@@ -8161,7 +8167,7 @@ class BoardScene {
         if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
         pawn.fx = P.fx ? { x: P.x, y: P.y, z: P.z, ...P.fx } : null;
-        if (pawn.fx && pawn.fx.near == null) { const fromN = done > 0 ? ev.path[done - 1] : null, ni = fromN ? (fromN.track === 'island' ? fromN.idx : null) : this.idxBefore; if (ni != null) pawn.fx.near = ni; } // (which step of the board they are on: for the board camera's shot)
+        { const fromN = done > 0 ? ev.path[done - 1] : null, ni = fromN ? (fromN.track === 'island' ? fromN.idx : null) : this.idxBefore; pawn.legNear = u >= moveFrac ? null : ni; if (pawn.fx && pawn.fx.near == null && ni != null) pawn.fx.near = ni; } // (which step of the board they are on: for the board camera's shot)
         if (!P.fx) pawn.groundY = null; // back on their feet: no leftover "in the air" from a jump (arms up while running)
         this.place(pawn);
         const reached = Math.min(n, done + (leg.stepAt ? leg.stepAt(clamp01(l)) : Math.min(leg.steps, Math.floor(clamp01(l) * leg.steps + 1e-9))));
@@ -8954,7 +8960,7 @@ class BoardScene {
     // straight line over one second; the reaction close-up is a cut, and so is the cut back.
     const pre = this.camPreset, who = (pre && pre.slot != null && this.pawns[pre.slot]) || pawn;
     const q = who.fx && who.fx.x != null ? who.fx : who, P = this.pos.island;
-    const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? (q.near != null ? q.near : who.idx) : null); // (on a recorded step: the step they are on)
+    const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? (q.near != null ? q.near : who.legNear != null ? who.legNear : who.idx) : null); // (on a recorded step: the step they are on)
     const name = pre ? pre.name : this.rolling || this.staged ? 'turn' : 'follow';
     const live = presetAt(name, at.i, at.u);
     const cut = !this.rc || this.snapCamera || !!this.rcFrom || this.camTrack !== 'island' || name === 'react' || this.rcName === 'react' && name !== 'react' || this.rcWho !== who;

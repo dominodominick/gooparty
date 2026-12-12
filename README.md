@@ -351,6 +351,17 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 117: the gate, the stairs, the tunnel, the ledge and the wall are plain runs
+
+The traces show the real game runs these steps like any other: the start's gate, the temple stairs, the cave tunnel, the
+spike ball's ledge and the way past the dragon wall (once nothing stops them) take exactly the frames that realWalk.js
+gives (58, 58, 37, 45, 30, 45). Deleted: their own legs (straight lines through the map's points, each a fixed 0.27 s plus
+a crossing time). They are now the real run, and the host times them the same way. The rope bridge is the one crossing
+left that the game does differently (a slow, swaying walk: 3.1 s in the traces, the `SUSPENSION BRIDGE ACTION` in the
+code); it keeps its old leg until that is read out.
+
+The board camera knows which step a Mii is on during every leg (the bridge leg made it jump to another space's shot).
+
 ## Build 116: the board idles, from the real game's code
 
 Deleted (invented): switching idles every 2 to 9 s, starting each one from its first frame, and blending clips over

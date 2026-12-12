@@ -1093,7 +1093,7 @@ export class BoardScene {
         if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
         pawn.fx = P.fx ? { x: P.x, y: P.y, z: P.z, ...P.fx } : null;
-        if (pawn.fx && pawn.fx.near == null) { const fromN = done > 0 ? ev.path[done - 1] : null, ni = fromN ? (fromN.track === 'island' ? fromN.idx : null) : this.idxBefore; if (ni != null) pawn.fx.near = ni; } // (which step of the board they are on: for the board camera's shot)
+        { const fromN = done > 0 ? ev.path[done - 1] : null, ni = fromN ? (fromN.track === 'island' ? fromN.idx : null) : this.idxBefore; pawn.legNear = u >= moveFrac ? null : ni; if (pawn.fx && pawn.fx.near == null && ni != null) pawn.fx.near = ni; } // (which step of the board they are on: for the board camera's shot)
         if (!P.fx) pawn.groundY = null; // back on their feet: no leftover "in the air" from a jump (arms up while running)
         this.place(pawn);
         const reached = Math.min(n, done + (leg.stepAt ? leg.stepAt(clamp01(l)) : Math.min(leg.steps, Math.floor(clamp01(l) * leg.steps + 1e-9))));
@@ -1886,7 +1886,7 @@ export class BoardScene {
     // straight line over one second; the reaction close-up is a cut, and so is the cut back.
     const pre = this.camPreset, who = (pre && pre.slot != null && this.pawns[pre.slot]) || pawn;
     const q = who.fx && who.fx.x != null ? who.fx : who, P = this.pos.island;
-    const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? (q.near != null ? q.near : who.idx) : null); // (on a recorded step: the step they are on)
+    const at = placeOnPath(P, q.x, q.z, who.track === 'island' ? (q.near != null ? q.near : who.legNear != null ? who.legNear : who.idx) : null); // (on a recorded step: the step they are on)
     const name = pre ? pre.name : this.rolling || this.staged ? 'turn' : 'follow';
     const live = presetAt(name, at.i, at.u);
     const cut = !this.rc || this.snapCamera || !!this.rcFrom || this.camTrack !== 'island' || name === 'react' || this.rcName === 'react' && name !== 'react' || this.rcWho !== who;

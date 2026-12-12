@@ -115,6 +115,7 @@ export function challengeSpecs(W = islandWorld()) {
  * they run every frame, the run clip pm000_04 at normal speed (its frame counted from the start of the whole move:
  * leg.t0, set by the scene once the legs are built).
  */
+const PLAIN_RUN = new Set(['walk', 'stairs', 'tunnel', 'pit', 'wall']); // (gaps the real game simply runs through, once nothing stops them)
 function realLeg(points, span) {
   const R = realPath(points), leg = { ms: (R.len / RUN_SPEED) * 1000, steps: 1, kind: 'walk', span, real: R, t0: 0 };
   const near = span && span[0][0] === 'I' ? Number(span[0].slice(1)) : null; // (which step of the board: for the board camera's shot)
@@ -1266,6 +1267,11 @@ export class ChallengeFX {
         legs.push({ ms: stepMs, steps: 1, kind: 'walk', pose: (l) => lerp3(far, P1, l) });
         prev = cur; track = node.track;
         continue;
+      }
+      if (ev.mode === 'walk' && PLAIN_RUN.has(g.kind)) { // (the real game runs these like any other step: the traces' step times match realWalk.js to a frame)
+        const lg = realLeg([P0, ...legVia(track, prev, cur), P1], [sname(track, prev), sname(node.track, cur)]), pose0 = lg.pose, rel = { v: false };
+        lg.pose = (l) => { const p = pose0(l); if (l > 0.96 && !rel.v && this.active) { rel.v = true; this.release(); } return p; };
+        legs.push(lg); prev = cur; track = node.track; continue;
       }
       const chain = this.chainFor(prev, cur, P0, P1, i === 0);
       let ms = stepMs + crossMs(g.kind), pose;
