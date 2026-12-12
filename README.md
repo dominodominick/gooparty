@@ -351,6 +351,31 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 115: where the Miis stand, from the real game's code
+
+Deleted, all of it invented:
+- the start row (the waiting Miis side by side across the path, 2.4 apart);
+- space-mates lined up beside the roller (3.4 + 1.9 per Mii off the path, on the flatter side);
+- the slow glide into place (and the jump into place behind black);
+- Miis turning gradually towards where they walk;
+- everyone in the rolling shot turning to look at the camera, with their head tipped up.
+
+Replaced by the real game's rules (mr001 `01033980`, `0102d200`, `0102d420`), checked against the traces:
+- **Spots.** Spot 0 is the centre of a space. Spots 1, 2, 3 are 100 game units (1.6 here) out, at the space's own
+  facing + 180 + 315, 45, 135 degrees. A Mii keeps its spot: it runs from its spot to the same spot on the next space
+  (in the traces, a third of the runs end off-centre).
+- **Making room.** When someone starts a step towards a space, the others there take spots 1, 2, 3 in player order (one
+  already on its spot stays). They face the new spot, run there in a straight line in 0.1 s with the run clip, and turn
+  straight back.
+- **The start of a turn.** The roller is put on the centre of their space, facing the space's way (towards the board
+  camera); the others go round it, facing the other way. At once, under the turn's cut.
+- **The start.** The first player on the start's centre, the others on the spots round it, facing down the path: exactly
+  where the traces have them after the game-start scene ((-1429, 6209), (-1571, 6209), (-1571, 6351)).
+- **Facing.** A Mii faces only the way the game turns them: a run, a step aside, a set piece, a recording. Nothing turns
+  them in between.
+- Each space's facing (`js15/game/nodeFacing.js`) is measured from the traces: the way the roller turns to at the start
+  of their turn. The game keeps it per path node.
+
 ## Build 114: the real game's run, read out of its code
 
 From here on, Party Island moves things the way the real game's code does, not by replaying a recording of one run.

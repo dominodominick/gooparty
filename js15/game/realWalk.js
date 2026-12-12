@@ -91,3 +91,23 @@ export function stepMs(track, a, b) {
   const pts = stepPoints(track, a, b);
   return pts ? (realPath(pts).len / RUN_SPEED) * 1000 : null;
 }
+
+// ---- where Miis stand on a space (mr001 01033980, 0102d200, 0102d420) ----
+// Spot 0 is the space's centre. Spot k is 100 game units out, at the space's facing + 180 + [315, 45, 135, 225, 270,
+// 0, 90, 180][k - 1] degrees (sin for x, cos for z). A Mii keeps its spot: it runs from its spot on one space to the
+// same spot on the next. When someone starts a step towards a space, the others standing there take spots 1, 2, 3 in
+// player order (one already on its spot stays): they face the new spot at once, run there in a straight line in 0.1 s
+// (the run clip blending in), and turn straight back to the way they faced. At the start of a turn the roller is put
+// on the centre, facing the space's way (the board camera), and the others round it facing the other way, at once.
+import { ISLAND_FACE, VOLCANO_FACE } from './nodeFacing.js';
+export const SPOT_R = 100 * MAP_SCALE, STEP_ASIDE_MS = 100;
+const SPOT_ANG = [315, 45, 135, 225, 270, 0, 90, 180];
+const D2R = Math.PI / 180;
+/** The way a space faces (radians, atan2(x, z)). */
+export const nodeFace = (track, idx) => ((track === 'volcano' ? VOLCANO_FACE : ISLAND_FACE)[idx] || 0) * D2R;
+/** Where spot `k` is from the space's centre: { x, z } world units. */
+export function spotOffset(track, idx, k) {
+  if (!k) return { x: 0, z: 0 };
+  const a = nodeFace(track, idx) + (180 + SPOT_ANG[(k - 1) % SPOT_ANG.length]) * D2R;
+  return { x: Math.sin(a) * SPOT_R, z: Math.cos(a) * SPOT_R };
+}

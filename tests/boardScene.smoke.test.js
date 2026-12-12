@@ -3,6 +3,7 @@
 // plays every kind of event (3D dice, throws, drops, challenges), keeps pawns in sync with the
 // host, shows the right buttons, and never throws.
 import assert from 'node:assert/strict';
+import { nodeFace } from '../js15/game/realWalk.js';
 
 function stub() {
   const f = function () {};
@@ -343,8 +344,10 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
   assert.ok(Math.hypot(sc.cam.tx - pawn.x, sc.cam.tz - pawn.z) < 0.5 && dNear < dWide * 1.1, 'on the roller, closer than the follow shot');
   const dir = sc.pathDir(pawn);
   assert.ok(Math.abs(Math.hypot(dir.x, dir.z) - 1) < 1e-6, 'path direction is a unit vector');
-  for (let i = 0; i < 120; i++) sc.updatePawnPose(0.016);
-  assert.ok(pawn.pitch < -0.3, 'head tips up toward the camera');
+  sc.arrangeForTurn(0); for (let i = 0; i < 120; i++) sc.updatePawnPose(0.016);
+  assert.equal(pawn.pitch, 0, 'no head tipping (the real game has none)');
+  assert.ok(Math.abs(pawn.yaw - nodeFace(pawn.track, pawn.idx)) < 1e-9, 'the roller faces the way of their space, as the real game sets them at the start of a turn');
+  assert.equal(pawn.spot, 0, 'on the centre');
   sc.exit();
 }
 
@@ -358,29 +361,29 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
   sc.startSpinning([{ kind: 'base' }]);
   assert.ok(sc.dice.every((d) => d.mesh.renderOrder >= 1000), 'dice draw last, on top of the map');
   const p0 = sc.pawns[0], p1 = sc.pawns[1], p2 = sc.pawns[2];
-  { // at the start everybody waits side by side in a row across the path and keeps their place
-    const c0 = sc.pos.island[0], side0 = { x: -c0.dir.z, z: c0.dir.x };
-    const lats = [p0, p1, p2].map((p) => (p.x - c0.x) * side0.x + (p.z - c0.z) * side0.z).sort((a, b) => a - b);
-    assert.ok(lats[1] - lats[0] > 2 && lats[2] - lats[1] > 2, 'the waiting players stand in a row on the start plaza');
-    const along = [p0, p1, p2].map((p) => (p.x - c0.x) * c0.dir.x + (p.z - c0.z) * c0.dir.z);
-    assert.ok(Math.max(...along) - Math.min(...along) < 0.2, 'the row is straight across the path');
+  { // (build 115) as the real game: the first player on the start's centre, the others round it, 100 game units out
+    const c0 = sc.pos.island[0], d = (p) => Math.hypot(p.x - c0.x, p.z - c0.z);
+    assert.ok(d(p0) < 0.01 && Math.abs(d(p1) - 1.6) < 0.01 && Math.abs(d(p2) - 1.6) < 0.01, 'the start: centre, then the spots round it');
+    assert.ok(Math.hypot(p1.x - p2.x, p1.z - p2.z) > 2, 'on different spots');
   }
   for (const p of [p0, p1, p2]) sc.snapPawn(p, { track: 'island', idx: 3 });
-  sc.snapCamera = true; sc.updateCamera(0.016);
-  for (let i = 0; i < 200; i++) { sc.updateCamera(0.016); sc.updatePawnPose(0.016); }
-  const c = sc.pos[p0.track][p0.idx], dir = sc.pathDir(p0), side = { x: -dir.z, z: dir.x };
-  const lat = (p) => ((p.x + p.ox) - c.x) * side.x + ((p.z + p.oz) - c.z) * side.z;
-  assert.ok(Math.abs(lat(p0)) < 0.2, 'the roller stands on the middle of the space');
-  assert.ok(Math.abs(lat(p1)) > 2.5 && Math.abs(lat(p2)) > 2.5 && lat(p1) * lat(p2) > 0 && Math.abs(lat(p1) - lat(p2)) > 1.5, 'space-mates stand side by side on one side of the roller');
-  for (const p of [p0, p1, p2]) {
-    const want = Math.atan2(sc.camera.position.x - (p.x + p.ox), sc.camera.position.z - (p.z + p.oz));
-    assert.ok(Math.abs(Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw))) < 0.1, 'in-shot pawns look at the camera');
-  }
-  // walking: pawn faces the way it moves
-  sc.clearDice(); sc.rolling = false;
-  p0.x += 1; // a step along +x
-  for (let i = 0; i < 200; i++) { sc.updatePawnPose(0.016); if (i < 3) { p0.x += 0.3; } }
-  assert.ok(Math.abs(Math.atan2(Math.sin(Math.PI / 2 - p0.yaw), Math.cos(Math.PI / 2 - p0.yaw))) < 0.1, 'walking pawn faces its direction of travel');
+  sc.arrangeForTurn(1);
+  const c = sc.pos.island[3], dist = (p) => Math.hypot(p.x - c.x, p.z - c.z);
+  assert.ok(dist(p1) < 0.01, 'the roller is put on the centre at the start of their turn');
+  assert.ok(Math.abs(dist(p0) - 1.6) < 0.01 && Math.abs(dist(p2) - 1.6) < 0.01, 'the others on the spots round it');
+  assert.ok(Math.abs(p1.yaw - nodeFace('island', 3)) < 1e-9 && Math.abs(p0.yaw - nodeFace('island', 3) - Math.PI) < 1e-9, 'the roller faces the space\'s way, the others the other way');
+  // stepping aside: someone runs at the space, the one on the centre hops to a free spot in 0.1 s
+  sc.snapPawn(p2, { track: 'island', idx: 2 }); p2.spot = 0; sc.snapPawn(p2, { track: 'island', idx: 2 });
+  const before = { x: p1.x, z: p1.z };
+  sc.stepAside(2, 'island', 3);
+  assert.ok(p1.hop && p1.spot >= 1, 'the roller on the centre makes room');
+  for (let i = 0; i < 4; i++) sc.updatePawnPose(1 / 60);
+  assert.ok(p1.hop && Math.hypot(p1.x - before.x, p1.z - before.z) > 0.2, 'hopping over');
+  for (let i = 0; i < 4; i++) sc.updatePawnPose(1 / 60);
+  assert.ok(!p1.hop && Math.abs(dist(p1) - 1.6) < 0.01, 'there in a tenth of a second');
+  // nothing drifts: a pawn put somewhere by hand stays put and keeps facing the way it did
+  const yaw = p0.yaw, x0 = p0.x; for (let i = 0; i < 60; i++) sc.updatePawnPose(1 / 60);
+  assert.equal(p0.yaw, yaw); assert.equal(p0.x, x0);
   sc.exit();
 }
 {
@@ -486,13 +489,7 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
   sc.updatePawnPose(0.016);
   const c = sc.pos[sc.pawns[0].track][sc.pawns[0].idx];
   const d = (p) => Math.hypot(p.x + p.ox - c.x, p.z + p.oz - c.z);
-  assert.ok(d(sc.pawns[0]) < 0.01 && d(sc.pawns[1]) > 3 && d(sc.pawns[2]) > 3, 'everyone is in place after a single frame behind black');
-  // not black: they glide, never teleport
-  sc.staged = false; sc.updatePawnPose(0.016);
-  els['#fade'].style.opacity = '0'; sc.staged = true;
-  for (const q of [1, 2]) { sc.pawns[q].ox = 0; sc.pawns[q].oz = 0; }
-  sc.updatePawnPose(0.016);
-  assert.ok(d(sc.pawns[1]) < 1.5, 'in view they move smoothly');
+  assert.ok(d(sc.pawns[0]) < 0.01 && Math.abs(d(sc.pawns[1]) - 1.6) < 0.01 && Math.abs(d(sc.pawns[2]) - 1.6) < 0.01, 'everyone on their own spot, at once (build 115: the real game\'s spots)');
   // choice buttons are emptied when nobody (or someone else) has to choose
   sc.control = null; sc.refreshHud();
   assert.equal(String(els['#choices'].innerHTML), '', 'old Crates/Barrels buttons are gone');
@@ -544,7 +541,7 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
     assert.ok(up > 2, `blown up and back by the blast (${up.toFixed(1)})`);
     assert.ok(!Object.values(sc.springs || {}).some((x) => x.group.visible === true), 'no spring');
     for (let i = 0; i < 2000 && (sc.anim || sc.queue.length); i++) sc.update(1 / 60); // (not run(): idle would put them back where this game has them)
-    assert.ok(p.idx === 26 && Math.hypot(p.x - sc.pos.island[26].x, p.z - sc.pos.island[26].z) < 1.2, 'two hits: on the space after the second');
+    assert.ok(p.idx === 26 && Math.hypot(p.x - sc.pos.island[26].x, p.z - sc.pos.island[26].z) < 1.7, 'two hits: on the space after the second (on their spot there)');
   }
   // a move of someone else's pawn pans the camera to that pawn
   sc.camSlot = 0;
@@ -735,7 +732,7 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
   // walking goes down the middle of each space, and the walk ends in the middle (no slide afterwards)
   {
     at(sc.pawns[0], 'island', 30); at(sc.pawns[1], 'island', 40);
-    sc.pawns[0].ox = 0.8; sc.pawns[0].oz = -0.5; // standing aside
+    sc.pawns[0].spot = 0; // (on the centre: a Mii runs from its spot to the same spot on the next space)
     const path = [31, 32, 33].map((idx) => ({ track: 'island', idx }));
     const mv = sc.beginMove({ t: 'move', slot: 0, mode: 'walk', path, count: { total: 3, dir: 'fwd' }, dur: 3 * 340 + 350 });
     let worst = 0;
