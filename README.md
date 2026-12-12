@@ -351,6 +351,20 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 119: the turn and roll camera is the board's own
+
+Every turn start (154 recordings), plain roll (143 of 179) and doubles roll (all 33) in the traces has the same camera: the board's turn shot, aimed 160 units over the Mii from 500 units away at 35 degrees. That is the shot boardCamera.js already makes.
+
+Deleted:
+- Playing those recordings' cameras. Each one came from a different game, so every hand-over between them needed a patch.
+- The held "linger" camera left over at the end of a turn start.
+- The 0.5 s ease between a turn start's camera and the roll's camera. It still exists only for the few rolls whose recordings have a different shot.
+
+In their place:
+- The board camera's own turn shot runs from the turn start through the roll.
+- It then makes the real 1 s blend into the follow shot as the Mii runs off.
+- A recording counts as "just the turn shot" when its last camera sits 500 units out at 35 degrees (`turnShotOnly` in replay.js). The Miis' own recorded poses still play.
+
 ## Build 118: the rope bridge, as the real game walks it
 
 Deleted: the bridge leg (a straight line through the planks in 0.27 s plus a fixed crossing time). The real game's

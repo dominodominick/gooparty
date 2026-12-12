@@ -352,7 +352,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '118'; // shown in the menu and in games; every player must have the same build
+const BUILD = '119'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -4766,6 +4766,18 @@ const hasRecording = (key) => !!(DATA && DATA[key] && DATA[key].length);
  * end it holds the last place and camera and the clip plays on. Returns null without one.
  *   { src, len, sample(t): { x, y, z, rx, ry, rz, clip, clipF, face }, cam(t) }
  */
+/**
+ * Whether a recording's camera is just the board's turn shot (the target 160 over the Mii, the eye 500 away at 35 degrees:
+ * every turn start, plain roll and doubles roll in the traces). Those are not played: the board camera makes that shot
+ * itself (boardCamera.js), so the turn, the roll and the run share one camera with no seam between recordings made in
+ * different games.
+ */
+function turnShotOnly(R) {
+  const c = R && R.cam && R.cam[R.cam.length - 1]; if (!c) return false;
+  const dx = c[1] - c[4], dy = c[2] - c[5], dz = c[3] - c[6], L = Math.hypot(dx, dy, dz);
+  return Math.abs(L - 8) < 0.4 && Math.abs(Math.asin(dy / L) * 180 / Math.PI - 35) < 2;
+}
+
 function holdRecording(key, from) {
   if (!DATA || !DATA[key]) return null;
   const pick = choose(key, from, null, null);
@@ -4779,7 +4791,8 @@ function holdRecording(key, from) {
       const c = clipAt(q.c, Math.min(t, end)), f = faceAt(q.f, tt);
       return { x: k[0], y: k[1], z: k[2], rx: k[3], ry: k[4], rz: k[5], clip: c ? c.clip : 'pm011_08', clipF: c ? c.f + Math.max(0, t - end) * 60 : null, face: f == null ? 0 : f };
     },
-    cam(t) { const c = keyAt(R.cam, Math.min(t, end)); return c ? { x: c[0], y: c[1], z: c[2], tx: c[3], ty: c[4], tz: c[5], up: [c[6], c[7], c[8]] } : null; },
+    ownShot: turnShotOnly(R), // (the board camera's own turn shot: see turnShotOnly)
+    cam(t) { if (this.ownShot) return null; const c = keyAt(R.cam, Math.min(t, end)); return c ? { x: c[0], y: c[1], z: c[2], tx: c[3], ty: c[4], tz: c[5], up: [c[6], c[7], c[8]] } : null; },
   };
 }
 
@@ -4960,6 +4973,7 @@ function replay(scene, anim, ev) {
   } else pick = choose(key, from, to, null);
   if (!pick) return anim;
   const R = pick.rec, t0 = window ? window[0] : 0, len = window ? Math.max(0, window[1] - window[0]) : R.len;
+  const ownShot = key === 'turn.start' && turnShotOnly(R); // (the board camera makes the turn shot itself)
   // each recorded Mii: their part, our pawn, and how their recording is placed on our spaces
   const parts = [], taken = new Set();
   for (const w of R.who) {
@@ -5060,7 +5074,7 @@ function replay(scene, anim, ev) {
         }
       }
       // the camera, as recorded (moved with the actor's recording)
-      const cam = keyAt(R.cam, t);
+      const cam = ownShot ? null : keyAt(R.cam, t); // (a turn start's camera is the board's own turn shot: turnShotOnly)
       if (cam) {
         const w = camW(t);
         const e = apply(camP, cam[0], cam[1], cam[2], w), g = apply(camP, cam[3], cam[4], cam[5], w);
@@ -5076,7 +5090,7 @@ function replay(scene, anim, ev) {
       // flash of the board camera in between (the next turn's own shot cuts in, as in the game)
       const last = scene.camHold;
       if (st.hold) { scene.camHold = st.hold; scene.snapCamera = true; }
-      else if (last && last.up && R.cam && R.cam.length) scene.camHold = { ...last, linger: true };
+      else if (!ownShot && last && last.up && R.cam && R.cam.length) scene.camHold = { ...last, linger: true };
       else { scene.camHold = null; scene.snapCamera = true; }
       if (anim.step && anim.t < innerDur) anim.step(1);
       for (const q of parts) { // (they stay where the recording left them: no jump back to where it started)
@@ -5095,7 +5109,7 @@ function replay(scene, anim, ev) {
 }
 
 
-return { loadRecordings, setRecordings, recordingsLoaded, recordingsPending, recKeyOf, clipAt, boardTurn, fitLegs, hasRecording, holdRecording, moveSample, moveCam, posePawn, vineRecording, replay };
+return { loadRecordings, setRecordings, recordingsLoaded, recordingsPending, recKeyOf, clipAt, boardTurn, fitLegs, hasRecording, turnShotOnly, holdRecording, moveSample, moveCam, posePawn, vineRecording, replay };
 })();
 __mods["js15/scenes/challengeFx.js"] = (() => {
 // The challenges, played on the real map: the vine over the river gorge, the stone guardian, the crates and barrels
