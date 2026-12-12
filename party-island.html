@@ -352,7 +352,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '119'; // shown in the menu and in games; every player must have the same build
+const BUILD = '120'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -9066,6 +9066,7 @@ class BoardScene {
         pawn.yaw = H.yaw;
         if (u >= 1) { pawn.yaw = H.back; pawn.hop = null; const o = BOARD_IDLES; pawn.idleCycle = { clip: o[Math.floor(Math.random() * o.length)], left: 15 + Math.random() * 5, f0: Math.floor(Math.random() * 60) }; } // (then any of the idles, as 01030090)
       } else if (H) pawn.hop = null;
+      this.keepFinite(pawn);
       pawn.ox = 0; pawn.oz = 0; pawn.oh = 0;
       pawn.group.position.set(pawn.x, pawn.y, pawn.z);
       if (pawn.fx) { // a run, a challenge, a jump or a recording has this pawn's body
@@ -9083,6 +9084,26 @@ class BoardScene {
       if (pawn.fx && pawn.fx.quat) pawn.group.quaternion.copy(pawn.fx.quat); // carried by a statue's hands: turned with them
       if (pawn.head) pawn.head.rotation.x = 0;
     }
+  }
+
+  /**
+   * A safety net: a position that is not a number (NaN) would hide the Mii and stop the map in the corner from drawing.
+   * If one ever turns up, the Mii stays where it last was (or on its space) and what was playing is noted in the console
+   * once (window.__badPose), so the cause can be found.
+   */
+  keepFinite(pawn) {
+    const ok = (o) => o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.z);
+    if (pawn.fx && pawn.fx.x != null && !ok(pawn.fx)) { this.notePose(pawn, 'fx'); pawn.fx = null; }
+    if (ok(pawn)) { pawn.good = { x: pawn.x, y: pawn.y, z: pawn.z }; return; }
+    this.notePose(pawn, 'pos');
+    const q = pawn.good || (this.pos[pawn.track] && this.pos[pawn.track][pawn.idx] ? this.nodeXYZ(pawn.track, pawn.idx, pawn.slot) : { x: 0, y: 0, z: 0 });
+    pawn.x = q.x; pawn.y = q.y; pawn.z = q.z; pawn.hop = null;
+  }
+
+  notePose(pawn, what) {
+    if (this.posesNoted >= 3) return; this.posesNoted = (this.posesNoted || 0) + 1;
+    const A = this.anim, info = { what, slot: pawn.slot, track: pawn.track, idx: pawn.idx, spot: pawn.spot, hop: pawn.hop, x: pawn.x, z: pawn.z, ev: this.lastEv, rec: A && A.replayed, legs: A && A.inner && A.inner.legs && A.inner.legs.map((l) => [l.kind, l.ms]), hold: this.recHold && this.recHold.h && this.recHold.h.src };
+    try { (globalThis.__badPose ||= []).push(info); console.warn('Party Island: a Mii position was not a number; kept it in place.', JSON.stringify(info)); } catch { /* (nothing to note it in) */ }
   }
 
   /**
@@ -9642,6 +9663,7 @@ class BoardScene {
     // players on the same spot share one dot, whose colour takes turns between them
     const groups = [];
     for (const d of dots) {
+      if (!Number.isFinite(d.p.x) || !Number.isFinite(d.p.y)) continue; // (never a broken dot: see keepFinite)
       const gr = groups.find((q) => q.faded === d.faded && Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) < 11);
       if (gr) gr.who.push(d.i); else groups.push({ p: d.p, faded: d.faded, who: [d.i] });
     }

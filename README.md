@@ -351,6 +351,17 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 120: a safety net for the map's crash
+
+Now and then the game stopped with "createRadialGradient ... non-finite" while a Mii ran. That error comes from the small map in the corner: a Mii's position had become "not a number" (NaN), so its dot could not be drawn.
+
+What changed:
+- **Mii positions:** every frame, any Mii position that is not a number is put back where that Mii last stood, or on its spot if it has none yet. A step aside that had gone wrong is dropped.
+- **Console note:** the first three times this happens, a note goes in the console under `window.__badPose`. It records what was playing (event, recording, legs, step aside), so the cause can be found.
+- **The map:** it never tries to draw a dot whose position is not a number.
+
+I couldn't make this happen in about 50 full computer-only games with random frame times, or in a long run of the viewer's play-all. So this release guards against the crash and records the cause; it doesn't fix the cause yet.
+
 ## Build 119: the turn and roll camera is the board's own
 
 Every turn start (154 recordings), plain roll (143 of 179) and doubles roll (all 33) in the traces has the same camera: the board's turn shot, aimed 160 units over the Mii from 500 units away at 35 degrees. That is the shot boardCamera.js already makes.

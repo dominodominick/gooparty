@@ -1180,5 +1180,23 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
   setRecordings(null);
 }
 
+// ---- a position that is not a number never sticks (the Mii stays put, the map still draws) ----
+{
+  const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(5), isNpc: () => true });
+  bg.start(0);
+  const s = makeSession(bg, 0, ['A', 'B']); app.session = s;
+  const sc = new BoardScene(); sc.enter();
+  sc.update(1 / 60);
+  const p = sc.pawns[1], was = { x: p.x, z: p.z };
+  const warn = console.warn; console.warn = () => {};
+  p.x = NaN; p.z = undefined; sc.update(1 / 60);
+  p.hop = { from: { x: 0, y: 0, z: 0 }, to: { x: NaN, y: 0, z: 0 }, t: 0, yaw: 0, back: 0 }; sc.update(1 / 60);
+  console.warn = warn;
+  assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z), 'a NaN position is put back');
+  assert.ok(Math.abs(p.x - was.x) < 1e-9 && Math.abs(p.z - was.z) < 1e-9, 'where it last was');
+  assert.ok(globalThis.__badPose && globalThis.__badPose.length >= 1, 'and noted for finding the cause');
+  sc.exit();
+}
+
 console.log('board scene smoke tests passed');
 process.exit(0);
