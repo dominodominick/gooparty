@@ -1,7 +1,7 @@
 import { direct, setPawnFace } from './director.js';
 import { SPRING, springSecs, REACT_CAM, FIREBALL, STATUE_FLIGHT } from '../game/realTimings.js';
 import { presetAt, shotAround, placeOnPath, GAME_UNIT, TARGET_UP } from '../game/boardCamera.js';
-import { spotOffset, nodeFace, STEP_ASIDE_MS, RUN_CLIP } from '../game/realWalk.js';
+import { spotOffset, nodeFace, STEP_ASIDE_MS, RUN_CLIP, waitsAside, sideOffset } from '../game/realWalk.js';
 import { app } from '../app.js';
 import { PLAYER_COLORS, VIRTUAL, BUILD } from '../config.js';
 import { ISLAND, VOLCANO, LABELS, TILE_COLORS, isChallenge, EXIT_POS } from '../game/boardData.js';
@@ -434,7 +434,7 @@ export class BoardScene {
       const pawn = { slot, group, head: group.userData.head, yaw: 0, pitch: 0, badge: group.userData.badge, track: at.track, idx: at.idx, x: 0, y: 0, z: 0, scale: 1, mii, spot };
       this.pawns[slot] = pawn;
       this.snapPawn(pawn, at);
-      pawn.yaw = pawn.faceYaw = nodeFace(at.track, at.idx) + Math.PI; // (facing the way the game sets them down: the space's way, turned round)
+      pawn.yaw = pawn.faceYaw = waitsAside(at.track, at.idx, pawn.spot) ? sideOffset(at.track, at.idx, pawn.spot).yaw : nodeFace(at.track, at.idx) + Math.PI; // (facing the way the game sets them down: the space's way, turned round; to the side on the start space, facing its centre)
     }
     this.loadMiiHeads();
   }
@@ -490,8 +490,8 @@ export class BoardScene {
   nodeXYZ(track, idx, slot, centre = false) {
     const own = this.pawns && this.pawns[slot];
     if (track === 'island' && own && own.across && own.idx === idx && this.farBank(idx)) { const q = this.farBank(idx); return { x: q.x, y: q.y + 0.05, z: q.z }; }
-    const p = this.pos[track][idx], o = spotOffset(track, idx, own ? own.spot || 0 : 0);
-    return { x: p.x + o.x, y: p.y + 0.05, z: p.z + o.z };
+    const k = own ? own.spot || 0 : 0, p = this.pos[track][idx], o = waitsAside(track, idx, k) ? sideOffset(track, idx, k) : spotOffset(track, idx, k);
+    return { x: p.x + o.x, y: p.y + 0.05, z: p.z + o.z }; // (the start space: the others wait to the side, sideOffset)
   }
 
   place(pawn) {
@@ -805,7 +805,7 @@ export class BoardScene {
     a.end = () => {
       this.flying = false; this.flyCam = null; this.snapCamera = true; this.blackIn = true; this.cinema(false);
       fade.style.opacity = '1'; if (box) box.hidden = true;
-      for (const r of row) { const p = this.pawns[r.slot]; if (!p) continue; p.fx = null; p.group.visible = true; const q = this.nodeXYZ(p.track, p.idx, r.slot); p.x = q.x; p.y = q.y; p.z = q.z; p.yaw = nodeFace(p.track, p.idx) + Math.PI; this.place(p); }
+      for (const r of row) { const p = this.pawns[r.slot]; if (!p) continue; p.fx = null; p.group.visible = true; const q = this.nodeXYZ(p.track, p.idx, r.slot); p.x = q.x; p.y = q.y; p.z = q.z; p.yaw = waitsAside(p.track, p.idx, p.spot) ? sideOffset(p.track, p.idx, p.spot).yaw : nodeFace(p.track, p.idx) + Math.PI; this.place(p); }
     };
     return a;
   }
@@ -2101,7 +2101,7 @@ export class BoardScene {
       if (p.track !== me.track || p.idx !== me.idx || p.across || p.fx) continue;
       p.spot = key === slot ? 0 : r++;
       const q = this.nodeXYZ(p.track, p.idx, key); p.x = q.x; p.y = q.y; p.z = q.z; p.hop = null;
-      p.yaw = key === slot ? face : face + Math.PI;
+      p.yaw = key === slot ? face : waitsAside(p.track, p.idx, p.spot) ? sideOffset(p.track, p.idx, p.spot).yaw : face + Math.PI; // (to the side on the start space, facing the centre)
       this.place(p);
     }
   }

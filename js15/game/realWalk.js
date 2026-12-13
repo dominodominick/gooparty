@@ -111,3 +111,18 @@ export function spotOffset(track, idx, k) {
   const a = nodeFace(track, idx) + (180 + SPOT_ANG[(k - 1) % SPOT_ANG.length]) * D2R;
   return { x: Math.sin(a) * SPOT_R, z: Math.cos(a) * SPOT_R };
 }
+
+// ---- the start space: waiting to the side (trace of 2026-12-12, 4 players) ----
+// At every turn start on the start space the game first stands everyone as on any space (the roller in the centre, the
+// others on spots 1, 2, 3), then two frames later moves the others off to the side: 235 game units from the centre, at
+// the space's facing + 180 + [102.5, 75, 47.5] degrees for spots 1, 2, 3 (27.5 apart), each facing the centre. (Measured
+// exactly the same at all four turn starts there; spots past 3, for more players, carry on 27.5 apart.)
+export const SIDE_R = 235 * MAP_SCALE;
+const SIDE_ANG = [102.5, 75, 47.5, 20, -7.5];
+/** Whether a Mii on this space, on spot k, waits to the side instead of on its spot. */
+export const waitsAside = (track, idx, k) => track === 'island' && idx === 0 && k >= 1;
+/** Where a Mii on spot k of the start space waits: { x, z } from the centre, and the yaw (radians) facing the centre. */
+export function sideOffset(track, idx, k) {
+  const a = nodeFace(track, idx) + (180 + SIDE_ANG[Math.min(k, SIDE_ANG.length) - 1]) * D2R;
+  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a };
+}

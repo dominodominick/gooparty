@@ -351,6 +351,24 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 125: on the start space, everyone who isn't rolling waits to the side
+
+The 2026-12-12 trace shows what the real game does at every turn start on the start space:
+1. It first stands everyone as on any other space: the roller on the centre, the others on spots 1, 2 and 3.
+2. Two frames later it moves the others off to the left side of the path.
+
+Where they wait:
+- **Distance:** 235 game units from the centre.
+- **Angles:** the space's facing + 180 + 102.5, 75 and 47.5 degrees, for spots 1, 2 and 3 (27.5 degrees apart).
+- **Facing:** each one faces the centre.
+
+It's exactly the same at all four turn starts on the start space in the trace. Party Island had been leaving them on the spots 100 units round the roller.
+
+What changed:
+- **In the game:** that is now how the start space works (`waitsAside` / `sideOffset` in `js15/game/realWalk.js`). Spots past 3, for more players, carry on 27.5 degrees apart.
+- **Everywhere it's used:** it applies when the game starts, after the opening, at each turn start, and wherever else a Mii's place on the start space is worked out.
+- **Other spaces:** they keep the spot rules from build 115.
+
 ## Build 124: Miis stand on their real spots during the game, not where a recording put them
 
 Recordings from the real game still decided where a Mii stood during a turn start, a roll, doubles and most landings. Each one put the Mii wherever it had happened to stand in the game it was recorded in. That was usually a different spot from the one the real rules give it here, by up to 1.5 units (95 game units). A short blend then slid the Mii over to it, and later back again.
