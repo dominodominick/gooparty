@@ -1220,6 +1220,14 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
   sc.exit();
 }
 
+// ---- feet stay planted: a swaying clip keeps its hips' movement; only a clip that carries the Mii has its root held ----
+{
+  const { rootTravels } = await import('../js15/world/clipTable.js');
+  assert.equal(rootTravels('pm011_08'), false, 'the board idle sways on the spot (its feet stay planted with the hips moving)');
+  assert.equal(rootTravels('pm000_16'), false); assert.equal(rootTravels('pm000_04'), false, 'the run stays on the spot too');
+  assert.equal(rootTravels('pm001_09'), true, 'the spring jump carries them (the board moves them itself)');
+}
+
 // ---- the end of a run: straight into the board idle, not held on the run's last frame ----
 {
   const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(6), isNpc: () => true });

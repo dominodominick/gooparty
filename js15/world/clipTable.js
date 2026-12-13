@@ -24,3 +24,19 @@ export function clipLength(name) {
 }
 /** The game's name for a clip code, if it has one ('pm301_03' -> 'punch'). */
 export const nameOfCode = Object.fromEntries(Object.entries(WP_MII.source || {}).map(([n, c]) => [c, n]));
+
+/**
+ * Whether a clip carries the Mii somewhere (its root bone moves more than 12 game units across: a jump, the vine) rather
+ * than swaying on the spot. A sway has to keep its root's movement: the feet stay planted only with it (the idle's hips
+ * move 5 units side to side over still feet). Only a carrying clip has its root held in place, since the board moves the
+ * Mii itself there.
+ */
+const travels = {};
+export function rootTravels(name, clip = null) {
+  if (name in travels) return travels[name];
+  const C = clip || CLIP_TABLE[name], R = C && C.bones && C.bones.ske_root;
+  if (!R) return false; // (not in yet: asked again next frame)
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const k of R) if (k.length > 4) { x0 = Math.min(x0, k[4]); x1 = Math.max(x1, k[4]); z0 = Math.min(z0, k[6]); z1 = Math.max(z1, k[6]); }
+  return (travels[name] = Math.max(x1 - x0, z1 - z0) > 12);
+}

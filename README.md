@@ -351,6 +351,17 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 123: feet stay planted
+
+The Miis' feet slid about on the spot in the idles and many other clips. It was easiest to see in the board idle in the animation gallery.
+
+The cause: in most of these clips the hips sway (the board idle moves them 5 game units side to side), and the feet only stay still because the whole body's root moves with them. Party Island had been holding every clip's root in place, so the sway turned into the feet sliding the other way.
+
+What changed:
+- **On the board:** clips that only sway now keep their root's movement, as the real game plays them. Only clips that carry the Mii somewhere still have their root held in place (`rootTravels` in `js15/world/clipTable.js`: the root moves more than 12 game units, as in the spring jump or the vine), because the board moves the Mii itself there.
+- **The gallery's "In place" switch** follows the same rule.
+- **Measured on the board idle:** the feet now move about 0.017 units over two seconds, down from 0.07. What's left comes from the clips' own key data.
+
 ## Build 122: the real start of a game and of each round
 
 Built from your screen recording and trace of the real start (2026-12-12, 4 players), and from the game's own scene cameras (`files/mr001/scene/s001_01` and `s001_02`, SCN0, read by the new `tools/wii/scn0.py` and `tools/extract_scene_cams.py`). All the timings are in `js15/game/startTimings.js`.

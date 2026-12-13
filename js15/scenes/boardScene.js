@@ -27,6 +27,7 @@ import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
 import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
 import { SCENE_CAMS } from '../world/sceneCams.js';
+import { rootTravels } from '../world/clipTable.js';
 import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
@@ -2149,7 +2150,7 @@ export class BoardScene {
     if (W.blend < 1 && W.prev) { wp.pose(W.prev, W.prevF); wp.pose(clip, f, W.blend); } else wp.pose(clip, f);
     // the body stays where the game puts the pawn: the clip's own travel (its root bone moving off) is left out
     const root = wp.bones.ske_root;
-    if (root && !(F && F.raw)) { root.position.x = 0; root.position.z = 0; if ((flying && clip !== 'knock' && clip !== 'pm001_12') || clip === 'hang' || clip === 'fly' || clip === 'tumble' || clip === 'pm001_13' || clip === 'pm001_11' || clip === 'pm001_09') root.position.y = 60; } // (knock: falling onto their bottom as they land, not held up)
+    if (root && !(F && F.raw)) { if (rootTravels(clip) || (W.blend < 1 && W.prev && rootTravels(W.prev))) { root.position.x = 0; root.position.z = 0; } /* (a sway keeps its hips' movement, so the feet stay planted: rootTravels) */ if ((flying && clip !== 'knock' && clip !== 'pm001_12') || clip === 'hang' || clip === 'fly' || clip === 'tumble' || clip === 'pm001_13' || clip === 'pm001_11' || clip === 'pm001_09') root.position.y = 60; } // (knock: falling onto their bottom as they land, not held up)
   }
 
   /**

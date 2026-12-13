@@ -380,7 +380,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '122'; // shown in the menu and in games; every player must have the same build
+const BUILD = '123'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -3260,7 +3260,23 @@ function clipLength(name) {
 /** The game's name for a clip code, if it has one ('pm301_03' -> 'punch'). */
 const nameOfCode = Object.fromEntries(Object.entries(WP_MII.source || {}).map(([n, c]) => [c, n]));
 
-return { CLIP_TABLE, loadMoreClips, clipLength, nameOfCode };
+/**
+ * Whether a clip carries the Mii somewhere (its root bone moves more than 12 game units across: a jump, the vine) rather
+ * than swaying on the spot. A sway has to keep its root's movement: the feet stay planted only with it (the idle's hips
+ * move 5 units side to side over still feet). Only a carrying clip has its root held in place, since the board moves the
+ * Mii itself there.
+ */
+const travels = {};
+function rootTravels(name, clip = null) {
+  if (name in travels) return travels[name];
+  const C = clip || CLIP_TABLE[name], R = C && C.bones && C.bones.ske_root;
+  if (!R) return false; // (not in yet: asked again next frame)
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const k of R) if (k.length > 4) { x0 = Math.min(x0, k[4]); x1 = Math.max(x1, k[4]); z0 = Math.min(z0, k[6]); z1 = Math.max(z1, k[6]); }
+  return (travels[name] = Math.max(x1 - x0, z1 - z0) > 12);
+}
+
+return { CLIP_TABLE, loadMoreClips, clipLength, nameOfCode, rootTravels };
 })();
 __mods["js15/scenes/director.js"] = (() => {
 // The director: plays a moment's sequence (made in the sequence studio, studioScene.js) over the game's own set piece.
@@ -7217,6 +7233,7 @@ const { makeTornado, TORNADO_FPS } = __mods["js15/world/tornado.js"];
 const { TORNADO } = __mods["js15/world/tornadoData.js"];
 const { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } = __mods["js15/world/spring.js"];
 const { SCENE_CAMS } = __mods["js15/world/sceneCams.js"];
+const { rootTravels } = __mods["js15/world/clipTable.js"];
 const { INTRO, flyMs, ROUND } = __mods["js15/game/startTimings.js"];
 const { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } = __mods["js15/scenes/replay.js"];
 
@@ -9339,7 +9356,7 @@ class BoardScene {
     if (W.blend < 1 && W.prev) { wp.pose(W.prev, W.prevF); wp.pose(clip, f, W.blend); } else wp.pose(clip, f);
     // the body stays where the game puts the pawn: the clip's own travel (its root bone moving off) is left out
     const root = wp.bones.ske_root;
-    if (root && !(F && F.raw)) { root.position.x = 0; root.position.z = 0; if ((flying && clip !== 'knock' && clip !== 'pm001_12') || clip === 'hang' || clip === 'fly' || clip === 'tumble' || clip === 'pm001_13' || clip === 'pm001_11' || clip === 'pm001_09') root.position.y = 60; } // (knock: falling onto their bottom as they land, not held up)
+    if (root && !(F && F.raw)) { if (rootTravels(clip) || (W.blend < 1 && W.prev && rootTravels(W.prev))) { root.position.x = 0; root.position.z = 0; } /* (a sway keeps its hips' movement, so the feet stay planted: rootTravels) */ if ((flying && clip !== 'knock' && clip !== 'pm001_12') || clip === 'hang' || clip === 'fly' || clip === 'tumble' || clip === 'pm001_13' || clip === 'pm001_11' || clip === 'pm001_09') root.position.y = 60; } // (knock: falling onto their bottom as they land, not held up)
   }
 
   /**
@@ -9963,6 +9980,7 @@ const { recordingMs } = __mods["js15/game/recPick.js"];
 const { direct } = __mods["js15/scenes/director.js"];
 const { app } = __mods["js15/app.js"];
 const { BoardScene } = __mods["js15/scenes/boardScene.js"];
+const { rootTravels } = __mods["js15/world/clipTable.js"];
 const { INTRO_MS, ROUND_MS } = __mods["js15/game/startTimings.js"];
 const { ISLAND, VOLCANO, LABELS } = __mods["js15/game/boardData.js"];
 const { DUR, walkForward, walkBack } = __mods["js15/game/boardGame.js"];
@@ -10449,7 +10467,7 @@ class ViewerScene extends BoardScene {
       else if (G.repeat && (G.hold += dt) > 1) { G.f = 0; G.hold = 0; } // (a clip that plays once: hold its end a second, then again)
     }
     const b = G.fig.body; b.rest(); b.pose(G.clip, G.f);
-    if (G.lock && b.bones.ske_root) { const r = b.bones.ske_root; r.position.x = 0; r.position.z = 0; } // (in place, as the game plays them)
+    if (G.lock && b.bones.ske_root && rootTravels(G.clip, G.clips && G.clips[G.clip])) { const r = b.bones.ske_root; r.position.x = 0; r.position.z = 0; } // (in place, as the game plays them: only a clip that carries the Mii somewhere; a sway keeps its hips' movement so the feet stay planted)
     if (G.caster && this.sun) { const L = this.sun.position, l = Math.hypot(L.x, L.y, L.z) || 1; G.caster.set({ x: 0, y: 0.03, z: 0 }, { x: 0, y: 1, z: 0 }, { x: -L.x / l, y: -L.y / l, z: -L.z / l }, 0.3); }
     if (G.ui) G.ui.update(false);
   }

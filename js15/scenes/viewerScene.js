@@ -5,6 +5,7 @@ import { recordingMs } from '../game/recPick.js';
 import { direct } from './director.js';
 import { app } from '../app.js';
 import { BoardScene } from './boardScene.js';
+import { rootTravels } from '../world/clipTable.js';
 import { INTRO_MS, ROUND_MS } from '../game/startTimings.js';
 import { ISLAND, VOLCANO, LABELS } from '../game/boardData.js';
 import { DUR, walkForward, walkBack } from '../game/boardGame.js';
@@ -491,7 +492,7 @@ export class ViewerScene extends BoardScene {
       else if (G.repeat && (G.hold += dt) > 1) { G.f = 0; G.hold = 0; } // (a clip that plays once: hold its end a second, then again)
     }
     const b = G.fig.body; b.rest(); b.pose(G.clip, G.f);
-    if (G.lock && b.bones.ske_root) { const r = b.bones.ske_root; r.position.x = 0; r.position.z = 0; } // (in place, as the game plays them)
+    if (G.lock && b.bones.ske_root && rootTravels(G.clip, G.clips && G.clips[G.clip])) { const r = b.bones.ske_root; r.position.x = 0; r.position.z = 0; } // (in place, as the game plays them: only a clip that carries the Mii somewhere; a sway keeps its hips' movement so the feet stay planted)
     if (G.caster && this.sun) { const L = this.sun.position, l = Math.hypot(L.x, L.y, L.z) || 1; G.caster.set({ x: 0, y: 0.03, z: 0 }, { x: 0, y: 1, z: 0 }, { x: -L.x / l, y: -L.y / l, z: -L.z / l }, 0.3); }
     if (G.ui) G.ui.update(false);
   }
