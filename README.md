@@ -351,6 +351,16 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 121: no frozen frame when a run stops
+
+When a Mii finished a run, it stood frozen on the run's last frame for up to a second before going back to its idle. The run was over, but the move went on for the rest of the time the host had allowed. Through all that time the Mii stayed on the run's last frame.
+
+Deleted:
+- Holding the run's last frame once the Mii has arrived.
+- The old "walk to a stop" and the little bounce in each step that played as the Mii came to rest.
+
+In its place, the real game's ending: the moment the run ends, the board idle (pm011_08) blends in over 0.25 s. A new smoke test fails on the old code and passes now.
+
 ## Build 120: a safety net for the map's crash
 
 Now and then the game stopped with "createRadialGradient ... non-finite" while a Mii ran. That error comes from the small map in the corner: a Mii's position had become "not a number" (NaN), so its dot could not be drawn.

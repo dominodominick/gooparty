@@ -1180,6 +1180,25 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
   setRecordings(null);
 }
 
+// ---- the end of a run: straight into the board idle, not held on the run's last frame ----
+{
+  const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(6), isNpc: () => true });
+  bg.start(0);
+  const s = makeSession(bg, 0, ['A', 'B']); app.session = s;
+  const sc = new BoardScene(); sc.enter();
+  const path = [1, 2, 3].map((i) => ({ track: 'island', idx: i }));
+  sc.onTurn({ events: [{ t: 'move', slot: 0, mode: 'walk', path, count: { total: 3, dir: 'fwd' }, dur: 3000 }], board: s.board });
+  let ran = false, after = 0, held = 0;
+  for (let i = 0; i < 400 && (sc.anim || sc.queue.length); i++) {
+    sc.update(1 / 60); const p = sc.pawns[0], A = sc.anim && (sc.anim.inner || sc.anim);
+    if (p.fx && p.fx.clip === 'pm000_04') ran = true;
+    if (A && A.arrived) { after++; if (p.fx && p.fx.clip === 'pm000_04') held++; }
+  }
+  assert.ok(ran && after > 5, 'it ran, and the move went on a while after they got there');
+  assert.equal(held, 0, 'no frame of the run is held once they are there');
+  sc.exit();
+}
+
 // ---- a position that is not a number never sticks (the Mii stays put, the map still draws) ----
 {
   const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(5), isNpc: () => true });

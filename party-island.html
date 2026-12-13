@@ -352,7 +352,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '120'; // shown in the menu and in games; every player must have the same build
+const BUILD = '121'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -8209,6 +8209,7 @@ class BoardScene {
         if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
         pawn.fx = P.fx ? { x: P.x, y: P.y, z: P.z, ...P.fx } : null;
+        if (a.arrived && pawn.fx && pawn.fx.clip === RUN_CLIP) { pawn.fx = null; pawn.stopped = 0.5; } // (there: the run hands over to the board idle at once, blended over 0.25 s, not held on its last frame)
         { const fromN = done > 0 ? ev.path[done - 1] : null, ni = fromN ? (fromN.track === 'island' ? fromN.idx : null) : this.idxBefore; pawn.legNear = u >= moveFrac ? null : ni; if (pawn.fx && pawn.fx.near == null && ni != null) pawn.fx.near = ni; } // (which step of the board they are on: for the board camera's shot)
         if (!P.fx) pawn.groundY = null; // back on their feet: no leftover "in the air" from a jump (arms up while running)
         this.place(pawn);
@@ -9150,6 +9151,7 @@ class BoardScene {
     const speed = dt > 0 ? (moved < 4 ? moved / dt : 0) : 0;            // jumps (teleports) do not count as running
     const want = Math.min(1, speed / 9);
     pawn.amp = (pawn.amp || 0) + (want - (pawn.amp || 0)) * Math.min(1, dt * 12);
+    if (pawn.stopped > 0) { pawn.stopped -= dt; pawn.amp = 0; } // (just stopped from the real run: straight into the board idle, no walk to a stop)
     pawn.phase = (pawn.phase || 0) + Math.min(moved, 1.6) * 1.1;       // long strides: one full stride about every 5.7 units
     const sw = Math.sin(pawn.phase) * pawn.amp * 1.3, flying = pawn.groundY != null, F = pawn.fx;
     if (U.wp) { this.animateWp(pawn, U.wp, dt, flying, F, speed, moved); if (U.shadow) this.placeShadow(pawn, U.shadow, flying); return; }
