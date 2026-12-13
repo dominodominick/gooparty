@@ -687,7 +687,14 @@ export class BoardScene {
     const p = this.pawns && this.pawns[r.slot];
     if (p) {
       if (r.p0 === undefined) r.p0 = p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z };
-      posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
+      if (r.h.still) { // (standing: on their own real spot, only the recording's clips, faces, turning and hops: standsStill)
+        if (!r.at) r.at = { ...r.p0 };
+        const smp = moveSample(r.h.sample(r.t), r.xf);
+        if (!('yaw' in r.at)) r.at.yaw = p.yaw; // (facing as the real arrangement left them; the recording only adds its own turning)
+        const raw = r.h.sample(r.t);
+        if (smp && raw) posePawn(this, p, { ...smp, x: r.at.x, y: r.at.y + (raw.y - r.h.y0), z: r.at.z, ry: r.at.yaw * 180 / Math.PI + (raw.ry - r.h.ry0) });
+        r.p0 = null;
+      } else posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
       // (the turn's recording left them a step from where the roll's own run starts: they go over, not jump)
       if (r.p0 && r.t < 0.5 && Math.hypot(p.x - r.p0.x, p.z - r.p0.z) < 5) {
         const u = r.t / 0.5, w = u * u * (3 - 2 * u);
@@ -722,6 +729,14 @@ export class BoardScene {
     };
     a.end = () => { fade.style.opacity = '0'; nm.style.opacity = '0'; this.camSlot = ev.slot; };
     return a;
+  }
+
+  /** Which of its space's spots (0 the centre, 1.. around it: realWalk.spotOffset) a Mii now stands nearest, taken as its own. */
+  adoptSpot(p) {
+    if (!p || !this.pos[p.track] || !this.pos[p.track][p.idx] || p.across) return;
+    const c = this.pos[p.track][p.idx]; let best = 0, bd = Infinity;
+    for (let k = 0; k <= 8; k++) { const o = spotOffset(p.track, p.idx, k), d = Math.hypot(p.x - (c.x + o.x), p.z - (c.z + o.z)); if (d < bd) { bd = d; best = k; } }
+    if (bd < 0.8) p.spot = best;
   }
 
   /** The game's own scenes (the opening, a round's title) show none of the board's HUD: no order, map or number markers. */

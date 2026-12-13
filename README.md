@@ -351,6 +351,25 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 124: Miis stand on their real spots during the game, not where a recording put them
+
+Recordings from the real game still decided where a Mii stood during a turn start, a roll, doubles and most landings. Each one put the Mii wherever it had happened to stand in the game it was recorded in. That was usually a different spot from the one the real rules give it here, by up to 1.5 units (95 game units). A short blend then slid the Mii over to it, and later back again.
+
+Deleted:
+- **At a turn start:** the turn-start recording no longer moves anyone. The real arrangement (`arrangeForTurn`, build 115) and the board idles (build 116) stand everyone.
+- **In the roll, doubles and standing landings:** the recorded position and the step over to it are gone. That covers all 179 roll recordings, all 33 doubles and most landing recordings.
+
+In their place:
+- **Clips only:** a recorded Mii that only stands where it is (never more than 0.5 units from where it started: `standsStill` in replay.js) now stays on its own real spot. Only the recording's clips, faces, turning and any hop up and down play there.
+- **Facing:** a Mii keeps the facing the real rules gave it, and turns only as much as the recording turns.
+- **Spots after a recording:** when a recording that does move a Mii (the UFO, springs) sets them down, they take the spot they're now nearest to as their own (`adoptSpot`), so the next run and the next step aside start from it.
+
+Measured in a computer-only game, from the centre of the space during a roll:
+- **Before:** the roller drifted 0 to 1.52 units.
+- **Now:** the roller stays at 0.
+
+Still to do: the Miis waiting at the vine still stand where the old code puts them. The vine is next on the challenge list.
+
 ## Build 123: feet stay planted
 
 The Miis' feet slid about on the spot in the idles and many other clips. It was easiest to see in the board idle in the animation gallery.

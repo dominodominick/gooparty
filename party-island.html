@@ -380,7 +380,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '123'; // shown in the menu and in games; every player must have the same build
+const BUILD = '124'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -4861,6 +4861,23 @@ function turnShotOnly(R) {
   return Math.abs(L - 8) < 0.4 && Math.abs(Math.asin(dy / L) * 180 / Math.PI - 35) < 2;
 }
 
+/**
+ * Whether a recorded Mii only stands where it is (never more than 0.5 units from where it started: a reaction, a roll,
+ * a landing), as against going somewhere (a spring, the vine). Party Island puts a standing one on its own real spot
+ * (the spot rules of build 115) and plays only its clips, faces, turning and any hop up and down there; carrying over
+ * where the Mii happened to stand in the game it was recorded in put them in the wrong place, and the step over to it
+ * slid them.
+ */
+function standsStill(w) {
+  if (!w || !w.k) return false;
+  if (w.still !== undefined) return w.still;
+  const ks = w.k.filter((k) => k[1] !== null); if (!ks.length) return (w.still = false);
+  const k0 = ks[0]; let d = 0; for (const k of ks) d = Math.max(d, Math.hypot(k[1] - k0[1], k[3] - k0[3]));
+  return (w.still = d < 0.5);
+}
+const firstY = (w) => { const k = w.k.find((x) => x[1] !== null); return k ? k[2] : 0; };
+const firstRy = (w) => { const k = w.k.find((x) => x[1] !== null); return k ? k[5] : 0; };
+
 function holdRecording(key, from) {
   if (!DATA || !DATA[key]) return null;
   const pick = choose(key, from, null, null);
@@ -4869,6 +4886,7 @@ function holdRecording(key, from) {
   const end = Math.max(0.05, R.len - 0.05); // (the last moment before they move off)
   return {
     src: R.src, len: R.len, same, from: q.from,
+    still: standsStill(q), y0: firstY(q), ry0: firstRy(q),
     sample(t) {
       const tt = Math.min(t, end), k = keyAt(q.k, tt); if (!k) return null;
       const c = clipAt(q.c, Math.min(t, end)), f = faceAt(q.f, tt);
@@ -5078,7 +5096,7 @@ function replay(scene, anim, ev) {
     if (fixed && E) { A = { x: E.a.x, y: E.a.y, z: E.a.z }; B = null; same = true; }
     let P = placement(E, A, B, same);
     if (P && !same && !P.rot && E && Math.hypot(E.b.x - E.a.x, E.b.z - E.a.z) < 1 && w.from && node(p)) P = turned(P, E, boardTurn(scene, w.from, node(p))); // (made standing on another space: turned the way the board goes on ours)
-    parts.push({ w, p, slot, E, P, mv: E ? moving(w.k, E) : null, stood: p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z } }); // (stood: where they were as it began)
+    parts.push({ w, p, slot, E, P, skip: key === 'turn.start', still: standsStill(w), y0: standsStill(w) ? firstY(w) : 0, ry0: firstRy(w), yaw0: p.yaw, mv: E ? moving(w.k, E) : null, stood: p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z } }); // (stood: where they were as it began)
   }
   // the camera follows the recorded Mii it is placed with (the actor's placement)
   const camP = parts.length ? parts[0].P : null, camMv = parts.length ? parts[0].mv : null;
@@ -5129,6 +5147,16 @@ function replay(scene, anim, ev) {
           continue;
         }
         q.hang = null;
+        if (q.skip) continue; // (a turn's start: the real arrangement (arrangeForTurn) and the board idles stand them; nothing recorded moves them)
+        if (q.still) { // (standing: on their own real spot; only the recording's clips, faces, turn and hops play)
+          const S = q.stood, ry = (q.yaw0 != null && isFinite(q.yaw0) ? q.yaw0 : (q.P ? q.P.rot : 0) + q.ry0 * D2R) + (k[4] - q.ry0) * D2R, rx = k[3] * D2R, rz = k[5] * D2R, y = S.y + (k[1] - q.y0);
+          q.p.x = S.x; q.p.y = y; q.p.z = S.z; q.p.scale = 1; q.p.group.visible = true;
+          q.p.fx = { x: S.x, y, z: S.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null };
+          if ((Math.abs(rx) > 1e-3 || Math.abs(rz) > 1e-3) && scene.T && scene.T.Quaternion) q.p.fx.quat = new scene.T.Quaternion().setFromEuler(new scene.T.Euler(rx, ry, rz, 'ZYX'));
+          q.p.faceYaw = ry; q.p.yaw = ry;
+          if (scene.place) scene.place(q.p);
+          continue;
+        }
         const mv = q.mv, wgt = !mv || mv.t1 <= mv.t0 ? (t >= (mv ? mv.t1 : 0) ? 1 : 0) : Math.max(0, Math.min(1, (t - mv.t0) / (mv.t1 - mv.t0)));
         const at = apply(q.P, k[0], k[1], k[2], wgt);
         if (q.from === undefined) { const f0 = q.stood; q.from = isFinite(f0.x) && Math.hypot(f0.x - at.x, f0.z - at.z) < 4 ? { x: f0.x, y: f0.y, z: f0.z, t: 0 } : null; }
@@ -5180,6 +5208,7 @@ function replay(scene, anim, ev) {
         const f = q.p.fx;
         if (f && f.x != null && isFinite(f.x)) { q.p.x = f.x; q.p.y = f.y; q.p.z = f.z; if (f.yaw != null) { q.p.yaw = q.p.faceYaw = f.yaw; } }
         q.p.fx = null; q.p.scale = 1;
+        if (scene.adoptSpot) scene.adoptSpot(q.p); // (where a recording set them down: the spot they are now on, for the spot rules)
       }
       for (const o of look) { o.p.recClip = null; o.p.recFace = null; }
       if (anim.end) anim.end();
@@ -5192,7 +5221,7 @@ function replay(scene, anim, ev) {
 }
 
 
-return { loadRecordings, setRecordings, recordingsLoaded, recordingsPending, recKeyOf, clipAt, boardTurn, fitLegs, hasRecording, turnShotOnly, holdRecording, moveSample, moveCam, posePawn, vineRecording, replay };
+return { loadRecordings, setRecordings, recordingsLoaded, recordingsPending, recKeyOf, clipAt, boardTurn, fitLegs, hasRecording, turnShotOnly, standsStill, holdRecording, moveSample, moveCam, posePawn, vineRecording, replay };
 })();
 __mods["js15/scenes/challengeFx.js"] = (() => {
 // The challenges, played on the real map: the vine over the river gorge, the stone guardian, the crates and barrels
@@ -7893,7 +7922,14 @@ class BoardScene {
     const p = this.pawns && this.pawns[r.slot];
     if (p) {
       if (r.p0 === undefined) r.p0 = p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z };
-      posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
+      if (r.h.still) { // (standing: on their own real spot, only the recording's clips, faces, turning and hops: standsStill)
+        if (!r.at) r.at = { ...r.p0 };
+        const smp = moveSample(r.h.sample(r.t), r.xf);
+        if (!('yaw' in r.at)) r.at.yaw = p.yaw; // (facing as the real arrangement left them; the recording only adds its own turning)
+        const raw = r.h.sample(r.t);
+        if (smp && raw) posePawn(this, p, { ...smp, x: r.at.x, y: r.at.y + (raw.y - r.h.y0), z: r.at.z, ry: r.at.yaw * 180 / Math.PI + (raw.ry - r.h.ry0) });
+        r.p0 = null;
+      } else posePawn(this, p, moveSample(r.h.sample(r.t), r.xf));
       // (the turn's recording left them a step from where the roll's own run starts: they go over, not jump)
       if (r.p0 && r.t < 0.5 && Math.hypot(p.x - r.p0.x, p.z - r.p0.z) < 5) {
         const u = r.t / 0.5, w = u * u * (3 - 2 * u);
@@ -7928,6 +7964,14 @@ class BoardScene {
     };
     a.end = () => { fade.style.opacity = '0'; nm.style.opacity = '0'; this.camSlot = ev.slot; };
     return a;
+  }
+
+  /** Which of its space's spots (0 the centre, 1.. around it: realWalk.spotOffset) a Mii now stands nearest, taken as its own. */
+  adoptSpot(p) {
+    if (!p || !this.pos[p.track] || !this.pos[p.track][p.idx] || p.across) return;
+    const c = this.pos[p.track][p.idx]; let best = 0, bd = Infinity;
+    for (let k = 0; k <= 8; k++) { const o = spotOffset(p.track, p.idx, k), d = Math.hypot(p.x - (c.x + o.x), p.z - (c.z + o.z)); if (d < bd) { bd = d; best = k; } }
+    if (bd < 0.8) p.spot = best;
   }
 
   /** The game's own scenes (the opening, a round's title) show none of the board's HUD: no order, map or number markers. */
