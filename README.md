@@ -351,6 +351,12 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 126: the Miis waiting to the side face the centre
+
+In build 125 the Miis waiting to the side of the start space faced away from the centre: I had turned them the wrong way round. They now face the roller in the middle, as in the real game. The smoke test now checks the facing the right way round too.
+
+The opening also now waits, for up to 20 s, for the island to finish loading, so the flight in is never played over a loading screen.
+
 ## Build 125: on the start space, everyone who isn't rolling waits to the side
 
 The 2026-12-12 trace shows what the real game does at every turn start on the start space:

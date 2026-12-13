@@ -124,5 +124,5 @@ export const waitsAside = (track, idx, k) => track === 'island' && idx === 0 && 
 /** Where a Mii on spot k of the start space waits: { x, z } from the centre, and the yaw (radians) facing the centre. */
 export function sideOffset(track, idx, k) {
   const a = nodeFace(track, idx) + (180 + SIDE_ANG[Math.min(k, SIDE_ANG.length) - 1]) * D2R;
-  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a };
+  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a + Math.PI }; // (a Mii at yaw y faces (sin y, cos y): back towards the centre)
 }

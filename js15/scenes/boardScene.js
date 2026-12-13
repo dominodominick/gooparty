@@ -1352,6 +1352,7 @@ export class BoardScene {
   }
 
   tickAnim(dt) {
+    if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && this.loading && !this.loadError && (this.islandWait = (this.islandWait || 0) + dt) < 20) return; // (the opening flies in over the island: not before it is there)
     if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && recordingsPending() && (this.recWait = (this.recWait || 0) + dt) < 8) return; // (wait a moment for the real game's recordings: the game's start is one)
     if (!this.anim) {
       while (!this.anim && this.queue.length) this.startNext(); // events with nothing to show are skipped

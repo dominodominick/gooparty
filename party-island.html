@@ -380,7 +380,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '125'; // shown in the menu and in games; every player must have the same build
+const BUILD = '126'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 6;
 
@@ -1078,7 +1078,7 @@ const waitsAside = (track, idx, k) => track === 'island' && idx === 0 && k >= 1;
 /** Where a Mii on spot k of the start space waits: { x, z } from the centre, and the yaw (radians) facing the centre. */
 function sideOffset(track, idx, k) {
   const a = nodeFace(track, idx) + (180 + SIDE_ANG[Math.min(k, SIDE_ANG.length) - 1]) * D2R;
-  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a };
+  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a + Math.PI }; // (a Mii at yaw y faces (sin y, cos y): back towards the centre)
 }
 
 return { RUN_SPEED, RUN_CLIP, realPath, stepPoints, stepMs, SPOT_R, nodeFace, spotOffset, SIDE_R, waitsAside, sideOffset };
@@ -8602,6 +8602,7 @@ class BoardScene {
   }
 
   tickAnim(dt) {
+    if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && this.loading && !this.loadError && (this.islandWait = (this.islandWait || 0) + dt) < 20) return; // (the opening flies in over the island: not before it is there)
     if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && recordingsPending() && (this.recWait = (this.recWait || 0) + dt) < 8) return; // (wait a moment for the real game's recordings: the game's start is one)
     if (!this.anim) {
       while (!this.anim && this.queue.length) this.startNext(); // events with nothing to show are skipped
