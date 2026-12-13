@@ -9,6 +9,7 @@ import { springSecs, STATUE, FIREBALL, SMASH_REAL } from './realTimings.js';
 import { recordingMs, pickRecording, walkMs, scaledMs } from './recPick.js';
 import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
+import { INTRO_MS, ROUND_MS } from './startTimings.js';
 import { SEQUENCES } from './sequences.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
@@ -64,7 +65,7 @@ const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 export const VINE = { hang: 0.2, swing: 0.52, turns: [1.16, 2.16, 3.16, 4.16], letGo: 4.69, land: 4.97, cheer: 5.4, end: 6.7, back: 0.16 };
 
 export const DUR = {
-  diceStop: 3600, wonder: 2000, walkStep: 270, fastStep: 140, moveTail: 350, fly: 2600, drop: 0, banner: 1100, round: 2600, turnIntro: 2000, flyover: 7000, eruption: 10000, meteorHit: 2200, minigame: 2200,
+  diceStop: 3600, wonder: 2000, walkStep: 270, fastStep: 140, moveTail: 350, fly: 2600, drop: 0, banner: 1100, round: 2600, turnIntro: 2000, intro: INTRO_MS, roundTitle: ROUND_MS, eruption: 10000, meteorHit: 2200, minigame: 2200,
   cross: 1500,   // extra time for a step that crosses a gap (a jump over the pit, over the creek...)
   swing: 3200,   // the vine roll: swinging on until the let-go (up to two seconds), and the flight to the far side
   vinePause: 1300, // landed from the vine roll: the cheer (pm001_10), before walking the rest
@@ -203,7 +204,12 @@ export class BoardGame {
   current() { return this.order[this.turn]; }
 
   /** Begin the game. Returns the opening events. */
-  start(now) { return this._startRound(now); }
+  start(now) { // the real game's opening (startTimings.js), then the first round's title
+    const intro = { t: 'intro', order: [...this.players], dur: DUR.intro };
+    const ev = this._startRound(now);
+    this.readyAt += DUR.intro;
+    return [intro, ...ev];
+  }
 
   // Placeholder: the real game runs a 4-player minigame here and ranks by result.
   // For now the ranking is random so the rest of the round can be built and tested.
@@ -222,8 +228,8 @@ export class BoardGame {
       this.tiers[slot] = has ? TIERS[Math.min(k, TIERS.length - 1)] : null;
     });
     this.phase = 'waiting';
-    this.readyAt = now + DUR.round + TIMING.gap;
-    return [{ t: 'roundStart', round: this.round, order: [...order], curves: { ...this.curves }, tiers: { ...this.tiers }, dur: this.round === 1 ? recordingMs('game.start', null, null, DUR.round) : DUR.round, ...(this.round === 1 ? { moment: 'game.start' } : {}) }]; // (the first as long as the real game's start: its recording) // (the first: everyone cheers at the start, as the real game)
+    this.readyAt = now + DUR.roundTitle + TIMING.gap;
+    return [{ t: 'roundStart', round: this.round, order: [...order], curves: { ...this.curves }, tiers: { ...this.tiers }, dur: DUR.roundTitle }]; // (the round's title over the island: startTimings.js)
   }
 
   // ---- what to show the player right now ----
@@ -418,8 +424,7 @@ export class BoardGame {
       this.eruptions = this.eruptions.filter((e) => e.left > 0);
       if (this.eruptions.length !== before) events.push({ t: 'eruption', active: this.eruptions.length, dur: 0 });
       this.turn++;
-      if (this.turn >= this.order.length) { // everyone has gone: fly over the map until the (future) minigame, then next round
-        events.push({ t: 'flyover', round: this.round, dur: DUR.flyover });
+      if (this.turn >= this.order.length) { // everyone has gone: the next round's title over the island (startTimings.js)
         events.push(...this._startRound(now));
       }
     }

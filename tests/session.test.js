@@ -110,7 +110,7 @@ assert.equal(cy.roster.scene, 'lobby');
 
 // ---------- board game over the network ----------
 const { DUR, TIMING } = await import('../js15/game/boardGame.js');
-Object.assign(DUR, { knock: 5, diceStop: 5, walkStep: 2, fastStep: 2, fly: 5, drop: 5, banner: 5, round: 10, turnIntro: 5, moveTail: 2, cross: 2, swing: 2, vinePause: 2, wall: 5, fire: 5, pit: 5, swim: 5, eruption: 5, minigame: 5, flyover: 5, spring: 5, ufo: 5, statueThrow: 5 });
+Object.assign(DUR, { knock: 5, diceStop: 5, walkStep: 2, fastStep: 2, fly: 5, drop: 5, banner: 5, round: 10, turnIntro: 5, moveTail: 2, cross: 2, swing: 2, vinePause: 2, wall: 5, fire: 5, pit: 5, swim: 5, eruption: 5, minigame: 5, intro: 5, roundTitle: 5, spring: 5, ufo: 5, statueThrow: 5 });
 for (const k of Object.keys(DUR)) DUR[k] = Math.min(DUR[k], 5); // (every timing, including ones added later: wonder, tornado...)
 Object.assign(TIMING, { npcRoll: 5, npcChoose: 5, npcDuel: 5, gap: 5 });
 { const { setRecordingScale } = await import('../js15/game/recPick.js'); setRecordingScale(0.001); } // (the real game's recorded moments too)
@@ -123,7 +123,7 @@ assert.equal(host.startGame('board').ok, true);
 await wait(60);
 assert.equal(cy.roster.scene, 'board');
 assert.equal(cy.board.round >= 1, true);
-assert.equal(seen[0].events[0].t, 'roundStart', 'clients get the opening events');
+assert.deepEqual(seen[0].events.slice(0, 2).map((e) => e.t), ['intro', 'roundStart'], 'clients get the opening events');
 assert.ok(cy.board.tiers && Object.values(cy.board.tiers).includes('gold'), 'dice tiers reach clients');
 
 // let the game run: dice spin on their own, humans press Stop on their turn, NPCs stop themselves

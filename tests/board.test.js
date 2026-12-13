@@ -307,7 +307,7 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
   }
   assert.ok(sim.over, `game ${seed} finished`);
   assert.ok(sim.round >= 3, 'takes several rounds');
-  for (const k of ['flyover', 'roundStart', 'diceStart', 'diceStop', 'move', 'win']) assert.ok(seen.has(k), k);
+  for (const k of ['roundStart', 'diceStart', 'diceStop', 'move', 'win']) assert.ok(seen.has(k), k);
 }
 
 // ---------- humans wait for the animation; NPCs think, then stop ----------

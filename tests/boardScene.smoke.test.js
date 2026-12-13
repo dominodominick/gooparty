@@ -33,6 +33,9 @@ const { BoardGame, DUR } = await import('../js15/game/boardGame.js');
 const { mulberry32 } = await import('../js15/util/rng.js');
 const { ISLAND } = await import('../js15/game/boardData.js');
 const { SPRING } = await import('../js15/game/realTimings.js');
+const { INTRO_MS, ROUND_MS, INTRO, flyMs } = await import('../js15/game/startTimings.js');
+const FULL_START = { intro: DUR.intro, roundTitle: DUR.roundTitle };
+DUR.intro = 400; DUR.roundTitle = 300; // (most tests skip quickly past the opening; the opening's own test below plays it in full)
 
 const els = {
   '#counter': { hidden: true, className: '', textContent: '' },
@@ -82,6 +85,7 @@ for (const seed of [11, 12, 13, 14]) {
   const start = bg.start(0);
   const session = makeSession(bg, 0, ['P1', 'P2', 'P3', 'P4']);
   app.session = session;
+  start.forEach((e) => seenKinds.add(e.t));
 
   const scene = new BoardScene();
   scene.enter();
@@ -114,7 +118,7 @@ for (const seed of [11, 12, 13, 14]) {
       if (!wheelOnly) { assert.ok(scene.dice.length >= 1, 'dice exist while spinning'); assert.equal(scene.diceGroup.visible, true); }
     }
     if (res.events.some((e) => e.t === 'diceStop' && !e.partial)) { assert.equal(scene.dice.length, 0, 'dice cleared after landing'); assert.equal(scene.diceGroup.visible, false); }
-    res.events.forEach((e) => { if (e.t === 'turnStart') lastTurn = e.slot; if (e.t === 'move' && e.follow) lastTurn = e.slot; if (e.t === 'roundStart' && res.events.some((x) => x.t === 'flyover')) lastTurn = e.order[0]; }); // after the flyover the camera goes straight to the first roller
+    res.events.forEach((e) => { if (e.t === 'turnStart') lastTurn = e.slot; if (e.t === 'move' && e.follow) lastTurn = e.slot; }); // (a round's title does not move the camera: the first turn's start cuts to its player)
     if (lastTurn != null) assert.equal(scene.camSlot, lastTurn, 'camera only follows the player whose turn started (no jumping to the next player early)');
     assert.equal(els['#counter'].hidden, true, 'move counter is hidden when nothing is moving');
     if (!res.events.some((e) => e.t === 'diceStart' || e.t === 'choiceStart')) assert.equal(scene.control, null, 'no buttons left over once a step is finished');
@@ -128,7 +132,7 @@ for (const seed of [11, 12, 13, 14]) {
   assert.match(String(scene.bannerText), /wins/); assert.equal(String(els['#banner'].innerHTML), '', 'no captions shown (the final text boxes come later)');
   scene.exit();
 }
-for (const k of ['flyover', 'roundStart', 'turnStart', 'diceStart', 'diceStop', 'space', 'win', 'move:walk', 'move:fast', 'move:fly', 'move:drop', 'choiceStart', 'choiceStop']) {
+for (const k of ['intro', 'roundStart', 'turnStart', 'diceStart', 'diceStop', 'space', 'win', 'move:walk', 'move:fast', 'move:fly', 'move:drop', 'choiceStart', 'choiceStop']) {
   assert.ok(seenKinds.has(k), `a full game exercised "${k}" (${[...seenKinds].join(', ')})`);
 }
 
@@ -305,7 +309,7 @@ for (const k of ['flyover', 'roundStart', 'turnStart', 'diceStart', 'diceStop', 
   sc.exit();
 }
 
-const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, lookAt() {} });
+const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, up: { set() {} }, fov: 50, updateProjectionMatrix() {}, lookAt() {} });
 // ---- v7: natural dice jump ----
 {
   let peak = 0, prev = diceBounce(0), maxStep = 0;
@@ -388,15 +392,15 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
 }
 {
   const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(8), isNpc: () => true });
-  let ev = bg.start(0), seen = [], now = 0;
-  for (let i = 0; i < 400 && !seen.includes('flyover'); i++) {
+  let ev = bg.start(0), seen = ev.map((e) => e.t), now = 0;
+  assert.deepEqual(seen.slice(0, 2), ['intro', 'roundStart'], 'the game opens with its start, then the first round\'s title');
+  for (let i = 0; i < 400 && seen.filter((t) => t === 'roundStart').length < 2; i++) {
     now += 1e7; const r = bg.update(now); if (!r) continue; seen.push(...r.events.map((e) => e.t));
   }
-  const fi = seen.indexOf('flyover');
-  assert.ok(fi > 0 && seen[fi + 1] === 'roundStart', 'after everyone has rolled: flyover, then the next round');
+  assert.ok(seen.filter((t) => t === 'roundStart').length === 2 && !seen.includes('flyover'), 'after everyone has rolled: the next round\'s title (no invented flyover)');
 }
 
-// ---- v8.1: nothing about the next round is shown during the flyover; dice are in the transparent pass ----
+// ---- v8.1: nothing about the next round is shown during its title; dice are in the transparent pass ----
 {
   const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(8), isNpc: () => true });
   const start = bg.start(0);
@@ -408,20 +412,20 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
   let now = 0, found = null;
   while (!found) {
     now += 1e7; const r = bg.update(now); if (!r) continue;
-    if (r.events.some((e) => e.t === 'flyover')) found = r;
+    if (r.events.some((e) => e.t === 'roundStart')) found = r;
     s.board = r.board; sc.s.board = r.board;
   }
   assert.ok(found.board.order.length === 2);
   sc.queue = []; sc.anim = null;
   sc.onTurn({ events: found.events });
   sc.holdHud = true; sc.refreshHud();
-  assert.equal(String(els['#turnmsg'].textContent), '', 'no "whose turn" text during the flyover');
+  assert.equal(String(els['#turnmsg'].textContent), '', 'no "whose turn" text during the round title');
   assert.ok(!/wp-dot on/.test(String(els['#order'].innerHTML)), 'nobody shown as moving');
   assert.equal(els['#left'].hidden, true, 'no "Left" banner between rounds');
   sc.exit();
 }
 
-// ---- v10: after the flyover, cut straight to the first roller behind black ----
+// ---- v10: after the round title, cut straight to the first roller behind black ----
 {
   const bg = new BoardGame({ slots: [0, 1, 2], rng: mulberry32(8), isNpc: () => true });
   const start = bg.start(0);
@@ -432,11 +436,13 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
   while (!found) {
     now += 1e7; const r = bg.update(now); if (!r) continue;
     s.board = r.board;
-    if (r.events.some((e) => e.t === 'flyover')) found = r; else sc.onTurn(r);
+    if (r.events.some((e) => e.t === 'roundStart')) found = r; else sc.onTurn(r);
     for (let i = 0; i < 20000 && !found && (sc.anim || sc.queue.length); i++) sc.update(1 / 60);
   }
   for (let i = 0; i < 3000 && (sc.anim || sc.queue.length); i++) sc.update(1 / 60);
-  sc.onTurn({ events: found.events });
+  let next = null; while (!next) { now += 1e7; const r = bg.update(now); if (r) next = r; }
+  sc.onTurn({ events: [...found.events, ...next.events] });
+  assert.ok(next.events.some((e) => e.t === 'turnStart'), 'the round\'s first turn follows its title');
   const first = found.events.find((e) => e.t === 'roundStart').order[0];
   let blackAfter = true, cutBlack = true, steps = 0;
   while ((sc.anim || sc.queue.length) && steps++ < 60000) {
@@ -1174,10 +1180,44 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
     for (let i = 0; i < 60 * 40 && (vs.anim || vs.demo.length); i++) { vs.update(1 / 30); if (vs.anim && vs.anim.replayed) seen.add(vs.anim.replayed.key); }
     assert.ok(!vs.anim && !vs.demo.length, `${name} plays to the end`);
   }
-  for (const k of ['move.spring.blue', 'move.spring.red', 'move.fly.statue.blue', 'move.fly.statue.red', 'move.fly.tornado', 'note.fireball', 'move.knock', 'smash.dragon', 'smash.final', 'ufo', 'move.fly.trex', 'move.fly.ptero', 'move.drop.von', 'move.drop.skull', 'move.drop.exit', 'move.swim', 'spike.shock', 'move.fast.spike', 'note.finalFail', 'move.fly.meteor', 'eruption', 'game.start', 'land.mg11', 'land.mgRest', 'mg.won', 'mg.lost', 'win'])
+  for (const k of ['move.spring.blue', 'move.spring.red', 'move.fly.statue.blue', 'move.fly.statue.red', 'move.fly.tornado', 'note.fireball', 'move.knock', 'smash.dragon', 'smash.final', 'ufo', 'move.fly.trex', 'move.fly.ptero', 'move.drop.von', 'move.drop.skull', 'move.drop.exit', 'move.swim', 'spike.shock', 'move.fast.spike', 'note.finalFail', 'move.fly.meteor', 'eruption', 'land.mg11', 'land.mgRest', 'mg.won', 'mg.lost', 'win'])
     assert.ok(seen.has(k), `the viewer plays the recording of ${k} (${[...seen]})`);
   vs.exit();
   setRecordings(null);
+}
+
+// ---- the game's opening, as the real game: the flight in, the gate, the cheer; then the round's title; then the first turn out of black ----
+{
+  assert.equal(FULL_START.intro, INTRO_MS); assert.equal(FULL_START.roundTitle, ROUND_MS);
+  const bg = new BoardGame({ slots: [0, 1, 2, 3], rng: mulberry32(9), isNpc: () => true });
+  const ev = bg.start(0).map((e) => (e.t === 'intro' ? { ...e, dur: INTRO_MS } : e.t === 'roundStart' ? { ...e, dur: ROUND_MS } : e));
+  assert.deepEqual(ev.map((e) => e.t), ['intro', 'roundStart']);
+  const s = makeSession(bg, 0, ['A', 'B', 'C', 'D']); app.session = s;
+  const sc = new BoardScene(); sc.enter(); sc.camera = fakeCam();
+  sc.onTurn({ events: ev, board: s.board });
+  sc.update(1 / 60); const A0 = sc.anim; assert.ok(A0 && A0.dur === INTRO_MS, 'the opening plays first');
+  const at = (ms) => { while (sc.anim === A0 && A0.t < ms) sc.update(1 / 60); };
+  at(1000);
+  assert.equal(sc.flying, true, 'the flight in: the game\'s own camera');
+  assert.equal(els['#intro'].hidden, false, 'the board\'s name and the name plates are up');
+  assert.ok(Math.abs(sc.flyCam.fov - 47) < 2.5, 'with the scene camera\'s own lens');
+  at(flyMs() + 500);
+  assert.equal(els['#intro'].hidden, true, 'gone at the gate');
+  const xs = [0, 1, 2, 3].map((k) => sc.pawns[k].x);
+  assert.ok(xs.every((x, k) => Math.abs(x - INTRO.gate.row[k] * 0.016) < 1e-6), 'everyone in a row at the gate, 100 apart, in player order');
+  assert.ok([0, 1, 2, 3].every((k) => sc.pawns[k].fx.clip === 'pm011_10' && sc.pawns[k].fx.face === 1), 'waving and smiling');
+  at(flyMs() + INTRO.gate.ms + INTRO.wide.idle + 400);
+  assert.equal(sc.pawns[0].fx.clip, 'pm000_40', 'then the cheer');
+  at(INTRO_MS + 1); assert.notEqual(sc.anim, A0, 'the opening is over');
+  const c0 = sc.pos.island[0];
+  assert.ok(Math.hypot(sc.pawns[0].x - c0.x, sc.pawns[0].z - c0.z) < 0.01, 'at the end everyone is on their spot on the start space');
+  assert.equal(Number(els['#fade'].style.opacity), 1, 'on black');
+  let titled = false;
+  let inRound = false;
+  for (let i = 0; i < 400; i++) { sc.update(1 / 60); if (sc.anim && sc.anim.dur === ROUND_MS) inRound = true; else if (inRound) break; if (!els['#roundTitle'].hidden) titled = /Round 1/.test(els['#roundTitle'].textContent); }
+  assert.ok(titled, 'the round\'s number over the island');
+  assert.equal(sc.blackIn, true, 'and the first turn comes up out of the black');
+  sc.exit();
 }
 
 // ---- the end of a run: straight into the board idle, not held on the run's last frame ----

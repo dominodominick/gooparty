@@ -5,6 +5,7 @@ import { recordingMs } from '../game/recPick.js';
 import { direct } from './director.js';
 import { app } from '../app.js';
 import { BoardScene } from './boardScene.js';
+import { INTRO_MS, ROUND_MS } from '../game/startTimings.js';
 import { ISLAND, VOLCANO, LABELS } from '../game/boardData.js';
 import { DUR, walkForward, walkBack } from '../game/boardGame.js';
 import { stopOfSpace, VOLCANO_OFFSET, terrainHeight } from '../game/boardLayout.js';
@@ -172,7 +173,7 @@ export class ViewerScene extends BoardScene {
       'ufo.up': named('UFO swap'), 'ufo.down': named('UFO swap'), 'eruption': named('Volcano erupts'),
       'move.walk': () => { at(1); this.demo.push(move(walk(1, 4, 'walk'))); },
       'turn.start': () => { at(1); this.demo.push(game({ t: 'turnStart', slot: 0, dur: DUR.turnIntro })); },
-      'round.start': () => { at(1); put(1, 1); put(2, 2); put(3, 3); this.demo.push(game({ t: 'roundStart', round: 2, order: [0, 1, 2, 3], dur: DUR.round })); },
+      'round.start': () => { at(1); put(1, 1); put(2, 2); put(3, 3); this.demo.push(game({ t: 'roundStart', round: 2, order: [0, 1, 2, 3], dur: ROUND_MS })); },
       'minigame.duel': () => { const s = stopOf('mg11'); at(s); put(1, s - 3); this.demo.push(game({ t: 'minigame', kind: 'duel', slot: 0, opp: 1, dur: DUR.minigame })); },
       'duel.challenge': () => { const s = stopOf('mg11'); at(s); put(1, s - 3); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs 1! {0} challenges {1}', cast: [1], moment: 'duel.challenge', dur: DUR.banner })); },
       'duel.result': () => { const s = stopOf('mg11'); at(s); put(1, s - 3); this.demo.push(game({ t: 'space', slot: 0, text: '{0} wins! +7, and {1} goes back 7', cast: [1], moment: 'duel.result', recKey: 'mg.won', recSlot: 0, dur: recordingMs('mg.won', `I${s}`, null, DUR.banner) })); },
@@ -180,7 +181,7 @@ export class ViewerScene extends BoardScene {
       'rest.lose': () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'The rest win. Nothing happens.', moment: 'rest.lose', recKey: 'mg.lost', recSlot: 0, dur: recordingMs('mg.lost', `I${s}`, null, DUR.banner) })); },
       'pass.volcanoOrNot': () => { const s = stopOf('volcanoOrNot'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'You dodge the volcano!', moment: 'pass.volcanoOrNot', dur: DUR.banner }), move(walk(s, 2, 'walk'))); },
       'pass.spike': () => { const s = stopOf('spike'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'You get past the spike ball!', moment: 'pass.spike', dur: DUR.banner }), move(walk(s, 2, 'walk'))); },
-      'game.start': () => { at(0); put(1, 0); put(2, 0); put(3, 0); this.demo.push(game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], moment: 'game.start', dur: DUR.round })); },
+      'game.start': () => { at(0); put(1, 0); put(2, 0); put(3, 0); this.demo.push(game({ t: 'intro', order: [0, 1, 2, 3], dur: INTRO_MS }), game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], dur: ROUND_MS })); },
       'move.spring.green.back': () => { const s = stopOf('mg11') + 4; at(s); this.demo.push(move({ t: 'move', slot: 0, mode: 'spring', spring: 'green', path: walkBack({ track: 'island', idx: s }, 7).path, count: { total: 7, dir: 'back' }, dur: DUR.spring })); },
       'minigame.rest': () => { const s = stopOf('mgRest'); at(s); put(1, s - 2); put(2, s - 5); put(3, s + 3); this.demo.push(game({ t: 'minigame', kind: 'rest', slot: 0, dur: DUR.minigame })); },
       'win': () => { const s = stopOf('final'); at(s); put(1, s - 4); put(2, s - 9); put(3, s - 14); this.demo.push(game({ t: 'win', slot: 0, dur: 3000 })); },
@@ -260,7 +261,7 @@ export class ViewerScene extends BoardScene {
       ['Spike statue passed', () => { const s = stopOf('spike'), p = at(s); this.demo.push(rolling(0), move(walk(s, 3, 'walk')), () => ({ t: 0, dur: 900 }), () => this.fx.brokenAnim({ challenge: 'spike', slot: 0, later: true, dur: DUR.spikeBreak }, p), done()); }], // rolled high enough: on at once; the statue breaks once the turn is over
       ['Summit: gate kicked open (win)', () => { const s = stopOf('final'), p = at(s); this.demo.push(rolling(0), () => tag(this.fx.brokenAnim({ challenge: 'final', slot: 0, dur: DUR.gate }, p), { t: 'broken', challenge: 'final', slot: 0, dur: DUR.gate }), game({ t: 'win', slot: 0, dur: recordingMs('win', 'I78', null, 2200) }), () => { p.cheer = null; for (const o of Object.values(this.pawns)) o.cheer = null; return { t: 0, dur: 0 }; }, done()); }], // (the real ending: its recording)
       ['Game start', () => { at(0); for (const k of [0, 1, 2, 3]) { const p = this.pawns[k]; if (!p) continue; const q = this.nodeXYZ('island', 0, k); Object.assign(p, { track: 'island', idx: 0, x: q.x, y: q.y, z: q.z, scale: 1, fx: null }); p.group.visible = true; this.place(p); }
-        this.demo.push(game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], moment: 'game.start', dur: recordingMs('game.start', null, null, DUR.round) })); }], // (everyone on the start space cheers: the real game's start)
+        this.demo.push(game({ t: 'intro', order: [0, 1, 2, 3], dur: INTRO_MS }), game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], dur: ROUND_MS })); }], // (the real game's opening: startTimings.js)
       ['1 vs 1 space', () => { const s = stopOf('mg11'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs 1!', land: 'mg11', dur: recordingMs('land.mg11', `I${s}`, null, DUR.banner) })); }],
       ['1 vs Rest space', () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs Rest! {0} plays alone against everyone else', land: 'mgRest', dur: recordingMs('land.mgRest', `I${s}`, null, DUR.banner) })); }],
       ['Minigame won (back on the board)', () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '{0} wins! +7', moment: 'rest.win', recKey: 'mg.won', recSlot: 0, dur: recordingMs('mg.won', `I${s}`, null, DUR.banner) }), move(spring(0, s, 7, 'green'))); }],

@@ -37,7 +37,7 @@ export function momentKey(ev, spot = null) {
     case 'ufo': return `ufo.${ev.phase === 'down' ? 'down' : 'up'}`; // (beamed up, beamed down: one event each)
     case 'minigame': return ev.kind === 'duel' ? 'minigame.duel' : 'minigame.rest'; // (the 1 vs 1 and 1 vs Rest spaces: before the minigame)
     case 'eruption': return ev.dur ? 'eruption' : ''; // (only the volcano space's cutscene; not an eruption wearing off)
-    case 'win': case 'flyover': return ev.t;
+    case 'win': return ev.t;
     default: return '';
   }
 }
@@ -87,11 +87,10 @@ export function allMoments() {
   add('Special spaces', 'move.spring.blue', 'Blue spring (+4 / +5 / +6)');
   add('Special spaces', 'move.spring.red', 'Red spring (-4)');
   add('Special spaces', 'move.drop', 'Skull / volcano-or-not: into the volcano');
-  add('Turns', 'game.start', 'The game starts (everyone cheers at the start)');
-  add('Turns', 'round.start', 'A round starts (the order)');
+  add('Turns', 'game.start', 'The game starts (the flight in, then everyone at the start gate)');
+  add('Turns', 'round.start', 'A round starts (its number over the island)');
   add('Turns', 'turn.start', "Someone's turn starts");
   add('Turns', 'dice.land', 'The die lands (the number)');
-  add('Turns', 'flyover', 'The flyover between rounds');
   add('Turns', 'win', 'Someone wins');
   for (const [k, t] of Object.entries(SPOTS)) add('Landing on a space (its caption)', `note@${k}`, `${t}${LABELS[k] && !/^[★]/.test(LABELS[k]) ? ` (${LABELS[k]})` : ''}`);
   add('Moves', 'move.walk', 'Walking');

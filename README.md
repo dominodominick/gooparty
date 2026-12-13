@@ -351,6 +351,31 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 122: the real start of a game and of each round
+
+Built from your screen recording and trace of the real start (2026-12-12, 4 players), and from the game's own scene cameras (`files/mr001/scene/s001_01` and `s001_02`, SCN0, read by the new `tools/wii/scn0.py` and `tools/extract_scene_cams.py`). All the timings are in `js15/game/startTimings.js`.
+
+Deleted:
+- Opening straight on the old "everyone cheers" recording. That recording had come from a trace that started part-way through the opening.
+- The black "flyover" between rounds and the invented circling camera behind it.
+- The "Round N / Order: ... / Random order for now" banner.
+- The camera being moved to the first player during the round banner.
+
+In their place, the game now opens like the real one:
+1. **The flight in over the start (5.4 s).** This uses the game's own camera path, at the speed and frames the trace shows, fading in from black. The board's name sits at the top and the four players' name plates in the middle.
+2. **Everyone at the start gate (5 s).** They stand in a row 100 game units apart, in player order, facing the camera. They wave (pm011_10) and smile while a low camera slides along the row.
+3. **A wider shot of them (6 s).** They cheer, a little apart in the real order (pm000_40, then pm000_41), then go back to the board idle. It fades to black, and they're put on their spots on the start space. The real game's host talks over the first 3.5 s of this shot; Party Island has no host, so that part is cut to 1 s.
+4. **Every round, the first included: the round's number over the island (3.25 s).** The game's slow circle high over the island plays, with the round's number across the middle. The first player's turn then comes up out of the black.
+
+The board's HUD (order, map, number markers) is hidden during these scenes, as in the real game.
+
+Still not real, because Party Island has no minigames yet:
+- The real game's 'Play for Position' minigame for the order of play.
+- The results screen.
+- The bonus dice it hands out.
+
+The order is still random.
+
 ## Build 121: no frozen frame when a run stops
 
 When a Mii finished a run, it stood frozen on the run's last frame for up to a second before going back to its idle. The run was over, but the move went on for the rest of the time the host had allowed. Through all that time the Mii stayed on the run's last frame.

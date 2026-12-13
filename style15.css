@@ -290,3 +290,31 @@ body.own-pointer, body.own-pointer * { cursor: none !important; }
 }
 .seat:has(.seat-face:not([hidden])) { grid-template-columns: 52px 46px 1fr; }
 .seat-face { width: 46px; height: 46px; flex: none; border-radius: 50%; background: #e8f4fc; border: 2px solid var(--c, var(--line)); object-fit: cover; }
+/* build 122: the start of a game (the flight in: the board's name at the top, the players' name plates) and each round's title */
+.wp-intro { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.25s linear; }
+.wp-intro[hidden] { display: none; }
+.wp-intro-head {
+  position: absolute; left: 0; right: 0; top: max(10px, env(safe-area-inset-top)); padding: 6px max(26px, env(safe-area-inset-left));
+  background: linear-gradient(90deg, rgba(38, 92, 176, 0.92), rgba(70, 150, 225, 0.75) 60%, rgba(70, 150, 225, 0));
+  border-top: 3px solid rgba(255, 255, 255, 0.6); border-bottom: 3px solid rgba(255, 255, 255, 0.4);
+  font-family: "M PLUS Rounded 1c", "Arial Rounded MT Bold", "Nunito", sans-serif; font-weight: 800; font-size: 2rem; color: #fff;
+  -webkit-text-stroke: 5px #1d4f8f; paint-order: stroke fill; letter-spacing: 0.02em;
+}
+.wp-plates { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 10px 46px; }
+.wp-plate {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 3px 18px 3px 4px; border-radius: 999px;
+  background: linear-gradient(var(--cl), var(--c) 55%, var(--cd)); border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); color: #fff; font-weight: 800; font-size: 1.15rem; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.wp-plate img { width: 38px; height: 38px; border-radius: 50%; background: #fff; flex: none; }
+.wp-plate span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wp-round {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); padding: 10px 0; text-align: center; pointer-events: none;
+  background: linear-gradient(rgba(255, 255, 255, 0.15), rgba(160, 200, 235, 0.55) 50%, rgba(255, 255, 255, 0.15));
+  border-top: 2px solid rgba(255, 255, 255, 0.8); border-bottom: 2px solid rgba(255, 255, 255, 0.8);
+  font-family: "M PLUS Rounded 1c", "Arial Rounded MT Bold", "Nunito", sans-serif; font-weight: 800; font-size: 2.6rem; color: #fff;
+  -webkit-text-stroke: 6px #3b5f8a; paint-order: stroke fill; transition: opacity 0.25s linear, transform 0.25s ease-out;
+}
+.wp-round[hidden] { display: none; }
+@media (max-width: 600px) { .wp-plates { grid-template-columns: minmax(0, 1fr); gap: 8px; } .wp-intro-head { font-size: 1.5rem; } .wp-round { font-size: 2rem; } }
+#ui.wp-cine .wp-order, #ui.wp-cine .wp-map, #ui.wp-cine .wp-left, #ui.wp-cine .counter { display: none !important; }

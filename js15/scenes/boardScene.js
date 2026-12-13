@@ -26,6 +26,8 @@ import { STATUES } from '../world/statueData.js';
 import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
 import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
+import { SCENE_CAMS } from '../world/sceneCams.js';
+import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
 // The 3D board. Everything the host decides arrives as "events" (roll, move, space, win...)
@@ -540,25 +542,9 @@ export class BoardScene {
     if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
     switch (ev.t) {
-      case 'roundStart': {
-        const names = ev.order.map((s) => esc(this.nameOf(s))).join(', ');
-        if (!this.fromBlack) this.setBanner(`Round ${ev.round}<small>Order: ${names}</small><small>Random order for now. Minigames decide it later.</small>`);
-        this.holdHud = false; this.refreshHud();
-        const fade = app.ui.querySelector('#fade'), nm = app.ui.querySelector('#fadeName');
-        if (this.fromBlack) { // straight after the flyover: stay black, cut to the first roller, show the order on black
-          this.fromBlack = false; this.blackIn = true;
-          this.clearBanner();
-          this.camSlot = ev.order[0]; this.snapCamera = true; this.clearDice();
-          nm.innerHTML = ''; // (no caption on the black: the final text boxes come later)
-          nm.style.opacity = '1'; fade.style.opacity = '1';
-          this.anim = { t: 0, dur: ev.dur, end: () => { nm.style.opacity = '0'; } };
-          break;
-        }
-        this.anim = { t: 0, dur: ev.dur, end: () => this.clearBanner() };
-        break;
-      }
+      case 'intro': this.anim = this.beginIntro(ev); break;
+      case 'roundStart': this.anim = this.beginRoundIntro(ev); break;
       case 'turnStart': for (const p of Object.values(this.pawns || {})) p.wonder = false; this.arrangeForTurn(ev.slot); this.anim = this.beginTurnStart(ev); break;
-      case 'flyover': this.anim = this.beginFlyover(ev); break;
       case 'eruption': {
         if (ev.dur && ev.stretches && this.board) { this.anim = this.eruptionCutscene(ev); break; }
         this.setEruption(ev.active);
@@ -737,27 +723,102 @@ export class BoardScene {
     return a;
   }
 
-  /** Everyone has gone: black out, circle the whole mountain, black out again. The minigame will start after this. */
-  beginFlyover(ev) {
-    const fade = app.ui.querySelector('#fade');
+  /** The game's own scenes (the opening, a round's title) show none of the board's HUD: no order, map or number markers. */
+  cinema(on) {
+    this.cine = on;
+    if (app.ui && app.ui.classList) app.ui.classList.toggle('wp-cine', on);
+    if (on) this.setBadges(false); else if (!this.diceGroup || !this.diceGroup.visible) this.setBadges(true);
+  }
+
+  /** A frame of one of the game's scene cameras (sceneCams.js) at game frame f: { x, y, z, tx, ty, tz, fov }. */
+  sceneCam(name, f) {
+    const C = SCENE_CAMS[name], F = C.frames, k = Math.max(0, Math.min(F.length - 1.001, f - C.first)), i = Math.floor(k), u = k - i, a = F[i], b = F[i + 1] || a;
+    const v = a.map((x, n) => x + (b[n] - x) * u);
+    return { x: v[0], y: v[1], z: v[2], tx: v[3], ty: v[4], tz: v[5], fov: v[6] };
+  }
+
+  /**
+   * The game's opening, as the real game (startTimings.js INTRO): the flight in over the start with the board's name and
+   * everyone's name plates, everyone waving at the start gate as a low camera slides along them, then a wider shot of
+   * them cheering. It ends on black, with everyone on their spots on the start space.
+   */
+  beginIntro(ev) {
+    const fade = app.ui.querySelector('#fade'), box = app.ui.querySelector('#intro'), plates = app.ui.querySelector('#plates');
+    const order = (ev.order || Object.keys(this.pawns).map(Number)).filter((s) => this.pawns[s]);
+    const I = INTRO, F = flyMs(), G = F + I.gate.ms, W = I.wide, S = MAP_SCALE;
     this.clearBanner(); this.clearDice(); this.setCounter(null);
-    this.holdHud = true; this.shownTurn = null; this.refreshHud(); // the next round's order and dice tiers are not shown until the round starts
-    const a = { t: 0, dur: ev.dur, cut: false };
-    const real = recordingsLoaded(); // (the real game has no flight round the island here: it goes to the minigame. Black.)
+    this.holdHud = true; this.shownTurn = null; this.refreshHud();
+    if (plates) plates.innerHTML = order.map((i) => { const c = PLAYER_COLORS[i]; return `<div class="wp-plate" style="--c:${c.hex};--cl:${shadeHex(c.hex, 1.35)};--cd:${shadeHex(c.hex, 0.7)}"><img alt="" src="${this.faceUrl(i)}"><span>${esc(this.nameOf(i))}</span></div>`; }).join('');
+    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: I.gate.row[k % I.gate.row.length] * S, z: I.gate.z * S, y: start.y + 0.05 }));
+    const cheerAt = [0, 3, 1, 2]; // (who cheers when: the real game goes 1st, 4th, 2nd, 3rd along the row, 55 ms apart)
+    const idleOf = (k) => (k === 1 ? 'pm011_08' : 'pm000_16');
+    this.flying = true;
+    const a = { t: 0, dur: ev.dur };
+    const pose = (r, clip, face) => { const p = this.pawns[r.slot]; if (!p) return; p.group.visible = true; p.x = r.x; p.y = r.y; p.z = r.z; p.hop = null; p.fx = { x: r.x, y: r.y, z: r.z, yaw: 0, snapYaw: true, clip, face }; };
     a.step = (u) => {
-      const o = real ? clamp01(u / 0.07) : u < 0.07 ? u / 0.07 : u < 0.14 ? 1 - (u - 0.07) / 0.07 : u < 0.93 ? 0 : (u - 0.93) / 0.07;
-      fade.style.opacity = String(clamp01(o));
-      if (real) return;
-      if (!a.cut && u >= 0.08) { a.cut = true; this.flying = true; }
-      if (this.flying) {
-        const v = clamp01((u - 0.07) / 0.86), ang = -0.6 + v * Math.PI * 2 * 1.05;
-        const r = 150 - 25 * Math.sin(Math.PI * v), h = 62 + 18 * Math.sin(Math.PI * v);
-        this.flyCam = { x: Math.cos(ang) * r, y: h, z: Math.sin(ang) * r, tx: 0, ty: 22, tz: 0 };
+      const t = u * ev.dur;
+      this.cinema(true);
+      if (t < F) { // 1. the flight in
+        this.flyCam = this.sceneCam('op01', I.fly.from + (t / 1000) * 60 * I.fly.speed);
+        fade.style.opacity = String(clamp01(1 - t / I.fly.fadeIn));
+        if (box) box.hidden = false;
+        for (const r of row) { const p = this.pawns[r.slot]; if (p) p.group.visible = false; } // (not shown until the gate)
+        return;
       }
+      if (box && !box.hidden) box.hidden = true;
+      fade.style.opacity = '0';
+      if (t < G) { // 2. at the gate: waving, the camera sliding along the row
+        const v = (t - F) / I.gate.ms, x = (I.gate.x0 + (I.gate.x1 - I.gate.x0) * v) * S;
+        this.flyCam = { x, y: I.gate.eye[0] * S, z: I.gate.eye[1] * S, tx: x, ty: I.gate.aim[0] * S, tz: I.gate.aim[1] * S, fov: 50 };
+        for (const r of row) pose(r, 'pm011_10', 1);
+        return;
+      }
+      // 3. the wider shot: standing, then the cheer, then the board idle; black at the end
+      const w = t - G;
+      this.flyCam = { x: W.eye[0] * S, y: W.eye[1] * S, z: W.eye[2] * S, tx: W.aim[0] * S, ty: W.aim[1] * S, tz: W.aim[2] * S, fov: 50 };
+      row.forEach((r, k) => {
+        const c = w - W.idle - cheerAt[k] * W.cheerGap;
+        if (c < 0) pose(r, idleOf(k), 0);
+        else if (c < W.cheer2) pose(r, 'pm000_40', 1);
+        else if (w < W.idle + W.cheerEnd) pose(r, 'pm000_41', 1);
+        else pose(r, 'pm011_08', 0);
+      });
+      const left = ev.dur - t;
+      fade.style.opacity = String(clamp01(1 - left / W.fadeOut));
     };
-    a.end = () => { // leave the screen black: the round banner fades back in on the player camera
-      this.flying = false; this.flyCam = null; this.snapCamera = true; this.fromBlack = true;
-      fade.style.opacity = '1';
+    a.end = () => {
+      this.flying = false; this.flyCam = null; this.snapCamera = true; this.blackIn = true; this.cinema(false);
+      fade.style.opacity = '1'; if (box) box.hidden = true;
+      for (const r of row) { const p = this.pawns[r.slot]; if (!p) continue; p.fx = null; p.group.visible = true; const q = this.nodeXYZ(p.track, p.idx, r.slot); p.x = q.x; p.y = q.y; p.z = q.z; p.yaw = nodeFace(p.track, p.idx) + Math.PI; this.place(p); }
+    };
+    return a;
+  }
+
+  /**
+   * A round's start, as the real game (startTimings.js ROUND): a moment of black, the slow circle high over the island
+   * with the round's number across it, then black again. (The real game's minigame for the order of play comes next;
+   * until Party Island has minigames, the first player's turn comes up out of the black.)
+   */
+  beginRoundIntro(ev) {
+    const fade = app.ui.querySelector('#fade'), title = app.ui.querySelector('#roundTitle'), R = ROUND;
+    this.clearBanner(); this.clearDice(); this.setCounter(null);
+    this.setBanner(`Round ${ev.round}`); // (kept for the test scripts: nothing is shown by it)
+    this.holdHud = true; this.shownTurn = null; this.refreshHud();
+    if (title) { title.textContent = `Round ${ev.round}`; title.hidden = true; }
+    this.flying = true;
+    const a = { t: 0, dur: ev.dur };
+    a.step = (u) => {
+      const t = u * ev.dur;
+      this.cinema(true);
+      this.flyCam = this.sceneCam('in1', R.from + (Math.max(0, t - R.black) / 1000) * 60 * R.speed);
+      const o = t < R.black ? 1 : t < R.black + R.fadeIn ? 1 - (t - R.black) / R.fadeIn : t < R.fadeOut[0] ? 0 : (t - R.fadeOut[0]) / (R.fadeOut[1] - R.fadeOut[0]);
+      fade.style.opacity = String(clamp01(o));
+      if (title) { const on = t >= R.title[0] && t < R.title[1]; title.hidden = !on; }
+    };
+    a.end = () => {
+      this.flying = false; this.flyCam = null; this.snapCamera = true; this.blackIn = true;
+      fade.style.opacity = '1'; if (title) title.hidden = true; this.cinema(false);
+      this.holdHud = false; // (the first turn's start cuts to its player behind this black)
     };
     return a;
   }
@@ -901,7 +962,7 @@ export class BoardScene {
       die.tx = die.x;
     });
     this.diceGroup.visible = this.dice.length > 0; // the UFO has a wheel but no dice
-    this.setBadges(!this.diceGroup.visible && !this.closeUp); // (closeUp: a close shot of a set piece, as the game frames it)
+    this.setBadges(!this.diceGroup.visible && !this.closeUp && !this.cine); // (closeUp: a close shot of a set piece, as the game frames it; cine: the game's opening or a round's title)
   }
 
   /** Each die turns to look straight at the eye, so the face it lands on is seen square-on (no top or side showing). */
@@ -1262,7 +1323,7 @@ export class BoardScene {
     this.updateCamera(dt);
     this.updatePawnPose(dt);
     if (this.hidePawns) for (const p of Object.values(this.pawns || {})) { p.group.visible = false; const sh = p.group.userData.shadow; if (sh) sh.visible = false; } // (the eruption's cutscene: nobody on the board)
-    this.setBadges(!this.diceGroup.visible && !this.closeUp); // (closeUp: a close shot of a set piece, as the game frames it)
+    this.setBadges(!this.diceGroup.visible && !this.closeUp && !this.cine); // (closeUp: a close shot of a set piece, as the game frames it; cine: the game's opening or a round's title)
     for (const f of this.floaters) f.obj.position.y = f.base + Math.sin(this.t * 2) * 0.25;
     this.animateWorld(dt);
     this.faceDiceToEye();
@@ -1275,7 +1336,7 @@ export class BoardScene {
   }
 
   tickAnim(dt) {
-    if (!this.anim && this.queue.length && this.queue[0].moment === 'game.start' && recordingsPending() && (this.recWait = (this.recWait || 0) + dt) < 8) return; // (wait a moment for the real game's recordings: the game's start is one)
+    if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && recordingsPending() && (this.recWait = (this.recWait || 0) + dt) < 8) return; // (wait a moment for the real game's recordings: the game's start is one)
     if (!this.anim) {
       while (!this.anim && this.queue.length) this.startNext(); // events with nothing to show are skipped
       if (!this.anim) { if (!this.idle) this.syncIdle(); return; }
@@ -1828,10 +1889,13 @@ export class BoardScene {
       const f = this.flyCam;
       this.setAmbience('island');
       this.camera.position.set(f.x, f.y, f.z);
+      this.camera.up.set(0, 1, 0);
       this.camera.lookAt(f.tx, f.ty, f.tz);
+      const fov = f.fov || 50; if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } // (the game's scene cameras have their own lens)
       this.rolling = false;
       return;
     }
+    if (this.camera.fov !== 50) { this.camera.fov = 50; this.camera.updateProjectionMatrix(); }
     const pawn = this.pawns[this.camSlot];
     if (!pawn) return;
     const volcano = pawn.track === 'volcano';
@@ -2170,6 +2234,8 @@ export class BoardScene {
       <div class="wp-map"><canvas id="mm" width="360" height="360" aria-label="Map of every player's position"></canvas></div>
       <button class="wp-pause" data-act="pause" aria-label="Pause"><span></span><span></span></button>
       <div id="banner" class="banner"></div>
+      <div id="intro" class="wp-intro" hidden><div class="wp-intro-head">Party Island</div><div class="wp-plates" id="plates"></div></div>
+      <div id="roundTitle" class="wp-round" hidden></div>
       <div id="loadnote" style="display:none;position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);background:rgba(16,40,60,.85);color:#fff;font:bold 22px sans-serif;padding:14px 22px;border-radius:14px"></div>
       <canvas id="wheel" class="wheel" width="760" height="760" hidden aria-label="Spinning wheel of players"></canvas>
       <div id="duel" class="duel" hidden></div>
