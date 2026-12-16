@@ -27,7 +27,7 @@ import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
 import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
 import { SCENE_CAMS } from '../world/sceneCams.js';
-import { rootTravels } from '../world/clipTable.js';
+import { rootTravels, loadMoreClips } from '../world/clipTable.js';
 import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
@@ -764,10 +764,15 @@ export class BoardScene {
     const I = INTRO, F = flyMs(), G = F + I.gate.ms, W = I.wide, S = MAP_SCALE;
     this.clearBanner(); this.clearDice(); this.setCounter(null);
     this.holdHud = true; this.shownTurn = null; this.refreshHud();
+    if (plates) plates.classList && plates.classList.toggle('wide', order.length > 4); // (more than four: four plates a row)
     if (plates) plates.innerHTML = order.map((i) => { const c = PLAYER_COLORS[i]; return `<div class="wp-plate" style="--c:${c.hex};--cl:${shadeHex(c.hex, 1.35)};--cd:${shadeHex(c.hex, 0.7)}"><img alt="" src="${this.faceUrl(i)}"><span>${esc(this.nameOf(i))}</span></div>`; }).join('');
-    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: I.gate.row[k % I.gate.row.length] * S, z: I.gate.z * S, y: start.y + 0.05 }));
+    loadMoreClips(); // (the wave, pm011_10, is in the second clip file: ask for it now, the flight in gives it time)
+    const n = order.length, gx = (k) => -1500 + (k - (n - 1) / 2) * 100; // (in a row 100 apart, centred on the start, as the real game's four: any number)
+    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: gx(k) * S, z: I.gate.z * S, y: start.y + 0.05, wave0: (k * 53 + 17) % 240 }));
+    const slide = [gx(0) + (I.gate.x0 + 1650), gx(n - 1) + (I.gate.x1 + 1350)]; // (the slide runs past the row's ends as far as it does for four)
+    const far = Math.max(1, (n + 1) / 5); // (the wide shot backs off to fit more than four)
     const cheerAt = [0, 3, 1, 2]; // (who cheers when: the real game goes 1st, 4th, 2nd, 3rd along the row, 55 ms apart)
-    const idleOf = (k) => (k === 1 ? 'pm011_08' : 'pm000_16');
+    const idleOf = (k) => (k % 4 === 1 ? 'pm011_08' : 'pm000_16');
     this.flying = true;
     const a = { t: 0, dur: ev.dur };
     const pose = (r, clip, face) => { const p = this.pawns[r.slot]; if (!p) return; p.group.visible = true; p.x = r.x; p.y = r.y; p.z = r.z; p.hop = null; p.fx = { x: r.x, y: r.y, z: r.z, yaw: 0, snapYaw: true, clip, face }; };
@@ -784,16 +789,16 @@ export class BoardScene {
       if (box && !box.hidden) box.hidden = true;
       fade.style.opacity = '0';
       if (t < G) { // 2. at the gate: waving, the camera sliding along the row
-        const v = (t - F) / I.gate.ms, x = (I.gate.x0 + (I.gate.x1 - I.gate.x0) * v) * S;
+        const v = (t - F) / I.gate.ms, x = (slide[0] + (slide[1] - slide[0]) * v) * S;
         this.flyCam = { x, y: I.gate.eye[0] * S, z: I.gate.eye[1] * S, tx: x, ty: I.gate.aim[0] * S, tz: I.gate.aim[1] * S, fov: 50 };
-        for (const r of row) pose(r, 'pm011_10', 1);
+        for (const r of row) { pose(r, 'pm011_10', 1); const p = this.pawns[r.slot]; if (p && p.fx) p.fx.clipF = (r.wave0 + ((t - F) / 1000) * 60) % 240; } // (all waving, each at its own point in the wave)
         return;
       }
       // 3. the wider shot: standing, then the cheer, then the board idle; black at the end
       const w = t - G;
-      this.flyCam = { x: W.eye[0] * S, y: W.eye[1] * S, z: W.eye[2] * S, tx: W.aim[0] * S, ty: W.aim[1] * S, tz: W.aim[2] * S, fov: 50 };
+      this.flyCam = { x: W.eye[0] * S, y: (W.aim[1] + (W.eye[1] - W.aim[1]) * far) * S, z: (W.aim[2] + (W.eye[2] - W.aim[2]) * far) * S, tx: W.aim[0] * S, ty: W.aim[1] * S, tz: W.aim[2] * S, fov: 50 };
       row.forEach((r, k) => {
-        const c = w - W.idle - cheerAt[k] * W.cheerGap;
+        const c = w - W.idle - (k < 4 ? cheerAt[k] : k) * W.cheerGap;
         if (c < 0) pose(r, idleOf(k), 0);
         else if (c < W.cheer2) pose(r, 'pm000_40', 1);
         else if (w < W.idle + W.cheerEnd) pose(r, 'pm000_41', 1);

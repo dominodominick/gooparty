@@ -11,10 +11,12 @@ assert.equal(g.join('c', K(2), '').slot, 2);
 assert.equal(g.roster().players[2].name, 'Player 3');
 assert.equal(g.join('x', 'short', 'Bad').ok, false);
 
-// room fills up at 6 (humans + NPCs together)
+// room fills up at 8 (humans + NPCs together)
 assert.equal(g.addNpc().ok, true); // slot 3
 assert.equal(g.addNpc().ok, true); // slot 4
 assert.equal(g.addNpc().ok, true); // slot 5
+assert.equal(g.addNpc().ok, true); // slot 6
+assert.equal(g.addNpc().ok, true); // slot 7
 assert.equal(g.addNpc().ok, false);
 assert.equal(g.join('z', K(9), 'Zed').code, 'full');
 

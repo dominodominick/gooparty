@@ -1231,6 +1231,17 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
   assert.equal(rootTravels('pm001_09'), true, 'the spring jump carries them (the board moves them itself)');
 }
 
+// ---- 8 players: everyone waiting on the start space has a place of their own, off the path ----
+{
+  const { sideOffset, nodeFace, spotOffset } = await import('../js15/game/realWalk.js');
+  const pts = [1, 2, 3, 4, 5, 6, 7].map((k) => sideOffset('island', 0, k));
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) > 1.2, `waiting places ${i + 1} and ${j + 1} apart`);
+  const f = nodeFace('island', 0), ahead = { x: -Math.sin(f), z: -Math.cos(f) }; // (the path runs on from the start away from the roller's facing)
+  for (const [k, q] of pts.entries()) { const side = Math.abs(q.x * ahead.z - q.z * ahead.x); assert.ok(side > 1.9, `waiting place ${k + 1} is off to the side, not on the path (${side.toFixed(2)})`); }
+  const sp = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => spotOffset('island', 20, k));
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) assert.ok(Math.hypot(sp[i].x - sp[j].x, sp[i].z - sp[j].z) > 1.1, 'eight spots round any space, all apart');
+}
+
 // ---- the end of a run: straight into the board idle, not held on the run's last frame ----
 {
   const bg = new BoardGame({ slots: [0, 1], rng: mulberry32(6), isNpc: () => true });

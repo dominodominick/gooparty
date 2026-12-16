@@ -326,6 +326,8 @@ body.own-pointer, body.own-pointer * { cursor: none !important; }
 .wp-round[hidden] { display: none; }
 @media (max-width: 600px) { .wp-plates { grid-template-columns: minmax(0, 1fr); gap: 8px; } .wp-intro-head { font-size: 1.5rem; } .wp-round { font-size: 2rem; } }
 #ui.wp-cine .wp-order, #ui.wp-cine .wp-map, #ui.wp-cine .wp-left, #ui.wp-cine .counter { display: none !important; }
+.wp-plates.wide { grid-template-columns: repeat(4, minmax(0, 210px)); gap: 10px 18px; }
+@media (max-width: 900px) { .wp-plates.wide { grid-template-columns: repeat(2, minmax(0, 210px)); } }
 
 </style>
 </head>
@@ -380,11 +382,11 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '126'; // shown in the menu and in games; every player must have the same build
+const BUILD = '127'; // shown in the menu and in games; every player must have the same build
 
-const MAX_PLAYERS = 6;
+const MAX_PLAYERS = 8;
 
-// Player 1..6 colors, as in the design doc. `ink` is the readable text color on top of each.
+// Player 1..8 colors, as in the design doc. `ink` is the readable text color on top of each.
 const PLAYER_COLORS = [
   { name: 'Blue',   hex: '#2f6fed', ink: '#ffffff' },
   { name: 'Red',    hex: '#e5383b', ink: '#ffffff' },
@@ -392,6 +394,8 @@ const PLAYER_COLORS = [
   { name: 'Yellow', hex: '#f6c90e', ink: '#1a1a1a' },
   { name: 'Pink',   hex: '#ff6fae', ink: '#1a1a1a' },
   { name: 'White',  hex: '#f7f7f7', ink: '#1a1a1a' },
+  { name: 'Orange', hex: '#f5822a', ink: '#1a1a1a' },
+  { name: 'Purple', hex: '#8a4fd8', ink: '#ffffff' },
 ];
 
 const NPC_DIFFICULTIES = ['Easy', 'Normal', 'Hard'];
@@ -1072,13 +1076,17 @@ function spotOffset(track, idx, k) {
 // the space's facing + 180 + [102.5, 75, 47.5] degrees for spots 1, 2, 3 (27.5 apart), each facing the centre. (Measured
 // exactly the same at all four turn starts there; spots past 3, for more players, carry on 27.5 apart.)
 const SIDE_R = 235 * MAP_SCALE;
-const SIDE_ANG = [102.5, 75, 47.5, 20, -7.5];
+const SIDE_ANG = [102.5, 75, 47.5];
+// More than four players (Party Island's own, the real game has four): the 4th to 7th waiting Miis stand in a second
+// row behind the first, 340 out, staggered between them, so nobody waits on the path itself.
+const SIDE2_R = 340 * MAP_SCALE, SIDE2_ANG = [116.25, 88.75, 61.25, 33.75];
 /** Whether a Mii on this space, on spot k, waits to the side instead of on its spot. */
 const waitsAside = (track, idx, k) => track === 'island' && idx === 0 && k >= 1;
 /** Where a Mii on spot k of the start space waits: { x, z } from the centre, and the yaw (radians) facing the centre. */
 function sideOffset(track, idx, k) {
-  const a = nodeFace(track, idx) + (180 + SIDE_ANG[Math.min(k, SIDE_ANG.length) - 1]) * D2R;
-  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a + Math.PI }; // (a Mii at yaw y faces (sin y, cos y): back towards the centre)
+  const two = k > SIDE_ANG.length, ang = two ? SIDE2_ANG[Math.min(k - SIDE_ANG.length, SIDE2_ANG.length) - 1] : SIDE_ANG[k - 1], R = two ? SIDE2_R : SIDE_R;
+  const a = nodeFace(track, idx) + (180 + ang) * D2R;
+  return { x: Math.sin(a) * R, z: Math.cos(a) * R, yaw: a + Math.PI }; // (a Mii at yaw y faces (sin y, cos y): back towards the centre)
 }
 
 return { RUN_SPEED, RUN_CLIP, realPath, stepPoints, stepMs, SPOT_R, nodeFace, spotOffset, SIDE_R, waitsAside, sideOffset };
@@ -2132,7 +2140,7 @@ function cleanName(n) {
 
 /**
  * The single source of truth. Only the host's browser runs this.
- * A "seat" is one of 6 slots; slot index = player number - 1 = color.
+ * A "seat" is one of 8 slots; slot index = player number - 1 = color.
  */
 class HostGame {
   constructor({ seed = randomSeed() } = {}) {
@@ -2915,7 +2923,7 @@ class MenuScene {
         <section class="panel">
           ${this.miiButton()}
           <h1>${esc(GAME_TITLE)}</h1>
-          <p class="tagline">Board game and minigames for up to 6 players, right in the browser.</p>
+          <p class="tagline">Board game and minigames for up to 8 players, right in the browser.</p>
           <div class="stack">
             <button class="btn" data-act="play">Play</button>
             <button class="btn ghost" data-act="settings">Settings</button>
@@ -7277,7 +7285,7 @@ const { makeTornado, TORNADO_FPS } = __mods["js15/world/tornado.js"];
 const { TORNADO } = __mods["js15/world/tornadoData.js"];
 const { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } = __mods["js15/world/spring.js"];
 const { SCENE_CAMS } = __mods["js15/world/sceneCams.js"];
-const { rootTravels } = __mods["js15/world/clipTable.js"];
+const { rootTravels, loadMoreClips } = __mods["js15/world/clipTable.js"];
 const { INTRO, flyMs, ROUND } = __mods["js15/game/startTimings.js"];
 const { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } = __mods["js15/scenes/replay.js"];
 
@@ -8014,10 +8022,15 @@ class BoardScene {
     const I = INTRO, F = flyMs(), G = F + I.gate.ms, W = I.wide, S = MAP_SCALE;
     this.clearBanner(); this.clearDice(); this.setCounter(null);
     this.holdHud = true; this.shownTurn = null; this.refreshHud();
+    if (plates) plates.classList && plates.classList.toggle('wide', order.length > 4); // (more than four: four plates a row)
     if (plates) plates.innerHTML = order.map((i) => { const c = PLAYER_COLORS[i]; return `<div class="wp-plate" style="--c:${c.hex};--cl:${shadeHex(c.hex, 1.35)};--cd:${shadeHex(c.hex, 0.7)}"><img alt="" src="${this.faceUrl(i)}"><span>${esc(this.nameOf(i))}</span></div>`; }).join('');
-    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: I.gate.row[k % I.gate.row.length] * S, z: I.gate.z * S, y: start.y + 0.05 }));
+    loadMoreClips(); // (the wave, pm011_10, is in the second clip file: ask for it now, the flight in gives it time)
+    const n = order.length, gx = (k) => -1500 + (k - (n - 1) / 2) * 100; // (in a row 100 apart, centred on the start, as the real game's four: any number)
+    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: gx(k) * S, z: I.gate.z * S, y: start.y + 0.05, wave0: (k * 53 + 17) % 240 }));
+    const slide = [gx(0) + (I.gate.x0 + 1650), gx(n - 1) + (I.gate.x1 + 1350)]; // (the slide runs past the row's ends as far as it does for four)
+    const far = Math.max(1, (n + 1) / 5); // (the wide shot backs off to fit more than four)
     const cheerAt = [0, 3, 1, 2]; // (who cheers when: the real game goes 1st, 4th, 2nd, 3rd along the row, 55 ms apart)
-    const idleOf = (k) => (k === 1 ? 'pm011_08' : 'pm000_16');
+    const idleOf = (k) => (k % 4 === 1 ? 'pm011_08' : 'pm000_16');
     this.flying = true;
     const a = { t: 0, dur: ev.dur };
     const pose = (r, clip, face) => { const p = this.pawns[r.slot]; if (!p) return; p.group.visible = true; p.x = r.x; p.y = r.y; p.z = r.z; p.hop = null; p.fx = { x: r.x, y: r.y, z: r.z, yaw: 0, snapYaw: true, clip, face }; };
@@ -8034,16 +8047,16 @@ class BoardScene {
       if (box && !box.hidden) box.hidden = true;
       fade.style.opacity = '0';
       if (t < G) { // 2. at the gate: waving, the camera sliding along the row
-        const v = (t - F) / I.gate.ms, x = (I.gate.x0 + (I.gate.x1 - I.gate.x0) * v) * S;
+        const v = (t - F) / I.gate.ms, x = (slide[0] + (slide[1] - slide[0]) * v) * S;
         this.flyCam = { x, y: I.gate.eye[0] * S, z: I.gate.eye[1] * S, tx: x, ty: I.gate.aim[0] * S, tz: I.gate.aim[1] * S, fov: 50 };
-        for (const r of row) pose(r, 'pm011_10', 1);
+        for (const r of row) { pose(r, 'pm011_10', 1); const p = this.pawns[r.slot]; if (p && p.fx) p.fx.clipF = (r.wave0 + ((t - F) / 1000) * 60) % 240; } // (all waving, each at its own point in the wave)
         return;
       }
       // 3. the wider shot: standing, then the cheer, then the board idle; black at the end
       const w = t - G;
-      this.flyCam = { x: W.eye[0] * S, y: W.eye[1] * S, z: W.eye[2] * S, tx: W.aim[0] * S, ty: W.aim[1] * S, tz: W.aim[2] * S, fov: 50 };
+      this.flyCam = { x: W.eye[0] * S, y: (W.aim[1] + (W.eye[1] - W.aim[1]) * far) * S, z: (W.aim[2] + (W.eye[2] - W.aim[2]) * far) * S, tx: W.aim[0] * S, ty: W.aim[1] * S, tz: W.aim[2] * S, fov: 50 };
       row.forEach((r, k) => {
-        const c = w - W.idle - cheerAt[k] * W.cheerGap;
+        const c = w - W.idle - (k < 4 ? cheerAt[k] : k) * W.cheerGap;
         if (c < 0) pose(r, idleOf(k), 0);
         else if (c < W.cheer2) pose(r, 'pm000_40', 1);
         else if (w < W.idle + W.cheerEnd) pose(r, 'pm000_41', 1);

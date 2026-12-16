@@ -24,7 +24,7 @@ export class MenuScene {
         <section class="panel">
           ${this.miiButton()}
           <h1>${esc(GAME_TITLE)}</h1>
-          <p class="tagline">Board game and minigames for up to 6 players, right in the browser.</p>
+          <p class="tagline">Board game and minigames for up to 8 players, right in the browser.</p>
           <div class="stack">
             <button class="btn" data-act="play">Play</button>
             <button class="btn ghost" data-act="settings">Settings</button>

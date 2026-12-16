@@ -351,6 +351,22 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 127: up to 8 players; waving at the gate; more Miis at the start
+
+What changed:
+- **Up to 8 players.**
+  - Seats 7 and 8 are orange and purple. CPUs 7 and 8 reuse guest Miis, since there are only six.
+  - Up to 8 Miis on one space each get a spot of their own; the eight spots round a space were already there and are now tested.
+- **The opening's gate shot: waving.** Everyone now plays the real game's wave (pm011_10) all through the slide, each at their own point in the wave, as in your recording.
+  - They had been frozen because the wave lives in the second clip file, which hadn't loaded yet. The opening now asks for it as soon as it starts.
+  - The cheer afterwards is unchanged: one after another, in the real order.
+- **More than 4 at the gate.**
+  - The row is now centred on the start for any number of players, so Miis 5 and 6 no longer stand inside Miis 1 and 2.
+  - The camera's slide covers the whole row.
+  - The wide shot backs off to fit everyone.
+  - The name plates go four to a row.
+- **More than 4 waiting on the start space.** The first three still wait where the real game puts them. Waiting Miis 4 to 7 stand in a second row 340 out, staggered behind the first, so nobody waits on the path. The real game only has four players, so that second row is my own layout.
+
 ## Build 126: the Miis waiting to the side face the centre
 
 In build 125 the Miis waiting to the side of the start space faced away from the centre: I had turned them the wrong way round. They now face the roller in the middle, as in the real game. The smoke test now checks the facing the right way round too.

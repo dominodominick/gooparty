@@ -2,11 +2,11 @@
 
 export const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-export const BUILD = '126'; // shown in the menu and in games; every player must have the same build
+export const BUILD = '127'; // shown in the menu and in games; every player must have the same build
 
-export const MAX_PLAYERS = 6;
+export const MAX_PLAYERS = 8;
 
-// Player 1..6 colors, as in the design doc. `ink` is the readable text color on top of each.
+// Player 1..8 colors, as in the design doc. `ink` is the readable text color on top of each.
 export const PLAYER_COLORS = [
   { name: 'Blue',   hex: '#2f6fed', ink: '#ffffff' },
   { name: 'Red',    hex: '#e5383b', ink: '#ffffff' },
@@ -14,6 +14,8 @@ export const PLAYER_COLORS = [
   { name: 'Yellow', hex: '#f6c90e', ink: '#1a1a1a' },
   { name: 'Pink',   hex: '#ff6fae', ink: '#1a1a1a' },
   { name: 'White',  hex: '#f7f7f7', ink: '#1a1a1a' },
+  { name: 'Orange', hex: '#f5822a', ink: '#1a1a1a' },
+  { name: 'Purple', hex: '#8a4fd8', ink: '#ffffff' },
 ];
 
 export const NPC_DIFFICULTIES = ['Easy', 'Normal', 'Hard'];

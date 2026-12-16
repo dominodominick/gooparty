@@ -23,7 +23,7 @@ export function cleanName(n) {
 
 /**
  * The single source of truth. Only the host's browser runs this.
- * A "seat" is one of 6 slots; slot index = player number - 1 = color.
+ * A "seat" is one of 8 slots; slot index = player number - 1 = color.
  */
 export class HostGame {
   constructor({ seed = randomSeed() } = {}) {

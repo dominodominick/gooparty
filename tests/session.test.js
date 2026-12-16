@@ -59,7 +59,7 @@ const ben = await Session.join({ code: host.code, name: 'Ben', key: keyB });
 const cy = await Session.join({ code: host.code, name: 'Cy', key: keyC });
 await wait(30);
 assert.equal(ben.mySlot, 1); assert.equal(cy.mySlot, 2);
-for (const s of [host, ben, cy]) assert.deepEqual(s.roster.players.map((p) => p && p.name), ['Hana', 'Ben', 'Cy', null, null, null]);
+for (const s of [host, ben, cy]) assert.deepEqual(s.roster.players.map((p) => p && p.name), ['Hana', 'Ben', 'Cy', null, null, null, null, null]);
 
 // same browser/key joining twice gets its own seat via the in-use retry
 const dup = await Session.join({ code: host.code, name: 'BenTab2', key: keyB });

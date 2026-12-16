@@ -118,11 +118,15 @@ export function spotOffset(track, idx, k) {
 // the space's facing + 180 + [102.5, 75, 47.5] degrees for spots 1, 2, 3 (27.5 apart), each facing the centre. (Measured
 // exactly the same at all four turn starts there; spots past 3, for more players, carry on 27.5 apart.)
 export const SIDE_R = 235 * MAP_SCALE;
-const SIDE_ANG = [102.5, 75, 47.5, 20, -7.5];
+const SIDE_ANG = [102.5, 75, 47.5];
+// More than four players (Party Island's own, the real game has four): the 4th to 7th waiting Miis stand in a second
+// row behind the first, 340 out, staggered between them, so nobody waits on the path itself.
+const SIDE2_R = 340 * MAP_SCALE, SIDE2_ANG = [116.25, 88.75, 61.25, 33.75];
 /** Whether a Mii on this space, on spot k, waits to the side instead of on its spot. */
 export const waitsAside = (track, idx, k) => track === 'island' && idx === 0 && k >= 1;
 /** Where a Mii on spot k of the start space waits: { x, z } from the centre, and the yaw (radians) facing the centre. */
 export function sideOffset(track, idx, k) {
-  const a = nodeFace(track, idx) + (180 + SIDE_ANG[Math.min(k, SIDE_ANG.length) - 1]) * D2R;
-  return { x: Math.sin(a) * SIDE_R, z: Math.cos(a) * SIDE_R, yaw: a + Math.PI }; // (a Mii at yaw y faces (sin y, cos y): back towards the centre)
+  const two = k > SIDE_ANG.length, ang = two ? SIDE2_ANG[Math.min(k - SIDE_ANG.length, SIDE2_ANG.length) - 1] : SIDE_ANG[k - 1], R = two ? SIDE2_R : SIDE_R;
+  const a = nodeFace(track, idx) + (180 + ang) * D2R;
+  return { x: Math.sin(a) * R, z: Math.cos(a) * R, yaw: a + Math.PI }; // (a Mii at yaw y faces (sin y, cos y): back towards the centre)
 }

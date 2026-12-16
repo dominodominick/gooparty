@@ -318,3 +318,5 @@ body.own-pointer, body.own-pointer * { cursor: none !important; }
 .wp-round[hidden] { display: none; }
 @media (max-width: 600px) { .wp-plates { grid-template-columns: minmax(0, 1fr); gap: 8px; } .wp-intro-head { font-size: 1.5rem; } .wp-round { font-size: 2rem; } }
 #ui.wp-cine .wp-order, #ui.wp-cine .wp-map, #ui.wp-cine .wp-left, #ui.wp-cine .counter { display: none !important; }
+.wp-plates.wide { grid-template-columns: repeat(4, minmax(0, 210px)); gap: 10px 18px; }
+@media (max-width: 900px) { .wp-plates.wide { grid-template-columns: repeat(2, minmax(0, 210px)); } }
