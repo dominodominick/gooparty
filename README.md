@@ -351,6 +351,16 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 131: the camera on the first stretch and when a run ends
+
+I tested this in a game, frame by frame. I found three problems.
+
+1. **The start of a run.** Going from the roll's shot to the running shot, the camera swung round the Mii by about 150 degrees over a second. The two shots are on opposite sides of the Mii, and the one-second blend between them went the long way round. Your recording of the real game shows a cut there instead, so a change between shots on opposite sides (more than 60 degrees apart) is now a cut. Shots on the same side still blend. The blend also now keeps going the way it started, so it can never flip sides half-way.
+2. **The end of a run.** On the last frame of the run the camera jumped 7 to 9 units: the running shot is worked out from where the Mii is along the path, and that changed at the end. Now, the moment the run ends, the camera stops where it is, still looking at the Mii, and stays there until the next thing happens: the next turn, the next move or the dice.
+3. **Landing on a space.** The landing recordings put their own camera in, from the game they were recorded in: a jump of up to 25 units on a 1 vs Rest space, for example. Landings now keep the stopped camera. Only the recordings' Mii reactions still play.
+
+After the fix, a 90-second test game shows no camera jumps during runs or landings. What's left is the spring recording's own camera cut, and the camera keeping up with the fast vine swing.
+
 ## Build 130: the waiting Miis idle out of step
 
 At a turn start everyone waiting had been on the same idle from the same frame, so they all moved together.

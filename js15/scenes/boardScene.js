@@ -544,6 +544,7 @@ export class BoardScene {
     }
     if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
+    if (['turnStart', 'roundStart', 'intro', 'move', 'diceStart'].includes(ev.t)) this.camStop = null; // (the stopped camera after a run: until the next thing that moves it)
     switch (ev.t) {
       case 'intro': this.anim = this.beginIntro(ev); break;
       case 'roundStart': this.anim = this.beginRoundIntro(ev); break;
@@ -1188,7 +1189,7 @@ export class BoardScene {
         pawn.faceYaw = Math.atan2(pts[1].x - A.x, pts[1].z - A.z); pawn.yaw = pawn.faceYaw; // turn round instantly, not in a spin
       }
       a.step = (u) => {
-        if (u >= moveFrac && !a.arrived && ev.mode === 'walk') { a.arrived = true; pawn.idleCycle = { clip: 'pm011_08', left: 15 + Math.random() * 5, f0: 0 }; } // (there: the board idle, as the real game's run ends)
+        if (u >= moveFrac && !a.arrived && ev.mode === 'walk') { a.arrived = true; if (this.cam && this.cam.tx != null) this.camStop = { x: this.cam.x, y: this.cam.y, z: this.cam.z, tx: this.cam.tx, ty: this.cam.ty, tz: this.cam.tz }; pawn.idleCycle = { clip: 'pm011_08', left: 15 + Math.random() * 5, f0: 0 }; } // (there: the board idle, as the real game's run ends)
         let ms = clamp01(u / moveFrac) * total, done = 0, leg = legs[legs.length - 1], l = 1;
         for (const lg of legs) { if (ms <= lg.ms) { leg = lg; l = lg.ms ? ms / lg.ms : 1; break; } ms -= lg.ms; done += lg.steps; }
         if (leg !== a.lastLeg) { a.lastLeg = leg; const tgt = leg.steps > 0 ? ev.path[Math.min(ev.path.length - 1, done + leg.steps - 1)] : null; if (tgt) this.stepAside(ev.slot, tgt.track, tgt.idx); } // (the others on the space ahead make room, as the real game)
@@ -1988,6 +1989,10 @@ export class BoardScene {
    * die spins; the close-up on their face when a sequence asks for it (camPreset: { name, slot }).
    */
   realCamera(dt, pawn) {
+    if (this.camStop && !this.camPreset && !this.rolling && !this.staged && !this.snapCamera) { // (the run is over: the camera stops where it is, still looking at them, until the next thing happens)
+      const c = this.camStop; this.camera.position.set(c.x, c.y, c.z); if (this.camera.up) this.camera.up.set(0, 1, 0); this.camera.lookAt(c.tx, c.ty, c.tz); this.cam = { ...c }; return;
+    }
+    this.camStop = null;
     // As the trace of the real game shows it: the camera looks at a point 160 game units over the Mii and moves with them
     // exactly (no lag). Its shot (distance, pitch, angle) is the space's own, changing smoothly along the path as the Mii
     // runs from one space to the next (followAt). Going from the turn shot to the running shot, or back, it blends in a
@@ -2001,12 +2006,18 @@ export class BoardScene {
     const from = cut && this.rcFrom ? this.shotOf(this.rcFrom, q, live) : null; this.rcFrom = null;
     if (from) { this.rc = from; this.rcBlend = { from, t: 0 }; } // (from a recorded shot near this one, as the roll's: the real game's one-second blend on to the board's own)
     else if (cut) { this.rc = { d: live.d, p: live.p, yaw: live.yaw }; this.rcBlend = null; }
-    else if (name !== this.rcName) this.rcBlend = { from: { d: this.rc.d, p: this.rc.p, yaw: this.rc.yaw }, t: 0 }; // (turn <-> follow: a one-second blend)
+    else if (name !== this.rcName) { // (turn <-> follow: a one-second blend when the two shots are on the same side; from the other side, a cut, as the real game's run starts: never a swing round the Mii)
+      const dyaw = Math.abs((((live.yaw - this.rc.yaw) % 360) + 540) % 360 - 180);
+      if (dyaw > 60) { this.rc = { d: live.d, p: live.p, yaw: live.yaw }; this.rcBlend = null; }
+      else this.rcBlend = { from: { d: this.rc.d, p: this.rc.p, yaw: this.rc.yaw }, t: 0 };
+    }
     if (!cut || from) {
       const B = this.rcBlend;
       if (B) {
         B.t += dt; const w = Math.min(1, B.t / 1.0);
-        this.rc = { d: B.from.d + (live.d - B.from.d) * w, p: B.from.p + (live.p - B.from.p) * w, yaw: B.from.yaw + ((((live.yaw - B.from.yaw) % 360) + 540) % 360 - 180) * w };
+        let dy = (((live.yaw - B.from.yaw) % 360) + 540) % 360 - 180; // (the short way round, but kept the way it started: a blend near half a turn must not flip sides half-way, a jump of most of a turn)
+        if (B.way == null) B.way = Math.sign(dy) || 1; else if (Math.abs(dy) > 90 && Math.sign(dy) !== B.way) dy += 360 * B.way;
+        this.rc = { d: B.from.d + (live.d - B.from.d) * w, p: B.from.p + (live.p - B.from.p) * w, yaw: B.from.yaw + dy * w };
         if (w >= 1) this.rcBlend = null;
       } else this.rc = { d: live.d, p: live.p, yaw: live.yaw };
     }

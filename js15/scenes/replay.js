@@ -217,7 +217,7 @@ export function holdRecording(key, from) {
       const c = clipAt(q.c, Math.min(t, end)), f = faceAt(q.f, tt);
       return { x: k[0], y: k[1], z: k[2], rx: k[3], ry: k[4], rz: k[5], clip: c ? c.clip : 'pm011_08', clipF: c ? c.f + Math.max(0, t - end) * 60 : null, face: f == null ? 0 : f };
     },
-    ownShot: turnShotOnly(R), // (the board camera's own turn shot: see turnShotOnly)
+    ownShot: turnShotOnly(R) || /^land\./.test(key), // (the board camera's own turn shot: see turnShotOnly)
     cam(t) { if (this.ownShot) return null; const c = keyAt(R.cam, Math.min(t, end)); return c ? { x: c[0], y: c[1], z: c[2], tx: c[3], ty: c[4], tz: c[5], up: [c[6], c[7], c[8]] } : null; },
   };
 }
@@ -399,7 +399,7 @@ export function replay(scene, anim, ev) {
   } else pick = choose(key, from, to, null);
   if (!pick) return anim;
   const R = pick.rec, t0 = window ? window[0] : 0, len = window ? Math.max(0, window[1] - window[0]) : R.len;
-  const ownShot = key === 'turn.start' && turnShotOnly(R); // (the board camera makes the turn shot itself)
+  const ownShot = (key === 'turn.start' && turnShotOnly(R)) || /^land\./.test(key); // (a turn's start: the board's own turn shot; a landing: the camera stays where the run left it, not the recorded game's shot) // (the board camera makes the turn shot itself)
   // each recorded Mii: their part, our pawn, and how their recording is placed on our spaces
   const parts = [], taken = new Set();
   for (const w of R.who) {
