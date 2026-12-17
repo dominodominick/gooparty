@@ -27,7 +27,7 @@ import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
 import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
 import { SCENE_CAMS } from '../world/sceneCams.js';
-import { rootTravels, loadMoreClips } from '../world/clipTable.js';
+import { rootTravels, loadMoreClips, clipLength } from '../world/clipTable.js';
 import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
@@ -2120,6 +2120,7 @@ export class BoardScene {
    */
   arrangeForTurn(slot) {
     const me = this.pawns[slot];
+    this.idleTurn = Math.floor(Math.random() * BOARD_IDLES.length);
     if (!me || me.across) return;
     const face = nodeFace(me.track, me.idx);
     let r = 1;
@@ -2128,6 +2129,11 @@ export class BoardScene {
       if (p.track !== me.track || p.idx !== me.idx || p.across || p.fx) continue;
       p.spot = key === slot ? 0 : r++;
       const q = this.nodeXYZ(p.track, p.idx, key); p.x = q.x; p.y = q.y; p.z = q.z; p.hop = null;
+      if (key !== slot) { // (the others: each its own idle, from its own frame, and its own time to the next one, so no two move together)
+        const o = BOARD_IDLES, clip = p.spot <= o.length ? o[(p.spot - 1 + this.idleTurn) % o.length] : o[Math.floor(Math.random() * o.length)]; // (up to three waiting: all three idles, none twice)
+        p.idleCycle = { clip, left: 15 + Math.random() * 5, f0: Math.floor(Math.random() * (clipLength(clip) || 60)) };
+        p.idleRestart = true;
+      }
       p.yaw = key === slot ? face : waitsAside(p.track, p.idx, p.spot) ? sideOffset(p.track, p.idx, p.spot).yaw : face + Math.PI; // (to the side on the start space, facing the centre)
       this.place(p);
     }
@@ -2184,7 +2190,7 @@ export class BoardScene {
     else clip = pawn.rollClip || pawn.cheer || this.boardIdle(pawn, dt);
     if (clip === pawn.cheer && (clip === 'pm000_11' || clip === 'pm000_15')) setPawnFace(pawn, clip === 'pm000_11' ? 1 : 3); // (after the win: the winner smiling, the others sad) // (rollClip: waiting on the die: puzzled, or eager at the dragon wall and the summit)
     const W = pawn.wp || (pawn.wp = { clip: null, t: 0, prev: null, prevF: 0, blend: 1, dist: 0 });
-    if (clip !== W.clip) { W.prev = W.clip; W.prevF = W.f || 0; W.clip = clip; W.t = 0; W.blend = W.prev ? 0 : 1; W.f0 = pawn.idleCycle && clip === pawn.idleCycle.clip ? pawn.idleCycle.f0 || 0 : 0; }
+    if (clip !== W.clip || (pawn.idleRestart && pawn.idleCycle && clip === pawn.idleCycle.clip)) { pawn.idleRestart = false; W.prev = W.clip; W.prevF = W.f || 0; W.clip = clip; W.t = 0; W.blend = W.prev ? 0 : 1; W.f0 = pawn.idleCycle && clip === pawn.idleCycle.clip ? pawn.idleCycle.f0 || 0 : 0; }
     W.t += dt; W.blend = Math.min(1, W.blend + dt / 0.25); // (the board Mii's clip changes blend over 0.25 s: shiftMotion(id, 0, 0.25) everywhere in its code)
     if (clip === 'walk' || clip === 'run') W.dist += Math.min(moved, 2) * (clip === 'run' ? 8 : 19); // (frames per unit walked: the feet keep up with the ground)
     const f = frame != null ? frame : clip === 'walk' || clip === 'run' ? W.dist : (W.f0 || 0) + W.t * 60;

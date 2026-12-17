@@ -371,6 +371,7 @@ const fakeCam = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x
     assert.ok(Math.abs(Math.hypot(p1.x - p2.x, p1.z - p2.z) - 2 * 3.76 * Math.sin(27.5 * Math.PI / 360)) < 0.01, '27.5 degrees apart');
     for (const p of [p1, p2]) { const toC = Math.atan2(c0.x - p.x, c0.z - p.z); assert.ok(Math.abs(Math.cos(p.yaw - toC) - 1) < 1e-6, 'facing the centre (a Mii at yaw y faces (sin y, cos y): the roller at yaw 0 faces the camera)'); }
     sc.arrangeForTurn(2);
+    { const ids = [p0, p1].map((p) => p.idleCycle && `${p.idleCycle.clip}@${p.idleCycle.f0}`); assert.ok(ids[0] && ids[1] && ids[0] !== ids[1], 'the waiting Miis idle differently: own clip, own frame'); assert.notEqual(p0.idleCycle.clip, p1.idleCycle.clip, 'up to three waiting: never the same idle'); }
     assert.ok(d(p2) < 0.01 && Math.abs(d(p0) - 3.76) < 0.01 && Math.abs(d(p1) - 3.76) < 0.01, 'a new roller to the centre; everyone else to the side');
   }
   for (const p of [p0, p1, p2]) sc.snapPawn(p, { track: 'island', idx: 3 });

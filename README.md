@@ -351,6 +351,17 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 130: the waiting Miis idle out of step
+
+At a turn start everyone waiting had been on the same idle from the same frame, so they all moved together.
+
+Each waiting Mii now gets:
+- **Its own idle.** With up to three waiting, it's one each of the three board idles (pm011_08, pm000_16, pm000_17); past three, a random one.
+- **Its own start frame,** anywhere in the clip.
+- **Its own time to the next idle** (15 to 20 s).
+
+The idle starts afresh at the arrangement, so a Mii already on that idle doesn't carry on in step with the others.
+
 ## Build 129: everyone stands on the ground
 
 Build 128 didn't fix the floating, because the height map it used isn't quite the island you see:
