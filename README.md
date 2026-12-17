@@ -351,6 +351,12 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 128: no floating at the gate or while waiting to the side
+
+The row of Miis at the gate stood at the start space's height. The ground slopes down to either side of the path, so the Miis further out floated above it (by up to about 0.2 units with 8 players). They now stand on the island's own ground height wherever they are, plus the same 0.05 as on a space.
+
+The Miis waiting to the side of the start space get the same fix.
+
 ## Build 127: up to 8 players; waving at the gate; more Miis at the start
 
 What changed:

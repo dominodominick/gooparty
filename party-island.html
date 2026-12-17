@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '127'; // shown in the menu and in games; every player must have the same build
+const BUILD = '128'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -7749,7 +7749,8 @@ class BoardScene {
     const own = this.pawns && this.pawns[slot];
     if (track === 'island' && own && own.across && own.idx === idx && this.farBank(idx)) { const q = this.farBank(idx); return { x: q.x, y: q.y + 0.05, z: q.z }; }
     const k = own ? own.spot || 0 : 0, p = this.pos[track][idx], o = waitsAside(track, idx, k) ? sideOffset(track, idx, k) : spotOffset(track, idx, k);
-    return { x: p.x + o.x, y: p.y + 0.05, z: p.z + o.z }; // (the start space: the others wait to the side, sideOffset)
+    const x = p.x + o.x, z = p.z + o.z;
+    return { x, y: waitsAside(track, idx, k) ? this.footY(x, z) : p.y + 0.05, z }; // (the start space: the others wait to the side, sideOffset, on the ground there)
   }
 
   place(pawn) {
@@ -7989,6 +7990,9 @@ class BoardScene {
     return a;
   }
 
+  /** The ground under a point, as a standing Mii's feet meet it (the island's own height there, as on a space: + 0.05). */
+  footY(x, z) { return terrainHeight(x, z) + 0.05; }
+
   /** Which of its space's spots (0 the centre, 1.. around it: realWalk.spotOffset) a Mii now stands nearest, taken as its own. */
   adoptSpot(p) {
     if (!p || !this.pos[p.track] || !this.pos[p.track][p.idx] || p.across) return;
@@ -8026,7 +8030,7 @@ class BoardScene {
     if (plates) plates.innerHTML = order.map((i) => { const c = PLAYER_COLORS[i]; return `<div class="wp-plate" style="--c:${c.hex};--cl:${shadeHex(c.hex, 1.35)};--cd:${shadeHex(c.hex, 0.7)}"><img alt="" src="${this.faceUrl(i)}"><span>${esc(this.nameOf(i))}</span></div>`; }).join('');
     loadMoreClips(); // (the wave, pm011_10, is in the second clip file: ask for it now, the flight in gives it time)
     const n = order.length, gx = (k) => -1500 + (k - (n - 1) / 2) * 100; // (in a row 100 apart, centred on the start, as the real game's four: any number)
-    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: gx(k) * S, z: I.gate.z * S, y: start.y + 0.05, wave0: (k * 53 + 17) % 240 }));
+    const start = this.pos.island[0], row = order.map((slot, k) => ({ slot, x: gx(k) * S, z: I.gate.z * S, y: this.footY(gx(k) * S, I.gate.z * S), wave0: (k * 53 + 17) % 240 }));
     const slide = [gx(0) + (I.gate.x0 + 1650), gx(n - 1) + (I.gate.x1 + 1350)]; // (the slide runs past the row's ends as far as it does for four)
     const far = Math.max(1, (n + 1) / 5); // (the wide shot backs off to fit more than four)
     const cheerAt = [0, 3, 1, 2]; // (who cheers when: the real game goes 1st, 4th, 2nd, 3rd along the row, 55 ms apart)
