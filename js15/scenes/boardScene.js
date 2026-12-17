@@ -1189,10 +1189,11 @@ export class BoardScene {
         pawn.faceYaw = Math.atan2(pts[1].x - A.x, pts[1].z - A.z); pawn.yaw = pawn.faceYaw; // turn round instantly, not in a spin
       }
       a.step = (u) => {
-        if (u >= moveFrac && !a.arrived && ev.mode === 'walk') { a.arrived = true; if (this.cam && this.cam.tx != null) this.camStop = { x: this.cam.x, y: this.cam.y, z: this.cam.z, tx: this.cam.tx, ty: this.cam.ty, tz: this.cam.tz }; pawn.idleCycle = { clip: 'pm011_08', left: 15 + Math.random() * 5, f0: 0 }; } // (there: the board idle, as the real game's run ends)
+        if (u >= moveFrac && !a.arrived && ev.mode === 'walk') { a.arrived = true; { const L = ev.path[ev.path.length - 1]; if (L && L.track === 'island' && !L.across && ISLAND[L.idx] && ISLAND[L.idx].type === 'vine' && this.fx) { pawn.track = L.track; pawn.idx = L.idx; pawn.across = false; this.fx.begin(ev.slot); a.vined = !!this.fx.vine; } } /* (run straight onto the vine's star and up onto the vine, as the real game: nobody stands on it; they swing there until the roll) */ if (this.cam && this.cam.tx != null) this.camStop = { x: this.cam.x, y: this.cam.y, z: this.cam.z, tx: this.cam.tx, ty: this.cam.ty, tz: this.cam.tz }; pawn.idleCycle = { clip: 'pm011_08', left: 15 + Math.random() * 5, f0: 0 }; } // (there: the board idle, as the real game's run ends)
         let ms = clamp01(u / moveFrac) * total, done = 0, leg = legs[legs.length - 1], l = 1;
         for (const lg of legs) { if (ms <= lg.ms) { leg = lg; l = lg.ms ? ms / lg.ms : 1; break; } ms -= lg.ms; done += lg.steps; }
         if (leg !== a.lastLeg) { a.lastLeg = leg; const tgt = leg.steps > 0 ? ev.path[Math.min(ev.path.length - 1, done + leg.steps - 1)] : null; if (tgt) this.stepAside(ev.slot, tgt.track, tgt.idx); } // (the others on the space ahead make room, as the real game)
+        if (a.vined) return; // (on the vine now: it carries them, swinging until the roll)
         const P = leg.pose(clamp01(l));
         if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
@@ -1336,6 +1337,13 @@ export class BoardScene {
       };
     }
     a.end = () => {
+      if (a.vined) { // (they are on the vine, swinging until the roll: it carries them; they are on the vine's space as far as the game goes)
+        pawn.track = last.track; pawn.idx = last.idx; pawn.across = !!last.across; pawn.liveAt = null; this.pushing = false; pawn.scale = 1;
+        if (a.cleanup) a.cleanup();
+        if (!ev.side) { this.setCounter(null); app.ui.querySelector('#fade').style.opacity = '0'; }
+        this.refreshHud();
+        return;
+      }
       pawn.x = B.x; pawn.y = B.y; pawn.z = B.z; pawn.scale = 1; pawn.groundY = null; pawn.fx = null;
       if (this.fx && this.fx.endsHidden(ev, pawn)) { /* stays in the tunnel mouth (on the space as far as the game goes) */ }
       pawn.track = last.track; pawn.idx = last.idx; pawn.across = !!last.across; pawn.liveAt = null; this.pushing = false;
