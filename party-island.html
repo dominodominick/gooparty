@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '128'; // shown in the menu and in games; every player must have the same build
+const BUILD = '129'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -7590,7 +7590,7 @@ class BoardScene {
   /** The map has loaded: put it in the scene, paint the spaces, and hand the props to the challenges. */
   attachBoard(board) {
     const T = this.T, sc = this.scene3d;
-    this.board = board;
+    this.board = board; this.groundMeshes = null; this.groundCache = null; // (the ground is in: look again where everyone stands)
     sc.add(board.sky); sc.add(board.island);
     board.volcano.position.set(VOLCANO_OFFSET.x, VOLCANO_OFFSET.y, VOLCANO_OFFSET.z); sc.add(board.volcano);
     this.world = { sky: board.sky };
@@ -7646,6 +7646,7 @@ class BoardScene {
     this.showArea(this.ambience || 'island');
     if (this.s.board && this.s.board.over) this.openSummit();
     if (this.eruptionCount) this.setEruption(this.eruptionCount);
+    for (const p of Object.values(this.pawns || {})) if (p && !p.fx && !p.hop && !p.across && this.pos[p.track] && this.pos[p.track][p.idx]) { const q = this.nodeXYZ(p.track, p.idx, p.slot); if (Math.hypot(q.x - p.x, q.z - p.z) < 0.05) { p.y = q.y; this.place(p); } } // (standing on their spot from before the ground was in: down onto it)
   }
 
   /** Draws each space's icon onto its tile in the map model (plain spaces keep the map's own blank tile). */
@@ -7750,7 +7751,7 @@ class BoardScene {
     if (track === 'island' && own && own.across && own.idx === idx && this.farBank(idx)) { const q = this.farBank(idx); return { x: q.x, y: q.y + 0.05, z: q.z }; }
     const k = own ? own.spot || 0 : 0, p = this.pos[track][idx], o = waitsAside(track, idx, k) ? sideOffset(track, idx, k) : spotOffset(track, idx, k);
     const x = p.x + o.x, z = p.z + o.z;
-    return { x, y: waitsAside(track, idx, k) ? this.footY(x, z) : p.y + 0.05, z }; // (the start space: the others wait to the side, sideOffset, on the ground there)
+    return { x, y: this.footY(x, z, p.y), z }; // (the start space: the others wait to the side, sideOffset; everyone's soles on the ground there)
   }
 
   place(pawn) {
@@ -7990,8 +7991,24 @@ class BoardScene {
     return a;
   }
 
-  /** The ground under a point, as a standing Mii's feet meet it (the island's own height there, as on a space: + 0.05). */
-  footY(x, z) { return terrainHeight(x, z) + 0.05; }
+  /**
+   * The ground under a point, where a standing Mii's soles go: the island's visible surface there (a space's tile, the
+   * path, the grass), found by looking straight down from a little above the ground, once per point. A Mii's model has
+   * its soles at its origin. Before the island is in: the height map, or `fallback`.
+   */
+  footY(x, z, fallback = null) {
+    const key = `${Math.round(x * 50)},${Math.round(z * 50)}`, C = (this.groundCache ||= new Map());
+    if (C.has(key)) return C.get(key);
+    const guess = fallback != null ? fallback : terrainHeight(x, z);
+    if (!this.board || !this.T || !this.T.Raycaster) return guess;
+    if (!this.groundMeshes) { this.groundMeshes = []; for (const root of [this.board.island, this.board.volcano]) if (root && root.updateMatrixWorld) root.updateMatrixWorld(true); for (const root of [this.board.island, this.board.volcano]) if (root) root.traverse((o) => { if (o.isMesh && o.visible && !o.isSkinnedMesh) this.groundMeshes.push(o); }); }
+    const top = Math.max(guess, fallback != null ? fallback : -Infinity) + 0.6;
+    const rc = (this.groundRay ||= new this.T.Raycaster()); rc.set(new this.T.Vector3(x, top, z), new this.T.Vector3(0, -1, 0)); rc.far = 2;
+    let y = guess;
+    try { const hits = rc.intersectObjects(this.groundMeshes, false); const hit = Array.isArray(hits) && hits.find((h) => h && h.object && h.object.visible && h.point && Number.isFinite(h.point.y)); if (hit && hit.point.y > guess - 1 && hit.point.y < top) y = hit.point.y; } catch { /* (no ground to look at: the guess) */ }
+    C.set(key, y);
+    return y;
+  }
 
   /** Which of its space's spots (0 the centre, 1.. around it: realWalk.spotOffset) a Mii now stands nearest, taken as its own. */
   adoptSpot(p) {
@@ -8037,7 +8054,7 @@ class BoardScene {
     const idleOf = (k) => (k % 4 === 1 ? 'pm011_08' : 'pm000_16');
     this.flying = true;
     const a = { t: 0, dur: ev.dur };
-    const pose = (r, clip, face) => { const p = this.pawns[r.slot]; if (!p) return; p.group.visible = true; p.x = r.x; p.y = r.y; p.z = r.z; p.hop = null; p.fx = { x: r.x, y: r.y, z: r.z, yaw: 0, snapYaw: true, clip, face }; };
+    const pose = (r, clip, face) => { const p = this.pawns[r.slot]; if (!p) return; r.y = this.footY(r.x, r.z); p.group.visible = true; p.x = r.x; p.y = r.y; p.z = r.z; p.hop = null; p.fx = { x: r.x, y: r.y, z: r.z, yaw: 0, snapYaw: true, clip, face }; };
     a.step = (u) => {
       const t = u * ev.dur;
       this.cinema(true);

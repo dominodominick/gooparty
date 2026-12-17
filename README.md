@@ -351,6 +351,20 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 129: everyone stands on the ground
+
+Build 128 didn't fix the floating, because the height map it used isn't quite the island you see:
+- **At the start:** the height map says 0.48 at the start space's centre, but there's no tile there and the grass under it is at 0.40. Miis on the start space floated about 0.08.
+- **Everywhere:** every standing Mii had also been lifted 0.05 more, on every space.
+- **The second row:** where the Miis waiting to the side stand, the ground drops to about 0.22, so they floated more again.
+
+What changed:
+- **Standing heights:** a Mii's soles are at its model's origin, so a standing Mii now goes exactly on the island's visible surface under it. Party Island looks straight down at that point once (`footY` in boardScene.js) and remembers the answer.
+- **The gate row and waiting places:** the same goes for the row at the gate and the waiting places beside the start space.
+- **After the island loads:** any Mii put down before the island had loaded is moved down onto it once the island is in.
+
+Measured in an 8-player game: every Mii's lowest point is now on the ground under it. Before, they were 0.08 to 0.26 above it.
+
 ## Build 128: no floating at the gate or while waiting to the side
 
 The row of Miis at the gate stood at the start space's height. The ground slopes down to either side of the path, so the Miis further out floated above it (by up to about 0.2 units with 8 players). They now stand on the island's own ground height wherever they are, plus the same 0.05 as on a space.
