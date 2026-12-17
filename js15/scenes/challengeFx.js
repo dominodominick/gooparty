@@ -1303,6 +1303,15 @@ export class ChallengeFX {
 
   /** A recorded vine pose (replay.js vineRecording) as a leg pose: where they are, turned and animated as recorded; the
    *  vine goes where they hang while they swing on it, and swings on by itself once they let go. */
+  /** Where a Mii's hands are now (between its two hand bones, as last drawn), or null before its model is in. */
+  handsOf(p) {
+    const wp = p.group && p.group.userData && p.group.userData.wp, L = wp && wp.bones && (wp.bones.hook_L_hand || wp.bones.L_hand), R = wp && wp.bones && (wp.bones.hook_R_hand || wp.bones.R_hand);
+    if (!L || !R || !L.matrixWorld) return null;
+    const a = L.matrixWorld.elements, b = R.matrixWorld.elements;
+    const h = { x: (a[12] + b[12]) / 2, y: (a[13] + b[13]) / 2, z: (a[14] + b[14]) / 2 };
+    return Number.isFinite(h.x) && Number.isFinite(h.y) ? h : null;
+  }
+
   vineRecPose(smp) {
     const v = this.sp.swing, D = Math.PI / 180, ry = smp.ry * D;
     const fx = { yaw: ry, raw: true, clip: smp.clip, clipF: smp.clipF, face: smp.face, groundY: null };
@@ -1467,7 +1476,7 @@ export class ChallengeFX {
       if (pawn && smp) {
         const P = this.vineRecPose(smp);
         pawn.fx = { x: P.x, y: P.y, z: P.z, ...P.fx }; pawn.x = P.x; pawn.y = P.y; pawn.z = P.z; pawn.yaw = pawn.faceYaw = P.fx.yaw;
-        const c = rv.cam(tt); if (c) { s.camHold = { ...c, ease: 0.6 }; s.snapCamera = true; } // (eased into from the board camera as they reach it)
+        const c = rv.cam(Math.min(t, rv.a)); if (c) { s.camHold = { ...c, ease: 0.6 }; s.snapCamera = true; } // (eased into from the board camera as they reach it; then held still while the last swing loops until the roll: a looping recorded camera crept forward and jumped back each loop)
       }
     } else if (this.vine) {
       const pawn = s.pawns[this.vine.slot], v = sp.swing;
@@ -1485,7 +1494,13 @@ export class ChallengeFX {
       this.ropeTheta = -(f.amp || SWING_AMP) * Math.cos(f.phase + f.w * f.t) * Math.exp(-0.55 * f.t);
       if (f.t > 9) this.ropeFree = null;
     } else if (!this.swinging) this.ropeTheta *= Math.max(0, 1 - dt * 2.5);
-    if (o) o.rope.quaternion.setFromAxisAngle(o.ropeAxis, this.ropeTheta);
+    let ropeLen = 1;
+    if (o && this.swinging) { // (the vine's end goes to where the Mii's hands are: the recorded Mii hung from the real game's vine, so the vine is aimed and stretched to meet the hands instead of the other way round)
+      const hold = Object.values(s.pawns || {}).find((p) => p && p.fx && /^pm(001_13|434_0[12]|405_01)$/.test(p.fx.clip || ''));
+      const H = hold && this.handsOf(hold), v = sp.swing;
+      if (H) { const along = (H.x - v.pivot.x) * v.u.x + (H.z - v.pivot.z) * v.u.z, down = Math.max(0.1, v.pivot.y - H.y); this.ropeTheta = Math.atan2(along, down); ropeLen = Math.min(1.6, Math.max(0.5, Math.hypot(along, down) / v.L)); }
+    }
+    if (o) { o.rope.quaternion.setFromAxisAngle(o.ropeAxis, this.ropeTheta); const k = o.rope.userData.len0 || (o.rope.userData.len0 = o.rope.scale.y || 1); o.rope.scale.y = k * (this.swinging ? ropeLen : 1); }
     // walking up to where the challenge is faced
     if (this.walkTo) {
       const pawn = s.pawns[this.walkTo.slot], to = this.walkTo.to;

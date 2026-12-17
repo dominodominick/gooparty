@@ -351,6 +351,12 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 134: the vine swing's camera and hands
+
+What changed:
+1. **The camera while swinging until the roll.** The recorded swing loops until the roll is in, and its recorded camera looped with it. That camera crept forward over each swing and jumped back when the loop started again. The camera now follows the recording up to the start of the loop, then stays put while the swing loops (measured: no camera movement at all while looping).
+2. **Holding the vine.** The recorded Mii swung on the real game's vine, whose length and pivot differ slightly from the vine here, so its hands and the vine's end were up to about 2 units apart. Now, every frame of a swing (hanging on until the roll, and the jump across), the vine is aimed at the Mii's hands and stretched (or shortened) to reach them.
+
 ## Build 133: onto the vine without stopping, and the vine roll back
 
 Build 132 went too far: it took out the stop at the vine and its roll. They're back, as before: the move stops at the vine, the player swings back and forth on it until they roll, and then the traced jump for that roll carries them across.
