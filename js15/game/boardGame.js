@@ -127,7 +127,7 @@ export function walkForward(pos, n, { stopAtChallenges = false, broken = null } 
     const type = nodes[idx].type;
     if (type === 'exit') { exited = true; break; }
     if (isChallenge(type)) {
-      if (stopAtChallenges && !(broken && broken[type])) { challenge = type; break; } // a broken wall is just a free space
+      if (stopAtChallenges && type !== 'vine' && !(broken && broken[type])) { challenge = type; break; } // a broken wall is just a free space; the vine is never a stop: the real game runs straight onto it and swings across within the move (all 28 crossings in the traces)
     } else counted++;
   }
   return { path, end: { track: pos.track, idx }, exited, challenge, remaining: n - counted };

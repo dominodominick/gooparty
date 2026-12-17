@@ -351,6 +351,19 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 132: running straight onto the vine
+
+All 28 vine crossings in the traces go the same way. The Mii runs at full speed straight over the vine's star and leaps onto the vine (pm405_01), with no stop. It swings across (4.5 to 4.9 s), lets go, lands on the far side, cheers (pm001_10) and runs on, all within the same move. Nobody ever stands on the star.
+
+Deleted:
+- The stop at the vine: every move had been ending there.
+- The extra roll made while swinging on the vine.
+- The Miis standing and waiting by the vine.
+
+In their place, the real crossing: the move carries on over the star onto the vine and across, the vine star still not counting as a space. The run onto the star and the run on from the far bank are at the real run's speed and clip (pm000_04). The swing's own timings were already the traced ones.
+
+Measured in a 4-player game: four crossings, each running onto the star at full speed and leaping straight away, with no frame spent standing there.
+
 ## Build 131: the camera on the first stretch and when a run ends
 
 I tested this in a game, frame by frame. I found three problems.

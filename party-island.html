@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '131'; // shown in the menu and in games; every player must have the same build
+const BUILD = '132'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -1334,7 +1334,7 @@ function walkForward(pos, n, { stopAtChallenges = false, broken = null } = {}) {
     const type = nodes[idx].type;
     if (type === 'exit') { exited = true; break; }
     if (isChallenge(type)) {
-      if (stopAtChallenges && !(broken && broken[type])) { challenge = type; break; } // a broken wall is just a free space
+      if (stopAtChallenges && type !== 'vine' && !(broken && broken[type])) { challenge = type; break; } // a broken wall is just a free space; the vine is never a stop: the real game runs straight onto it and swings across within the move (all 28 crossings in the traces)
     } else counted++;
   }
   return { path, end: { track: pos.track, idx }, exited, challenge, remaining: n - counted };
@@ -6632,8 +6632,11 @@ class ChallengeFX {
     const runIn = hanging ? 0 : flat(P0, edgeIn), runOut = flat(edgeOut, P1);
     const fixed = (hanging ? VINE.end - VINE.swing + 0.4 : VINE.end);
     const spare = Math.max(0.3, (ms ? ms / 1000 : fixed + (runIn + runOut) / 9 + 0.1) - fixed);
-    const tIn = hanging ? 0 : Math.max(0.12, spare * runIn / Math.max(0.01, runIn + runOut)), tOut = Math.max(0.15, spare - tIn);
-    const start = chainPose([P0, edgeIn]), walkOut = chainPose([edgeOut, P1]);
+    // (running onto the star and straight into the leap, and on from the far bank, at the real run's speed and clip, as all
+    // 28 crossings in the real game's traces: nobody stops on the star)
+    const tIn = hanging ? 0 : Math.max(0.05, runIn / RUN_SPEED), tOut = Math.max(0.15, runOut / RUN_SPEED);
+    const runTo = (A, B, T) => { const L = chainPose([A, B]), hy = Math.atan2(B.x - A.x, B.z - A.z); return (t) => ({ ...L(t), fx: { yaw: hy + Math.PI, snapYaw: true, clip: RUN_CLIP, clipF: t * T * 60 } }); };
+    const start = runTo(P0, edgeIn, tIn), walkOut = runTo(edgeOut, P1, tOut);
     const leave = th(VINE.letGo), letGo = v.hang(leave);
     const parts = [];
     if (hanging) { // already on the vine (it was swinging while the die rolled): ease into the real swing, then on as below

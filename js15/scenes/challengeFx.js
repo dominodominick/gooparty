@@ -1383,8 +1383,11 @@ export class ChallengeFX {
     const runIn = hanging ? 0 : flat(P0, edgeIn), runOut = flat(edgeOut, P1);
     const fixed = (hanging ? VINE.end - VINE.swing + 0.4 : VINE.end);
     const spare = Math.max(0.3, (ms ? ms / 1000 : fixed + (runIn + runOut) / 9 + 0.1) - fixed);
-    const tIn = hanging ? 0 : Math.max(0.12, spare * runIn / Math.max(0.01, runIn + runOut)), tOut = Math.max(0.15, spare - tIn);
-    const start = chainPose([P0, edgeIn]), walkOut = chainPose([edgeOut, P1]);
+    // (running onto the star and straight into the leap, and on from the far bank, at the real run's speed and clip, as all
+    // 28 crossings in the real game's traces: nobody stops on the star)
+    const tIn = hanging ? 0 : Math.max(0.05, runIn / RUN_SPEED), tOut = Math.max(0.15, runOut / RUN_SPEED);
+    const runTo = (A, B, T) => { const L = chainPose([A, B]), hy = Math.atan2(B.x - A.x, B.z - A.z); return (t) => ({ ...L(t), fx: { yaw: hy + Math.PI, snapYaw: true, clip: RUN_CLIP, clipF: t * T * 60 } }); };
+    const start = runTo(P0, edgeIn, tIn), walkOut = runTo(edgeOut, P1, tOut);
     const leave = th(VINE.letGo), letGo = v.hang(leave);
     const parts = [];
     if (hanging) { // already on the vine (it was swinging while the die rolled): ease into the real swing, then on as below
