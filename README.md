@@ -351,6 +351,12 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 138: the rope bridge bows under the walker
+
+- The rope bridge is the real game's own (`js15/game/ropeBridge.js`, read from the recomp's mr001). It is one Hermite curve from post to post, with its middle handle on a spring. The game lays int(length / 110) − 1 = 10 boards along it, each 10 under the curve and tilted to follow it. Before this build there were 9 invented planks on a made-up sag.
+- It stays still until someone walks it. On each footfall (the run clip's frames 14 and 28) the walk kicks the handle down, hardest in the middle, and pulls it along to follow the walker. The bridge bows under them as they cross, keeps moving for one second after they leave, then holds still.
+- The traced crossings ride this curve to within about a game unit.
+
 ## Build 137: the vine roll's own number
 
 - During the vine roll, the counter shows the vine roll's number on its own, apart from the rest of the roll, while the Mii flies the gorge. It shows 0 on landing, then the spaces still left from the roll take its place and count down as they run on. Builds 50 to 100 worked this way; build 101 had dropped it.

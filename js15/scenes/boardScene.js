@@ -5,7 +5,7 @@ import { spotOffset, nodeFace, STEP_ASIDE_MS, RUN_CLIP, waitsAside, sideOffset }
 import { app } from '../app.js';
 import { PLAYER_COLORS, VIRTUAL, BUILD } from '../config.js';
 import { ISLAND, VOLCANO, LABELS, TILE_COLORS, isChallenge, EXIT_POS } from '../game/boardData.js';
-import { islandPositions, volcanoPositions, legVia, islandWorld, VOLCANO_CENTER, VOLCANO_OFFSET, BRIDGE_PLANKS, SPACE_IDS, stopOfSpace, terrainHeight, nearestPath, MAP_SCALE } from '../game/boardLayout.js';
+import { islandPositions, volcanoPositions, legVia, islandWorld, VOLCANO_CENTER, VOLCANO_OFFSET, SPACE_IDS, stopOfSpace, terrainHeight, nearestPath, MAP_SCALE } from '../game/boardLayout.js';
 import { builderMesh } from '../world/worldBuild.js';
 import { PAWN_SCALE, HAIR, SKINS } from '../world/miis.js';
 import { makeFigure, fitFFLHead } from '../world/miiPawn.js';
@@ -28,6 +28,7 @@ import { TORNADO } from '../world/tornadoData.js';
 import { makeSpring, springFrame, springHoldFor, SPRING_LAUNCH } from '../world/spring.js';
 import { SCENE_CAMS } from '../world/sceneCams.js';
 import { rootTravels, loadMoreClips, clipLength } from '../world/clipTable.js';
+import { makeRopeBridge } from '../game/ropeBridge.js';
 import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
@@ -377,7 +378,9 @@ export class BoardScene {
     statue('m001_30', H.iwao_b2, 28);
     statue('m001_31', H.iwao_r1, 42); // where the map puts it: over its own shadow, by the track
     // the rope bridge's planks
-    for (const pl of BRIDGE_PLANKS) place('m001_22', pl, pl.yaw);
+    // (the real game's rope bridge: its own curve, boards and spring, ropeBridge.js; it bows under whoever walks it)
+    this.bridge = makeRopeBridge();
+    this.planks = this.bridge.boards().map((b) => { const g = place('m001_22', b, b.yaw); if (g) { g.rotation.order = 'YXZ'; g.rotation.x = b.pitch; } return g; });
     // the clouds sit well away from the island, so they never come between the camera and the board
     board.sky.scale.setScalar(board.scale * 4); // (set, not multiplied: the board is attached again after a return to the lobby)
     board.sky.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.fog = false; });
@@ -1082,6 +1085,12 @@ export class BoardScene {
     });
   }
 
+  /** The rope bridge's boards where its spring has them now. */
+  poseBridge() {
+    const B = this.bridge.boards();
+    (this.planks || []).forEach((g, i) => { const b = B[i]; if (!g || !b) return; g.position.set(b.x, b.y, b.z); g.rotation.y = b.yaw; g.rotation.x = b.pitch; });
+  }
+
   setCounter(count, remaining) {
     const el = app.ui.querySelector('#counter');
     if (!count) { el.hidden = true; return; }
@@ -1194,6 +1203,7 @@ export class BoardScene {
         for (const lg of legs) { if (ms <= lg.ms) { leg = lg; l = lg.ms ? ms / lg.ms : 1; break; } ms -= lg.ms; done += lg.steps; }
         if (leg !== a.lastLeg) { a.lastLeg = leg; const tgt = leg.steps > 0 ? ev.path[Math.min(ev.path.length - 1, done + leg.steps - 1)] : null; if (tgt) this.stepAside(ev.slot, tgt.track, tgt.idx); } // (the others on the space ahead make room, as the real game)
         if (a.vined) return; // (on the vine now: it carries them, swinging until the roll)
+        if (leg.kind === 'bridge' && this.bridge && !ev.side) this.bridge.walk(clamp01(l) * leg.ms * 0.06, leg.fwd !== false); // (the rope bridge bows under them as they cross: ropeBridge.js)
         const P = leg.pose(clamp01(l));
         if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
@@ -1367,6 +1377,7 @@ export class BoardScene {
     this.t += dt;
     this.tickAnim(dt);
     if (this.fx) this.fx.update(dt);
+    if (this.bridge && this.bridge.update(dt)) this.poseBridge();
     this.tickRecHold(dt);
     this.updateDice(dt);
     if (this.wheel && !this.wheel.landing) this.wheel.theta += 6.5 * dt; // spins until somebody presses Stop
