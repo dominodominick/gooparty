@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 141: the camera swing at the dragon wall
+
+- Arriving at the dragon wall, the camera plays the real game's own shot again (the recording `land.dragon`). It cuts out wide, then over about 2.5 s swings round the player to face the wall, where it stays while the die rolls.
+- Build 131 had stopped every landing's recorded camera (on ordinary spaces it jumped away from where the run stopped), and this went with them. Only the dragon wall's arrival is exempt (`LAND_SHOT` in replay.js). Our camera stays until the real game's cut (0.04 s in).
+
 ## Build 140: the walk up to the dragon wall
 
 - The last step up to the dragon wall (while it stands) is the real game's recorded step again. They run (pm000_04), slow to a walk (pm000_03) as they come up to the wall, and stand (pm011_08) about 0.7 s after setting off. The step is moved onto our own spots.

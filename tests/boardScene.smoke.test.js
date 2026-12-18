@@ -792,7 +792,11 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     const mv = sc.beginMove({ t: 'move', slot: 0, mode: 'walk', path: [{ track: 'island', idx: d }], count: { total: 1, dir: 'fwd' }, dur: 1500 });
     const clips = [];
     for (let u = 0; u <= 1; u += 0.01) { mv.step(u); const c = sc.pawns[0].fx && sc.pawns[0].fx.clip; if (c && clips[clips.length - 1] !== c) clips.push(c); }
-    mv.end(); setRecordings(null);
+    mv.end();
+    { const { holdRecording } = await import('../js15/scenes/replay.js'); // (the wall's arrival keeps its own shot: the camera swinging round them)
+      assert.equal(holdRecording('land.dragon', `I${d}`).ownShot, false, 'arriving at the dragon wall: the real camera swing');
+      assert.equal(holdRecording('land.blank', 'I3').ownShot, true, 'an ordinary landing: the camera stays where the run left it'); }
+    setRecordings(null);
     assert.deepEqual(clips.slice(0, 3), ['pm000_04', 'pm000_03', 'pm011_08'], `run, walk up to the wall, stand (${clips.join(' > ')})`);
     const c = sc.pos.island[d]; assert.ok(Math.hypot(sc.pawns[0].x - c.x, sc.pawns[0].z - c.z) < 0.05, 'standing at the wall');
   }
