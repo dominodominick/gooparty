@@ -795,6 +795,7 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     mv.end();
     { const { holdRecording } = await import('../js15/scenes/replay.js'); // (the wall's arrival keeps its own shot: the camera swinging round them)
       assert.equal(holdRecording('land.dragon', `I${d}`).ownShot, false, 'arriving at the dragon wall: the real camera swing');
+      for (const [k, sp] of [['land.mg11', 'I39'], ['land.mgRest', 'I13']]) assert.equal(holdRecording(k, sp).ownShot, false, `${k}: the camera closes in on their face`);
       assert.equal(holdRecording('land.blank', 'I3').ownShot, true, 'an ordinary landing: the camera stays where the run left it'); }
     setRecordings(null);
     assert.deepEqual(clips.slice(0, 3), ['pm000_04', 'pm000_03', 'pm011_08'], `run, walk up to the wall, stand (${clips.join(' > ')})`);

@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 142: the camera on the 1 vs 1 and 1 vs Rest spaces
+
+- Landing on a 1 vs 1 or 1 vs Rest space, the camera plays the real game's own shot again (`land.mg11`, `land.mgRest`). It cuts in front of the player and closes in on their face, from about 15 to 8 units over 0.4 s, as they turn to it, angry. Build 131 had dropped this with the other landings' cameras.
+- On these landings the player's turn ends facing the camera, as the real one does, whichever way they arrived facing.
+
 ## Build 141: the camera swing at the dragon wall
 
 - Arriving at the dragon wall, the camera plays the real game's own shot again (the recording `land.dragon`). It cuts out wide, then over about 2.5 s swings round the player to face the wall, where it stays while the die rolls.

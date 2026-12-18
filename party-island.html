@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '141'; // shown in the menu and in games; every player must have the same build
+const BUILD = '142'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -4735,9 +4735,10 @@ const spaceName = (track, idx) => (track && idx != null ? `${track === 'volcano'
 /**
  * Landings that have a shot of their own, played as recorded (every other landing keeps the camera where the run left it):
  * arriving at the dragon wall, the camera cuts out wide and swings round the player to face the wall, as they wait to
- * roll. Ours stays until the real game's cut.
+ * roll; on a 1 vs 1 or 1 vs Rest space it cuts in front of them and closes in on their face as they turn to it, angry.
+ * Ours stays until the real game's cut.
  */
-const LAND_SHOT = new Set(['land.dragon']);
+const LAND_SHOT = new Set(['land.dragon', 'land.mg11', 'land.mgRest']);
 /** When a recorded camera first cuts (jumps more than 2 units between keys): s, or 0. */
 function firstCut(cam) {
   const c = (cam || []).filter((q) => q[1] !== null);
@@ -4913,6 +4914,7 @@ function standsStill(w) {
 }
 const firstY = (w) => { const k = w.k.find((x) => x[1] !== null); return k ? k[2] : 0; };
 const firstRy = (w) => { const k = w.k.find((x) => x[1] !== null); return k ? k[5] : 0; };
+const lastRy = (w) => { const v = w.k.filter((x) => x[1] !== null); return v.length ? v[v.length - 1][5] : 0; };
 
 function holdRecording(key, from) {
   if (!DATA || !DATA[key]) return null;
@@ -5150,7 +5152,7 @@ function replay(scene, anim, ev) {
     if (fixed && E) { A = { x: E.a.x, y: E.a.y, z: E.a.z }; B = null; same = true; }
     let P = placement(E, A, B, same);
     if (P && !same && !P.rot && E && Math.hypot(E.b.x - E.a.x, E.b.z - E.a.z) < 1 && w.from && node(p)) P = turned(P, E, boardTurn(scene, w.from, node(p))); // (made standing on another space: turned the way the board goes on ours)
-    parts.push({ w, p, slot, E, P, skip: key === 'turn.start', still: standsStill(w), y0: standsStill(w) ? firstY(w) : 0, ry0: firstRy(w), yaw0: p.yaw, mv: E ? moving(w.k, E) : null, stood: p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z } }); // (stood: where they were as it began)
+    parts.push({ w, p, slot, E, P, skip: key === 'turn.start', still: standsStill(w), y0: standsStill(w) ? firstY(w) : 0, ry0: firstRy(w), ryEnd: lastRy(w), faceCam: LAND_SHOT.has(key) && !ownShot, yaw0: p.yaw, mv: E ? moving(w.k, E) : null, stood: p.fx && p.fx.x != null ? { x: p.fx.x, y: p.fx.y, z: p.fx.z } : { x: p.x, y: p.y, z: p.z } }); // (stood: where they were as it began)
   }
   // the camera follows the recorded Mii it is placed with (the actor's placement)
   const camP = parts.length ? parts[0].P : null, camMv = parts.length ? parts[0].mv : null;
@@ -5203,7 +5205,13 @@ function replay(scene, anim, ev) {
         q.hang = null;
         if (q.skip) continue; // (a turn's start: the real arrangement (arrangeForTurn) and the board idles stand them; nothing recorded moves them)
         if (q.still) { // (standing: on their own real spot; only the recording's clips, faces, turn and hops play)
-          const S = q.stood, ry = (q.yaw0 != null && isFinite(q.yaw0) ? q.yaw0 : (q.P ? q.P.rot : 0) + q.ry0 * D2R) + (k[4] - q.ry0) * D2R, rx = k[3] * D2R, rz = k[5] * D2R, y = S.y + (k[1] - q.y0);
+          const S = q.stood, rx = k[3] * D2R, rz = k[5] * D2R, y = S.y + (k[1] - q.y0);
+          let ry = (q.yaw0 != null && isFinite(q.yaw0) ? q.yaw0 : (q.P ? q.P.rot : 0) + q.ry0 * D2R) + (k[4] - q.ry0) * D2R;
+          if (q.faceCam) { // (a landing with its own shot: the real Mii turns to face its camera; ours turns the same way and ends facing it too)
+            const whole = q.ryEnd - q.ry0, done = Math.abs(whole) > 1 ? Math.max(0, Math.min(1, (k[4] - q.ry0) / whole)) : 1;
+            const want = k[4] * D2R + (camP ? camP.rot : 0), d = Math.atan2(Math.sin(want - ry), Math.cos(want - ry));
+            ry += d * done;
+          }
           q.p.x = S.x; q.p.y = y; q.p.z = S.z; q.p.scale = 1; q.p.group.visible = true;
           q.p.fx = { x: S.x, y, z: S.z, yaw: ry, raw: true, clip: c ? c.clip : 'pm011_08', clipF: c ? c.f : null, face: f == null ? 0 : f, groundY: null };
           if ((Math.abs(rx) > 1e-3 || Math.abs(rz) > 1e-3) && scene.T && scene.T.Quaternion) q.p.fx.quat = new scene.T.Quaternion().setFromEuler(new scene.T.Euler(rx, ry, rz, 'ZYX'));
