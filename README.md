@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 144: the roller looks at the camera
+
+- While they roll, the roller looks at the camera again, as the real game turns their head to it (its look-at). The head turns and tips toward the camera, eased in and out over about a quarter of a second.
+- Not at the challenges (the vine, the dragon wall, the crates, the volcano-or-not, the spike ball and the summit): there they keep looking ahead. Build 115 had switched this off, and before that it turned the whole body.
+
 ## Build 143: no pan between turns; the dice placed as the real game's
 
 - Between turns the camera cuts to the next roller. It no longer blends over from the last roller's held shot: the board camera blends on from a held shot only when that shot is of the same Mii, and a turn start, round start or the opening drops it. The black screen between turns isn't added yet.

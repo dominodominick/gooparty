@@ -2112,8 +2112,32 @@ export class BoardScene {
       pawn.pitch = 0;
       pawn.group.rotation.y = pawn.yaw;
       if (pawn.fx && pawn.fx.quat) pawn.group.quaternion.copy(pawn.fx.quat); // carried by a statue's hands: turned with them
-      if (pawn.head) pawn.head.rotation.x = 0;
+      if (pawn.head) this.lookAtCamera(pawn, dt);
     }
+  }
+
+  /**
+   * While they roll, the roller looks at the camera, as the real game turns their head to it (its look-at): the head
+   * turns and tips toward the camera, eased in and out. Not at a challenge (the vine, the dragon wall, the crates, the
+   * volcano-or-not, the spike ball, the summit): there they keep looking ahead.
+   */
+  lookAtCamera(pawn, dt) {
+    const H = pawn.head, node = pawn.track === 'island' && !pawn.across ? ISLAND[pawn.idx] : null;
+    const atChallenge = !!(node && isChallenge(node.type));
+    const on = !!(this.rolling && this.diceGroup && this.diceGroup.visible && this.camSlot != null && this.pawns[this.camSlot] === pawn && !atChallenge && !this.closeUp && !this.cine);
+    let yaw = 0, pitch = 0;
+    if (on && H.parent && this.camera) {
+      const T = this.T; pawn.group.updateMatrixWorld(true);
+      const v = (this.tmpLook ||= new T.Vector3()).copy(this.camera.position), inv = (this.tmpInv ||= new T.Matrix4()).copy(H.parent.matrixWorld).invert();
+      v.applyMatrix4(inv).sub(H.position); // (the camera, seen from where the head pivots, in the neck's own frame)
+      yaw = Math.max(-1.0, Math.min(1.0, Math.atan2(v.x, v.z)));
+      pitch = Math.max(-0.6, Math.min(0.3, -Math.atan2(v.y, Math.hypot(v.x, v.z))));
+      if (!(Math.abs(Math.atan2(v.x, v.z)) < 2.2)) { yaw = 0; pitch = 0; } // (the camera behind them: they don't wring their neck round)
+    }
+    const k = 1 - Math.exp(-(dt || 0) * 8);
+    H.rotation.order = 'YXZ';
+    H.rotation.y += (yaw - H.rotation.y) * k;
+    H.rotation.x += (pitch - H.rotation.x) * k;
   }
 
   /**
