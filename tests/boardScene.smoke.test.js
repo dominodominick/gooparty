@@ -782,6 +782,20 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     mv.end(); setRecordings(null); sc.fx.vine = null;
     assert.deepEqual(seen.slice(0, 4), ['3', '0', '2', '1'], `the vine roll's own number, 0 on landing, then the 2 spaces left (${seen.join(' > ')})`);
   }
+  // up to the dragon wall: the real game's run slows to a walk (pm000_03) as they come up to it, then they stand
+  {
+    const { setRecordings } = await import('../js15/scenes/replay.js');
+    const { readFileSync } = await import('node:fs');
+    setRecordings(JSON.parse(readFileSync(new URL('../mii/clips/recordings.json', import.meta.url))).rec);
+    const d = ISLAND.findIndex((n) => n.type === 'dragon');
+    at(sc.pawns[0], 'island', d - 1);
+    const mv = sc.beginMove({ t: 'move', slot: 0, mode: 'walk', path: [{ track: 'island', idx: d }], count: { total: 1, dir: 'fwd' }, dur: 1500 });
+    const clips = [];
+    for (let u = 0; u <= 1; u += 0.01) { mv.step(u); const c = sc.pawns[0].fx && sc.pawns[0].fx.clip; if (c && clips[clips.length - 1] !== c) clips.push(c); }
+    mv.end(); setRecordings(null);
+    assert.deepEqual(clips.slice(0, 3), ['pm000_04', 'pm000_03', 'pm011_08'], `run, walk up to the wall, stand (${clips.join(' > ')})`);
+    const c = sc.pos.island[d]; assert.ok(Math.hypot(sc.pawns[0].x - c.x, sc.pawns[0].z - c.z) < 0.05, 'standing at the wall');
+  }
   // shadows lie on the real surface below and tilt with it
   {
     const pw = sc.pawns[0], real = sc.groundHit;

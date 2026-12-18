@@ -16,7 +16,7 @@ import { rigDragon, spatBallAt, DRAGON_FPS } from '../world/dragon.js';
 import { SPIKE_HEAD } from '../world/spikeHeadData.js';
 import { rigSpikeHead, JAW_FPS, jawSecs } from '../world/spikeHead.js';
 import { islandWorld, legVia, terrainHeight, MAP_SCALE } from '../game/boardLayout.js';
-import { vineRecording } from './replay.js';
+import { vineRecording, stepRecording } from './replay.js';
 import { realPath, RUN_SPEED, RUN_CLIP } from '../game/realWalk.js';
 import { BRIDGE_RUN, BRIDGE_FPS } from '../game/bridgeRun.js';
 
@@ -121,6 +121,23 @@ function realLeg(points, span) {
   const R = realPath(points), leg = { ms: (R.len / RUN_SPEED) * 1000, steps: 1, kind: 'walk', span, real: R, t0: 0 };
   const near = span && span[0][0] === 'I' ? Number(span[0].slice(1)) : null; // (which step of the board: for the board camera's shot)
   leg.pose = (l) => { const d = l * R.len, p = R.at(d); return { x: p.x, y: p.y, z: p.z, fx: { yaw: R.heading(d), snapYaw: true, clip: RUN_CLIP, clipF: ((leg.t0 + l * leg.ms) / 1000) * 60, near } }; };
+  return leg;
+}
+
+/**
+ * The last step up to the dragon wall, as the real game recorded it: the run (pm000_04), slowing to the walk (pm000_03)
+ * as they come up to the wall, then standing (pm011_08). Moved from where the recording starts and stops onto our own
+ * spots (eased along the step); our run clip carries on until the recording's next clip.
+ */
+function wallLeg(rec, P0, P1, span) {
+  const o0 = { x: P0.x - rec.start.x, y: P0.y - rec.start.y, z: P0.z - rec.start.z }, o1 = { x: P1.x - rec.end.x, y: P1.y - rec.end.y, z: P1.z - rec.end.z };
+  const leg = { ms: rec.stop * 1000, steps: 1, kind: 'walk', span, t0: 0, rec: null, wall: rec.src };
+  const near = span && span[0][0] === 'I' ? Number(span[0].slice(1)) : null;
+  leg.pose = (l) => {
+    const t = l * rec.stop, m = rec.sample(t) || { ...rec.end, ry: 0 }, run = !m.clip || m.clip === RUN_CLIP;
+    return { x: m.x + o0.x + (o1.x - o0.x) * l, y: m.y + o0.y + (o1.y - o0.y) * l, z: m.z + o0.z + (o1.z - o0.z) * l,
+      fx: { yaw: m.ry * Math.PI / 180, snapYaw: true, clip: run ? RUN_CLIP : m.clip, clipF: run ? ((leg.t0 + l * leg.ms) / 1000) * 60 : m.clipF, near } };
+  };
   return leg;
 }
 
@@ -1237,7 +1254,10 @@ export class ChallengeFX {
       if (!g) {
         const via = same ? legVia(track, prev, cur) : [];
         const span = prev != null ? [sname(track, prev), sname(node.track, cur)] : null; // (which step of the board: its recording, replay.js)
-        if (ev.mode === 'walk') legs.push(realLeg([P0, ...via, P1], span)); // (the real game's run: realWalk.js)
+        const wallUp = ev.mode === 'walk' && i === n - 1 && node.track === 'island' && ISLAND[cur] && ISLAND[cur].type === 'dragon' && !this.broken.dragon && track === 'island' && prev != null;
+        const up = wallUp && (stepRecording(n === 1 ? 'step.single' : 'step.end', `I${prev}`, `I${cur}`) || stepRecording(n === 1 ? 'step.end' : 'step.single', `I${prev}`, `I${cur}`));
+        if (up) legs.push(wallLeg(up, P0, P1, span)); // (up to the dragon wall: the real game's run slows to a walk as they come up to it)
+        else if (ev.mode === 'walk') legs.push(realLeg([P0, ...via, P1], span)); // (the real game's run: realWalk.js)
         else if (via.length) legs.push({ ms: stepMs * 2, steps: 1, kind: 'walk', span, pose: chainPose([P0, ...via, P1]) }); // (fleeing the spike ball: its own run)
         else legs.push({ ms: stepMs, steps: 1, kind: 'walk', span, pose: (l) => lerp3(P0, P1, l) });
         prev = cur; track = node.track; continue;

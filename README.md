@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 140: the walk up to the dragon wall
+
+- The last step up to the dragon wall (while it stands) is the real game's recorded step again. They run (pm000_04), slow to a walk (pm000_03) as they come up to the wall, and stand (pm011_08) about 0.7 s after setting off. The step is moved onto our own spots.
+- Build 114 had dropped this. Its run (realWalk.js) goes straight into the idle at the end of every step. Of all the traced steps, only the one up to the wall walks in like this.
+
 ## Build 139: feet on the bridge's boards
 
 - On the rope bridge the Mii's feet follow the bridge itself, where it is that frame, as the real game puts the walker on its curve. They blend in and out over the first and last 5% of its length, where their own spots on the ground take over.

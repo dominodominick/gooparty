@@ -250,6 +250,24 @@ export function posePawn(scene, pawn, smp) {
 }
 
 /**
+ * A step of a run as the real game recorded it (`step.end`, `step.single`...: from space `from` to `to`), up to where the
+ * Mii stops: { src, stop (s), start, end: where they start and stop, sample(t): { x, y, z, ry, clip, clipF } }, or null.
+ */
+export function stepRecording(key, from, to) {
+  if (!DATA || !DATA[key]) return null;
+  const pick = choose(key, from, to, null);
+  if (!pick) return null;
+  const R = pick.rec, q = R.who[0], E = ends(q.k);
+  if (!E || q.from !== from) return null;
+  let stop = E.b.t; for (const k of q.k) if (k[1] !== null && Math.hypot(k[1] - E.b.x, k[3] - E.b.z) > 0.02) stop = Math.max(0, k[0]);
+  for (const k of q.k) if (k[0] > stop && k[1] !== null) { stop = k[0]; break; } // (the first moment they stand still)
+  return {
+    src: R.src, stop, start: E.a, end: E.b,
+    sample(t) { const k = keyAt(q.k, Math.min(t, stop)); if (!k) return null; const c = clipAt(q.c, t); return { x: k[0], y: k[1], z: k[2], ry: k[4], clip: c ? c.clip : null, clipF: c ? c.f : null }; },
+  };
+}
+
+/**
  * The vine, as the real game recorded it (leg.swing): the leap, hanging on and the swings, then letting go, the flight and
  * the landing on the space the vine roll reaches (`toSpace`: the recording that landed there; all six are recorded).
  * While the die spins, the last whole swing before the let-go (from one forward swing, pm434_01, to the next) loops, so the
