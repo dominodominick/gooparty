@@ -222,8 +222,10 @@ input.code-input { font-size: 1.6rem; letter-spacing: 0.3em; text-transform: upp
 #ui.ui-hud > .counter, #ui.ui-hud > .fade { pointer-events: none; }
 
 /* v14: the tornado / UFO wheel and the 1v1 opponent boxes */
-.wheel { position: absolute; left: 50%; top: 50%; width: 380px; height: 380px; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.3)); }
-.wheel.left { left: 300px; }
+/* the wheel sits where the dice do, over the roller's head and clear of them: its bottom where a die's is (48% of the
+   way down), 280 px across; beside the tornado's red die it takes the left die's place and the die the right one's */
+.wheel { position: absolute; left: 50%; top: 207px; width: 280px; height: 280px; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.3)); }
+.wheel.left { left: 539px; }
 #ui > .duel { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: rgba(20, 40, 70, 0.35); }
 .duel .duel-title { position: absolute; left: 0; right: 0; text-align: center; }
 .duel .pbox { position: absolute; width: 150px; height: 216px; }

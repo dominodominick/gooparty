@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 145: the UFO and tornado wheels
+
+- The wheel sits where the dice do, over the roller's head and clear of them: 280 px across, its bottom where a die's is. Beside the tornado's red die, the wheel takes the left die's place and the die the right one's. Before, the UFO's wheel covered the player.
+- While a wheel spins (the UFO, the tornado) the camera uses the roll's shot, as in the real game, where the UFO's face die sits over the player in that shot. The roller turns to face the camera and looks at it.
+
 ## Build 144: the roller looks at the camera
 
 - While they roll, the roller looks at the camera again, as the real game turns their head to it (its look-at). The head turns and tips toward the camera, eased in and out over about a quarter of a second.

@@ -582,7 +582,7 @@ function ISLAND_IDX(type, nth) { return nth; }
   const run = () => { for (let i = 0; i < 20000 && (sc.anim || sc.queue.length); i++) sc.update(1 / 60); sc.update(1 / 60); sc.update(1 / 60); };
   sc.onTurn({ events: [{ t: 'diceStart', slot: 0, dice: [{ kind: 'tornado' }], label: 'Tornado!', dur: 0, wheel: { purpose: 'tornado', slots: [0, 1, 2] } }] }); run();
   assert.ok(sc.wheel && sc.wheel.slots.length === 3 && sc.dice.length === 1, 'wheel and red die appear together');
-  assert.equal(sc.diceGroup.position.x > 2, true, 'the die sits on the right, the wheel on the left');
+  assert.ok(Math.abs(sc.diceGroup.position.x - 1.055) < 0.01, 'the die sits where the right one of two dice does, the wheel on the left');
   const th = sc.wheel.theta; for (let i = 0; i < 30; i++) sc.update(1 / 60);
   assert.ok(sc.wheel.theta > th + 1, 'the wheel keeps spinning until Stop');
   for (const target of [0, 1, 2]) {

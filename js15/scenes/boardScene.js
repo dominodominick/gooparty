@@ -937,7 +937,7 @@ export class BoardScene {
     const el = this.wheelEl = app.ui.querySelector('#wheel');
     el.hidden = false; el.classList.toggle('left', info.purpose === 'tornado'); // the red die takes the right half
     this.wheelCtx = el.getContext('2d');
-    this.diceGroup.position.x = info.purpose === 'tornado' ? 3.4 : 0;
+    this.diceGroup.position.x = info.purpose === 'tornado' ? DICE_SPACING * DICE_SCALE / 2 : 0; // (the red die where the right one of two dice sits; the wheel takes the left one's place)
   }
 
   hideWheel() {
@@ -1975,7 +1975,7 @@ export class BoardScene {
     const way = pawn.faceYaw !== undefined ? { x: Math.sin(pawn.faceYaw), z: Math.cos(pawn.faceYaw) } : this.pathDir(pawn);
     const dist = volcano ? 12 : 13, height = volcano ? 9 : 9.5;
     let want = { x: pawn.x - way.x * dist, y: pawn.y + height, z: pawn.z - way.z * dist, tx: pawn.x + way.x * 3.5, ty: pawn.y + 1.6, tz: pawn.z + way.z * 3.5 };
-    this.rolling = this.diceGroup.visible; // dice on screen: get close to the roller and look the way they will go
+    this.rolling = this.diceGroup.visible || !!this.wheel; // (a wheel spinning, as the UFO's: the same shot as a roll) // dice on screen: get close to the roller and look the way they will go
     if (this.rolling || this.staged) {
       const d = this.pathDir(pawn), c = (pawn.track === 'island' && pawn.idx === 0) ? pawn : (this.restCentre(pawn) || pawn); // aim at the space's centre (at the start: at the roller)
       want = { x: c.x - d.x * 12, y: pawn.y + 6.8, z: c.z - d.z * 12, tx: c.x + d.x * 7, ty: pawn.y + 1.8, tz: c.z + d.z * 7 }; // well back, the roller in the middle
@@ -2118,13 +2118,18 @@ export class BoardScene {
 
   /**
    * While they roll, the roller looks at the camera, as the real game turns their head to it (its look-at): the head
-   * turns and tips toward the camera, eased in and out. Not at a challenge (the vine, the dragon wall, the crates, the
+   * turns and tips toward the camera, eased in and out; while a wheel spins they turn right round to it. Not at a challenge (the vine, the dragon wall, the crates, the
    * volcano-or-not, the spike ball, the summit): there they keep looking ahead.
    */
   lookAtCamera(pawn, dt) {
     const H = pawn.head, node = pawn.track === 'island' && !pawn.across ? ISLAND[pawn.idx] : null;
     const atChallenge = !!(node && isChallenge(node.type));
-    const on = !!(this.rolling && this.diceGroup && this.diceGroup.visible && this.camSlot != null && this.pawns[this.camSlot] === pawn && !atChallenge && !this.closeUp && !this.cine);
+    const on = !!(this.rolling && this.camSlot != null && this.pawns[this.camSlot] === pawn && !atChallenge && !this.closeUp && !this.cine);
+    const k = 1 - Math.exp(-(dt || 0) * 8);
+    // a wheel spinning (the UFO, the tornado): they turn round to face the camera, as the real game has them
+    const faceCam = on && !!this.wheel && this.camera;
+    if (faceCam) { const c = this.camera.position, want = Math.atan2(c.x - pawn.group.position.x, c.z - pawn.group.position.z); if (pawn.lookBody == null) pawn.lookBody = pawn.group.rotation.y; pawn.lookBody += Math.atan2(Math.sin(want - pawn.lookBody), Math.cos(want - pawn.lookBody)) * k; pawn.group.rotation.y = pawn.lookBody; }
+    else pawn.lookBody = null;
     let yaw = 0, pitch = 0;
     if (on && H.parent && this.camera) {
       const T = this.T; pawn.group.updateMatrixWorld(true);
@@ -2134,7 +2139,6 @@ export class BoardScene {
       pitch = Math.max(-0.6, Math.min(0.3, -Math.atan2(v.y, Math.hypot(v.x, v.z))));
       if (!(Math.abs(Math.atan2(v.x, v.z)) < 2.2)) { yaw = 0; pitch = 0; } // (the camera behind them: they don't wring their neck round)
     }
-    const k = 1 - Math.exp(-(dt || 0) * 8);
     H.rotation.order = 'YXZ';
     H.rotation.y += (yaw - H.rotation.y) * k;
     H.rotation.x += (pitch - H.rotation.x) * k;
