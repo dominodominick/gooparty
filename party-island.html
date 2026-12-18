@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '142'; // shown in the menu and in games; every player must have the same build
+const BUILD = '143'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -7535,7 +7535,13 @@ const FACE_VALUES = [3, 4, 1, 6, 2, 5];
 const FACE_EULER = {
   2: [0, 0, 0], 5: [0, Math.PI, 0], 3: [0, -Math.PI / 2, 0], 4: [0, Math.PI / 2, 0], 1: [Math.PI / 2, 0, 0], 6: [-Math.PI / 2, 0, 0],
 };
-const DICE_SPACING = 2.1;
+// Where the dice sit while they roll, measured against the roller in the real game (the user's recording of Board Game
+// Island, 1920 x 1080, the turn shot), and set the same against ours (ours is drawn smaller: 255 px tall to the real
+// one's 295, standing in the same place): the die's middle 0.47 of the Mii's height over the top of their head, the die
+// 0.59 of their height across; two dice side by side, 1.2 of the Mii's height apart from middle to middle. The dice
+// hang in front of the camera, 8 away (an unscaled die there is 180 px across: 1.3 units, turned 0.3 rad, 144.8 px a unit).
+const DICE_AT = { y: 0.65, z: -8 }, DICE_SCALE = 0.83;
+const DICE_SPACING = 2.11 / DICE_SCALE; // (in the dice group's own, scaled units)
 const diceX = (i, n) => (i - (n - 1) / 2) * DICE_SPACING;
 
 // Natural dice jump. p runs 0..1. Real parabolas (slow at the top, fast near the floor), a crouch before
@@ -7762,7 +7768,7 @@ class BoardScene {
     this.scene3d.add(this.camera);
     // The dice live in front of the camera so they are always on screen, big and in 3D.
     this.diceGroup = new T.Group();
-    this.diceGroup.position.set(0, -0.4, -8);
+    this.diceGroup.position.set(0, DICE_AT.y, DICE_AT.z); this.diceGroup.scale.setScalar(DICE_SCALE);
     this.diceGroup.visible = false;
     this.camera.add(this.diceGroup);
     this.resize();
@@ -8013,11 +8019,12 @@ class BoardScene {
     this.lastEv = ev; // (what is playing: for the test scripts)
     const plainNote = ev.t === 'space' && !ev.fx && !ev.land && !ev.recKey; // (a line of text: the roll's shot stays on it)
     if (!['diceStart', 'diceStop', 'choiceStart', 'choiceStop'].includes(ev.t) && !plainNote && this.recHold) { // (the roll's recorded pose and camera: until something else happens)
-      if (this.camHold && this.camHold === this.recHold.cam) { this.rcFrom = this.camHold; this.camHold = null; } // (its camera goes with it: the board camera blends on from it)
+      if (this.camHold && this.camHold === this.recHold.cam) { this.rcFrom = this.camHold; this.rcFromSlot = this.camSlot; this.camHold = null; } // (its camera goes with it: the board camera blends on from it)
       this.recHold = null;
     }
-    if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
+    if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.rcFromSlot = this.camSlot; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
+    if (['turnStart', 'roundStart', 'intro'].includes(ev.t)) this.rcFrom = null; // (someone else's turn: a cut to them, as the real game; never a pan over from the last one's shot)
     if (['turnStart', 'roundStart', 'intro', 'move', 'diceStart'].includes(ev.t)) this.camStop = null; // (the stopped camera after a run: until the next thing that moves it)
     switch (ev.t) {
       case 'intro': this.anim = this.beginIntro(ev); break;
@@ -8676,7 +8683,7 @@ class BoardScene {
         if (a.vined) return; // (on the vine now: it carries them, swinging until the roll)
         if (leg.kind === 'bridge' && this.bridge && !ev.side) this.bridge.walk(clamp01(l) * leg.ms * 0.06, leg.fwd !== false); // (the rope bridge bows under them as they cross: ropeBridge.js)
         const P = leg.pose(clamp01(l));
-        if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.camHold = null; } // (past the vine's flight: the board camera again)
+        if (leg.kind !== 'swing' && this.camHold && this.camHold.legCam) { this.rcFrom = this.camHold; this.rcFromSlot = ev.slot; this.camHold = null; } // (past the vine's flight: the board camera again)
         pawn.x = P.x; pawn.y = P.y; pawn.z = P.z;
         pawn.fx = P.fx ? { x: P.x, y: P.y, z: P.z, ...P.fx } : null;
         if (a.arrived && pawn.fx && pawn.fx.clip === RUN_CLIP) { pawn.fx = null; pawn.stopped = 0.5; } // (there: the run hands over to the board idle at once, blended over 0.25 s, not held on its last frame)
@@ -9493,7 +9500,8 @@ class BoardScene {
     const name = pre ? pre.name : this.rolling || this.staged ? 'turn' : 'follow';
     const live = presetAt(name, at.i, at.u);
     const cut = !this.rc || this.snapCamera || !!this.rcFrom || this.camTrack !== 'island' || name === 'react' || this.rcName === 'react' && name !== 'react' || this.rcWho !== who;
-    const from = cut && this.rcFrom ? this.shotOf(this.rcFrom, q, live) : null; this.rcFrom = null;
+    const same = this.rcFromSlot == null || this.pawns[this.rcFromSlot] === who; // (a held shot of someone else: a cut, never a pan across to this one)
+    const from = cut && this.rcFrom && same ? this.shotOf(this.rcFrom, q, live) : null; this.rcFrom = null; this.rcFromSlot = null;
     if (from) { this.rc = from; this.rcBlend = { from, t: 0 }; } // (from a recorded shot near this one, as the roll's: the real game's one-second blend on to the board's own)
     else if (cut) { this.rc = { d: live.d, p: live.p, yaw: live.yaw }; this.rcBlend = null; }
     else if (name !== this.rcName) { // (turn <-> follow: a one-second blend when the two shots are on the same side; from the other side, a cut, as the real game's run starts: never a swing round the Mii)

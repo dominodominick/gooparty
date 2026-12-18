@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 143: no pan between turns; the dice placed as the real game's
+
+- Between turns the camera cuts to the next roller. It no longer blends over from the last roller's held shot: the board camera blends on from a held shot only when that shot is of the same Mii, and a turn start, round start or the opening drops it. The black screen between turns isn't added yet.
+- The dice while rolling sit as in the real game (measured from the user's recording, against the roller). The die's middle is 0.47 of the Mii's height over the top of their head and the die is 0.59 of their height across, so it is 0.83 of its old size and higher. Two dice sit 1.2 of the Mii's height apart, middle to middle.
+
 ## Build 142: the camera on the 1 vs 1 and 1 vs Rest spaces
 
 - Landing on a 1 vs 1 or 1 vs Rest space, the camera plays the real game's own shot again (`land.mg11`, `land.mgRest`). It cuts in front of the player and closes in on their face, from about 15 to 8 units over 0.4 s, as they turn to it, angry. Build 131 had dropped this with the other landings' cameras.
