@@ -765,6 +765,23 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     assert.ok(flew, 'in the air on the vine'); assert.ok(runAfter, 'then on the ground, running normally');
     mv.end();
   }
+  // the vine roll has its own counter, apart from the roll's: the vine roll's number, 0 on landing, then the spaces left
+  {
+    const { setRecordings } = await import('../js15/scenes/replay.js');
+    const { readFileSync } = await import('node:fs');
+    setRecordings(JSON.parse(readFileSync(new URL('../mii/clips/recordings.json', import.meta.url))).rec);
+    const v = ISLAND.findIndex((n) => n.type === 'vine');
+    at(sc.pawns[0], 'island', v);
+    sc.fx.active = null; sc.fx.begin(0);
+    for (let k = 0; k < 400; k++) sc.fx.update(1 / 60); // (hanging on, swinging until the roll)
+    assert.ok(sc.fx.vine && sc.fx.vine.rec, 'swinging on the recorded vine');
+    const path = [1, 2, 3, 4, 5].map((k) => ({ track: 'island', idx: v + k }));
+    const mv = sc.beginMove({ t: 'move', slot: 0, mode: 'walk', swing: 3, path, count: { total: 5, dir: 'fwd' }, dur: 20000 });
+    const el = app.ui.querySelector('#counter'), seen = [];
+    for (let u = 0; u <= 1; u += 0.002) { mv.step(u); const t = el.hidden ? '' : el.textContent; if (seen[seen.length - 1] !== t) seen.push(t); }
+    mv.end(); setRecordings(null); sc.fx.vine = null;
+    assert.deepEqual(seen.slice(0, 4), ['3', '0', '2', '1'], `the vine roll's own number, 0 on landing, then the 2 spaces left (${seen.join(' > ')})`);
+  }
   // shadows lie on the real surface below and tilt with it
   {
     const pw = sc.pawns[0], real = sc.groundHit;

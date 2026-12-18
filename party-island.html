@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '136'; // shown in the menu and in games; every player must have the same build
+const BUILD = '137'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -6503,7 +6503,10 @@ class ChallengeFX {
           // (the camera: still, as it was while they swung waiting for the roll, through the rest of that swing; then the flight's own, eased into over half a second)
           const c = t < lead ? held : mixCam(held, R.cam(tt), ease(clamp01((t - lead) / 0.5)));
           if (c) { this.s.camHold = { ...c, legCam: true }; this.s.snapCamera = true; } return this.vineRecPose(R.sample(tt) || end); };
-        legs.push({ ms: (lead + main) * 1000, steps: d, kind: 'swing', stepAt: (l) => (l * (lead + main) > lead + Math.min(1.2, main * 0.4) ? d : 0), pose: (l) => { const p = at(l); if (l > 0.98 && this.active) { this.active = null; this.walkTo = null; } return p; } });
+        const tLand = lead + Math.min(1.2, main * 0.4), r = n - d;
+        // the vine has its own counter, apart from the roll's: the vine roll's number until they land, 0 on landing, then the spaces still left from the roll take its place
+        const counter = (l) => { const t = l * (lead + main); return t <= tLand ? d : r > 0 && t > tLand + DUR.vinePause * 0.55 / 1000 ? r : 0; };
+        legs.push({ ms: (lead + main) * 1000, steps: d, kind: 'swing', counter, stepAt: (l) => (l * (lead + main) > tLand ? d : 0), pose: (l) => { const p = at(l); if (l > 0.98 && this.active) { this.active = null; this.walkTo = null; } return p; } });
         const E = { x: end.x, y: end.y, z: end.z };
         restoreAt = legs.length; // (the next leg: the board's own camera again)
         if (d >= n) legs.push({ ms: 400, steps: 0, kind: 'walk', pose: (l) => lerp3(E, pts[n], l * l * (3 - 2 * l)) }); // (onto their spot on the space)

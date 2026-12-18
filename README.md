@@ -351,6 +351,10 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 137: the vine roll's own number
+
+- During the vine roll, the counter shows the vine roll's number on its own, apart from the rest of the roll, while the Mii flies the gorge. It shows 0 on landing, then the spaces still left from the roll take its place and count down as they run on. Builds 50 to 100 worked this way; build 101 had dropped it.
+
 ## Build 136: the original leap back
 
 Build 135 bent the recorded leap so the Mii's hands would meet the vine where it hung. That made them zoom down to the bottom of the vine. The bend is gone: the leap plays exactly as recorded again.
