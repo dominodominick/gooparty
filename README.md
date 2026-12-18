@@ -351,6 +351,14 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 136: the original leap back
+
+Build 135 bent the recorded leap so the Mii's hands would meet the vine where it hung. That made them zoom down to the bottom of the vine. The bend is gone: the leap plays exactly as recorded again.
+
+What stays from build 135:
+- **Before the catch:** the vine hangs still until the Mii grabs it.
+- **At the catch:** it comes to their hands over about a quarter of a second, then swings with them.
+
 ## Build 135: the vine waits for the Mii; no camera creep after the roll
 
 What changed:

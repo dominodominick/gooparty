@@ -1480,15 +1480,6 @@ export class ChallengeFX {
       const pawn = s.pawns[this.vine.slot], t = this.vine.t, tt = t < rv.b ? t : rv.a + ((t - rv.a) % (rv.b - rv.a)), smp = rv.sample(tt);
       if (pawn && smp) {
         const P = this.vineRecPose(smp);
-        // (the vine hangs still until they reach it: the recorded leap is bent so their hands meet the vine's end where it hangs,
-        // and once they hold it that bend fades out over 0.6 s as they swing, the vine following their hands all the while)
-        if (this.vine.catchT === undefined) { const c = (rv.clips || []).find((q) => q[1] === 'pm001_13'); this.vine.catchT = c ? c[0] : null; }
-        const tc = this.vine.catchT;
-        if (tc != null) {
-          if (!this.vine.off) { const sc = rv.sample(tc), tip = sp.swing.tip(this.ropeTheta); this.vine.off = sc ? { x: tip.x - sc.x, y: tip.y - (sc.y + 3.9 * PAWN_SCALE), z: tip.z - sc.z } : { x: 0, y: 0, z: 0 }; }
-          const w = t < tc ? ease(clamp01(t / tc)) : 1 - ease(clamp01((t - tc) / 0.6)), D = this.vine.off;
-          P.x += D.x * w; P.y += D.y * w; P.z += D.z * w;
-        }
         pawn.fx = { x: P.x, y: P.y, z: P.z, ...P.fx }; pawn.x = P.x; pawn.y = P.y; pawn.z = P.z; pawn.yaw = pawn.faceYaw = P.fx.yaw;
         const c = rv.cam(Math.min(t, rv.a)); if (c) { s.camHold = { ...c, ease: 0.6 }; s.snapCamera = true; } // (eased into from the board camera as they reach it; then held still while the last swing loops until the roll: a looping recorded camera crept forward and jumped back each loop)
       }
@@ -1514,7 +1505,7 @@ export class ChallengeFX {
       const H = hold && this.handsOf(hold), v = sp.swing;
       if (H) {
         const along = (H.x - v.pivot.x) * v.u.x + (H.z - v.pivot.z) * v.u.z, down = Math.max(0.1, v.pivot.y - H.y), want = Math.atan2(along, down), len = Math.min(1.6, Math.max(0.5, Math.hypot(along, down) / v.L));
-        this.caught = (this.caught || 0) + dt; const k = this.caught < 0.15 ? Math.min(1, dt * 18) : 1; // (just caught: the vine comes to their hands over a few frames, not in one)
+        this.caught = (this.caught || 0) + dt; const k = this.caught < 0.25 ? Math.min(1, dt * 12) : 1; // (just caught: the vine comes to their hands over a few frames, not in one)
         this.ropeTheta = (this.ropeHeld == null ? this.ropeTheta : this.ropeHeld) + (want - (this.ropeHeld == null ? this.ropeTheta : this.ropeHeld)) * k; this.ropeHeld = this.ropeTheta;
         this.ropeLenNow = (this.ropeLenNow || 1) + (len - (this.ropeLenNow || 1)) * k; ropeLen = this.ropeLenNow;
       }
