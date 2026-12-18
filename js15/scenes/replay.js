@@ -265,7 +265,7 @@ export function vineRecording(toSpace = null) {
   if (starts.length < 3) return null;
   const a = starts[starts.length - 2], b = starts[starts.length - 1];
   return {
-    src: R.src, a, b, len: R.len,
+    src: R.src, a, b, len: R.len, clips: q.c,
     sample(t) {
       const k = keyAt(q.k, t); if (!k) return null;
       const c = clipAt(q.c, t), f = faceAt(q.f, t);

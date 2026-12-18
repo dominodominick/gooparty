@@ -351,6 +351,15 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 135: the vine waits for the Mii; no camera creep after the roll
+
+What changed:
+- **After the roll.** The camera had still crept forward through the rest of the swing they were on when the die was rolled: that part played the looping recording's moving camera. It now stays where it was while they waited, until the let-go. From there it eases over half a second into the flight's own camera.
+- **The leap.** The vine had jumped to the Mii as soon as the leap began. It now hangs perfectly still during the leap (measured: no movement at all).
+  - **Meeting the vine:** the recorded leap is bent a little so the Mii's hands reach the vine's end where it hangs.
+  - **Starting to swing:** once they hold it, the vine swings with their hands, and the bend fades out over 0.6 s.
+  - **Result:** the jump at the catch is down from 0.78 radians in one frame to about the size of a normal swing frame.
+
 ## Build 134: the vine swing's camera and hands
 
 What changed:

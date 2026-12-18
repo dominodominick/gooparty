@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '134'; // shown in the menu and in games; every player must have the same build
+const BUILD = '135'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -4963,7 +4963,7 @@ function vineRecording(toSpace = null) {
   if (starts.length < 3) return null;
   const a = starts[starts.length - 2], b = starts[starts.length - 1];
   return {
-    src: R.src, a, b, len: R.len,
+    src: R.src, a, b, len: R.len, clips: q.c,
     sample(t) {
       const k = keyAt(q.k, t); if (!k) return null;
       const c = clipAt(q.c, t), f = faceAt(q.f, t);
@@ -6498,7 +6498,11 @@ class ChallengeFX {
         const d = Math.min(ev.swing, n), r0 = hanging.rec, land = ev.path[d - 1], rv = vineRecording(`I${land.idx}`) || r0;
         const th = hanging.t, t0 = th < r0.b ? th : r0.a + ((th - r0.a) % (r0.b - r0.a)), lead = Math.max(0, r0.b - t0), main = Math.max(0.1, rv.len - rv.b);
         const end = rv.sample(rv.len) || { ...pts[d] };
-        const at = (l) => { const t = l * (lead + main); const [R, tt] = t < lead ? [r0, t0 + t] : [rv, rv.b + (t - lead)]; const c = R.cam(tt); if (c) { this.s.camHold = { ...c, legCam: true }; this.s.snapCamera = true; } return this.vineRecPose(R.sample(tt) || end); };
+        const held = r0.cam(r0.a), mixCam = (a2, b2, k) => (a2 && b2 ? { x: a2.x + (b2.x - a2.x) * k, y: a2.y + (b2.y - a2.y) * k, z: a2.z + (b2.z - a2.z) * k, tx: a2.tx + (b2.tx - a2.tx) * k, ty: a2.ty + (b2.ty - a2.ty) * k, tz: a2.tz + (b2.tz - a2.tz) * k, up: b2.up } : b2 || a2);
+        const at = (l) => { const t = l * (lead + main); const [R, tt] = t < lead ? [r0, t0 + t] : [rv, rv.b + (t - lead)];
+          // (the camera: still, as it was while they swung waiting for the roll, through the rest of that swing; then the flight's own, eased into over half a second)
+          const c = t < lead ? held : mixCam(held, R.cam(tt), ease(clamp01((t - lead) / 0.5)));
+          if (c) { this.s.camHold = { ...c, legCam: true }; this.s.snapCamera = true; } return this.vineRecPose(R.sample(tt) || end); };
         legs.push({ ms: (lead + main) * 1000, steps: d, kind: 'swing', stepAt: (l) => (l * (lead + main) > lead + Math.min(1.2, main * 0.4) ? d : 0), pose: (l) => { const p = at(l); if (l > 0.98 && this.active) { this.active = null; this.walkTo = null; } return p; } });
         const E = { x: end.x, y: end.y, z: end.z };
         restoreAt = legs.length; // (the next leg: the board's own camera again)
@@ -6567,7 +6571,8 @@ class ChallengeFX {
     const T = this.s.T;
     if ((Math.abs(smp.rx) > 1e-3 || Math.abs(smp.rz) > 1e-3) && T && T.Quaternion) fx.quat = new T.Quaternion().setFromEuler(new T.Euler(smp.rx * D, ry, smp.rz * D, 'ZYX'));
     const th = Math.atan2((smp.x - v.pivot.x) * v.u.x + (smp.z - v.pivot.z) * v.u.z, Math.max(0.1, v.pivot.y - smp.y));
-    if (/^pm(001_13|434_0[12]|405_01)$/.test(smp.clip)) { this.ropeFree = null; this.swinging = true; this.ropeTheta = th; }
+    if (smp.clip === 'pm405_01') { /* (the leap: the vine hangs where it is until their hands reach it) */ }
+    else if (/^pm(001_13|434_0[12])$/.test(smp.clip)) { if (!this.swinging) { this.caught = 0; this.ropeHeld = this.ropeTheta; } this.ropeFree = null; this.swinging = true; if (!this.s.pawns || !Object.values(this.s.pawns).some((p) => p && this.handsOf(p))) this.ropeTheta = th; } // (with a Mii's hands to go by, the vine is aimed at them each frame, below; only without them, from where the recording hung)
     else if (this.swinging) { this.swinging = false; const A = Math.max(Math.abs(th), 0.2); this.ropeFree = { t: 0, phase: Math.acos(Math.max(-1, Math.min(1, -th / A))), w: VINE_W, amp: A }; }
     return { x: smp.x, y: smp.y, z: smp.z, fx };
   }
@@ -6724,6 +6729,15 @@ class ChallengeFX {
       const pawn = s.pawns[this.vine.slot], t = this.vine.t, tt = t < rv.b ? t : rv.a + ((t - rv.a) % (rv.b - rv.a)), smp = rv.sample(tt);
       if (pawn && smp) {
         const P = this.vineRecPose(smp);
+        // (the vine hangs still until they reach it: the recorded leap is bent so their hands meet the vine's end where it hangs,
+        // and once they hold it that bend fades out over 0.6 s as they swing, the vine following their hands all the while)
+        if (this.vine.catchT === undefined) { const c = (rv.clips || []).find((q) => q[1] === 'pm001_13'); this.vine.catchT = c ? c[0] : null; }
+        const tc = this.vine.catchT;
+        if (tc != null) {
+          if (!this.vine.off) { const sc = rv.sample(tc), tip = sp.swing.tip(this.ropeTheta); this.vine.off = sc ? { x: tip.x - sc.x, y: tip.y - (sc.y + 3.9 * PAWN_SCALE), z: tip.z - sc.z } : { x: 0, y: 0, z: 0 }; }
+          const w = t < tc ? ease(clamp01(t / tc)) : 1 - ease(clamp01((t - tc) / 0.6)), D = this.vine.off;
+          P.x += D.x * w; P.y += D.y * w; P.z += D.z * w;
+        }
         pawn.fx = { x: P.x, y: P.y, z: P.z, ...P.fx }; pawn.x = P.x; pawn.y = P.y; pawn.z = P.z; pawn.yaw = pawn.faceYaw = P.fx.yaw;
         const c = rv.cam(Math.min(t, rv.a)); if (c) { s.camHold = { ...c, ease: 0.6 }; s.snapCamera = true; } // (eased into from the board camera as they reach it; then held still while the last swing loops until the roll: a looping recorded camera crept forward and jumped back each loop)
       }
@@ -6745,10 +6759,15 @@ class ChallengeFX {
     } else if (!this.swinging) this.ropeTheta *= Math.max(0, 1 - dt * 2.5);
     let ropeLen = 1;
     if (o && this.swinging) { // (the vine's end goes to where the Mii's hands are: the recorded Mii hung from the real game's vine, so the vine is aimed and stretched to meet the hands instead of the other way round)
-      const hold = Object.values(s.pawns || {}).find((p) => p && p.fx && /^pm(001_13|434_0[12]|405_01)$/.test(p.fx.clip || ''));
+      const hold = Object.values(s.pawns || {}).find((p) => p && p.fx && /^pm(001_13|434_0[12])$/.test(p.fx.clip || ''));
       const H = hold && this.handsOf(hold), v = sp.swing;
-      if (H) { const along = (H.x - v.pivot.x) * v.u.x + (H.z - v.pivot.z) * v.u.z, down = Math.max(0.1, v.pivot.y - H.y); this.ropeTheta = Math.atan2(along, down); ropeLen = Math.min(1.6, Math.max(0.5, Math.hypot(along, down) / v.L)); }
-    }
+      if (H) {
+        const along = (H.x - v.pivot.x) * v.u.x + (H.z - v.pivot.z) * v.u.z, down = Math.max(0.1, v.pivot.y - H.y), want = Math.atan2(along, down), len = Math.min(1.6, Math.max(0.5, Math.hypot(along, down) / v.L));
+        this.caught = (this.caught || 0) + dt; const k = this.caught < 0.15 ? Math.min(1, dt * 18) : 1; // (just caught: the vine comes to their hands over a few frames, not in one)
+        this.ropeTheta = (this.ropeHeld == null ? this.ropeTheta : this.ropeHeld) + (want - (this.ropeHeld == null ? this.ropeTheta : this.ropeHeld)) * k; this.ropeHeld = this.ropeTheta;
+        this.ropeLenNow = (this.ropeLenNow || 1) + (len - (this.ropeLenNow || 1)) * k; ropeLen = this.ropeLenNow;
+      }
+    } else { this.ropeHeld = null; this.ropeLenNow = 1; }
     if (o) { o.rope.quaternion.setFromAxisAngle(o.ropeAxis, this.ropeTheta); const k = o.rope.userData.len0 || (o.rope.userData.len0 = o.rope.scale.y || 1); o.rope.scale.y = k * (this.swinging ? ropeLen : 1); }
     // walking up to where the challenge is faced
     if (this.walkTo) {
