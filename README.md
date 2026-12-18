@@ -351,6 +351,11 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 139: feet on the bridge's boards
+
+- On the rope bridge the Mii's feet follow the bridge itself, where it is that frame, as the real game puts the walker on its curve. They blend in and out over the first and last 5% of its length, where their own spots on the ground take over.
+- Before this, the walk was carried across from their spots, which sit about 10 game units under the traced walk, so their feet sank into the boards. Now they stay within a few units of the boards' top all the way across.
+
 ## Build 138: the rope bridge bows under the walker
 
 - The rope bridge is the real game's own (`js15/game/ropeBridge.js`, read from the recomp's mr001). It is one Hermite curve from post to post, with its middle handle on a spring. The game lays int(length / 110) − 1 = 10 boards along it, each 10 under the curve and tilted to follow it. Before this build there were 9 invented planks on a made-up sag.

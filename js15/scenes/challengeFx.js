@@ -1282,9 +1282,13 @@ export class ChallengeFX {
         const leg = { ms: (nF / BRIDGE_FPS) * 1000, steps: 1, kind: 'bridge', fwd, span: [sname(track, prev), sname(node.track, cur)], t0: 0 }, rel = { v: false };
         leg.pose = (l) => {
           const f = l * nF, k = Math.min(nF - 1, Math.floor(f)), w = f - k, a = R[k], b = R[k + 1];
-          const x = a[0] + (b[0] - a[0]) * w + o0.x + (o1.x - o0.x) * l, y = a[1] + (b[1] - a[1]) * w + o0.y + (o1.y - o0.y) * l, z = a[2] + (b[2] - a[2]) * w + o0.z + (o1.z - o0.z) * l;
+          const x = a[0] + (b[0] - a[0]) * w + o0.x + (o1.x - o0.x) * l; let y = a[1] + (b[1] - a[1]) * w + o0.y + (o1.y - o0.y) * l; const z = a[2] + (b[2] - a[2]) * w + o0.z + (o1.z - o0.z) * l;
           const yaw = R[Math.max(1, Math.min(nF, Math.round(f)))][3] * Math.PI / 180 + turn;
           if (l > 0.96 && !rel.v && this.active) { rel.v = true; this.release(); }
+          // on the boards their feet are on the bridge where it is now (the real game puts the walker on its curve each
+          // frame), eased in over the first and last 5% of it (their own spots are on the ground at either end)
+          const on = this.s.bridge && this.s.bridge.surfaceAt(x, z);
+          if (on) { const ta = this.s.bridge.alongAt(x, z), e = Math.max(0, Math.min(1, ta / 0.05, (1 - ta) / 0.05)); y += (on.y - y) * e; }
           return { x, y, z, fx: { yaw, snapYaw: true, clip: RUN_CLIP, clipF: ((leg.t0 + l * leg.ms) / 1000) * 60 } };
         };
         legs.push(leg); prev = cur; track = node.track; continue;

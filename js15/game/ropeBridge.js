@@ -96,13 +96,20 @@ export function makeRopeBridge() {
       }
       return out;
     },
-    /** The height (world units) of the boards' top at world x, z (the nearest point of the curve), or null off it. */
+    /** Where world x, z is on the bridge: { y: the height of the boards' top there (world units), t: how far along
+     *  (0 to 1) }, or null when it is off to the side or past either end. */
     surfaceAt(x, z) {
       const c = curve(handle()), gx = x / S, gz = z / S; let best = null;
-      for (let q = 0; q <= 400; q++) { const p = c.at(q / 400), d = Math.hypot(p.x - gx, p.z - gz); if (!best || d < best.d) best = { d, y: p.y, q }; }
-      return best.d < 150 && best.q > 4 && best.q < 396 ? best.y * S : null;
+      for (let q = 0; q <= 200; q++) { const p = c.at(q / 200), d = (p.x - gx) ** 2 + (p.z - gz) ** 2; if (!best || d < best.d) best = { d, q }; }
+      let a = Math.max(0, best.q - 1) / 200, b = Math.min(200, best.q + 1) / 200; // (then closer, between its neighbours)
+      for (let k = 0; k < 20; k++) { const m1 = a + (b - a) / 3, m2 = b - (b - a) / 3, p1 = c.at(m1), p2 = c.at(m2); if ((p1.x - gx) ** 2 + (p1.z - gz) ** 2 < (p2.x - gx) ** 2 + (p2.z - gz) ** 2) b = m2; else a = m1; }
+      const t = (a + b) / 2, p = c.at(t);
+      if (Math.hypot(p.x - gx, p.z - gz) > 150 || t <= 0 || t >= 1) return null;
+      return { y: p.y * S, t };
     },
+    /** How far along the bridge world x, z is, straight down its length (0 at one post, 1 at the other). */
+    alongAt(x, z) { const cx = P2.x - P0.x, cz = P2.z - P0.z; return ((x / S - P0.x) * cx + (z / S - P0.z) * cz) / (cx * cx + cz * cz); },
     /** The height (world units) of the curve's top of the boards under the walker at frame `frame` of the walk. */
-    walkY(frame, fwd = true) { const k = Math.floor(frame) - WALK_FROM, u0 = Math.max(0, Math.min(1, k / (WALK_FRAMES - 1))); return curve(handle()).at(fwd ? u0 : 1 - u0).y * S; },
+    walkY(frame, fwd = true) { const k = frame - WALK_FROM, u0 = Math.max(0, Math.min(1, k / (WALK_FRAMES - 1))); return curve(handle()).at(fwd ? u0 : 1 - u0).y * S; },
   };
 }

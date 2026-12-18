@@ -83,6 +83,9 @@ for (const h of ['tarzan', 'enemy', 'star1', 'star2', 'taru1', 'taru2', 'step1',
   for (let f = 0; f < BRIDGE_RUN.length; f++) { b.walk(f, true); const y = b.walkY(f, true); b.update(1 / 60); low = Math.min(low, ...b.boards().map((q) => q.y)); if (f >= 20 && f <= 163) { se += ((y - BRIDGE_RUN[f][1]) / 0.016) ** 2; n++; } }
   assert.ok(Math.sqrt(se / n) < 1.5, `the traced walk rides the bridge (${Math.sqrt(se / n).toFixed(2)} game units)`);
   assert.ok(Math.min(...rest.map((q) => q.y)) - low > 0.3, 'it bows down under them');
+  { const B0 = b.boards()[5], on = b.surfaceAt(B0.x, B0.z); // (the boards' top: 10 over a board's middle; half way along)
+    assert.ok(on && Math.abs(on.y - (B0.y + 0.16)) < 0.02 && Math.abs(b.alongAt(B0.x, B0.z) - 0.55) < 0.03, 'a board is where the bridge says it is');
+    assert.equal(b.surfaceAt(B0.x + 20, B0.z), null, 'off to the side: not on it'); }
   let left = 0; while (b.moving && left < 300) { b.update(1 / 60); left++; }
   assert.ok(left >= 59 && left <= 62, `it moves on for a second after they leave (${left} frames), then holds still`);
 }

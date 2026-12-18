@@ -382,7 +382,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '138'; // shown in the menu and in games; every player must have the same build
+const BUILD = '139'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -6531,9 +6531,13 @@ class ChallengeFX {
         const leg = { ms: (nF / BRIDGE_FPS) * 1000, steps: 1, kind: 'bridge', fwd, span: [sname(track, prev), sname(node.track, cur)], t0: 0 }, rel = { v: false };
         leg.pose = (l) => {
           const f = l * nF, k = Math.min(nF - 1, Math.floor(f)), w = f - k, a = R[k], b = R[k + 1];
-          const x = a[0] + (b[0] - a[0]) * w + o0.x + (o1.x - o0.x) * l, y = a[1] + (b[1] - a[1]) * w + o0.y + (o1.y - o0.y) * l, z = a[2] + (b[2] - a[2]) * w + o0.z + (o1.z - o0.z) * l;
+          const x = a[0] + (b[0] - a[0]) * w + o0.x + (o1.x - o0.x) * l; let y = a[1] + (b[1] - a[1]) * w + o0.y + (o1.y - o0.y) * l; const z = a[2] + (b[2] - a[2]) * w + o0.z + (o1.z - o0.z) * l;
           const yaw = R[Math.max(1, Math.min(nF, Math.round(f)))][3] * Math.PI / 180 + turn;
           if (l > 0.96 && !rel.v && this.active) { rel.v = true; this.release(); }
+          // on the boards their feet are on the bridge where it is now (the real game puts the walker on its curve each
+          // frame), eased in over the first and last 5% of it (their own spots are on the ground at either end)
+          const on = this.s.bridge && this.s.bridge.surfaceAt(x, z);
+          if (on) { const ta = this.s.bridge.alongAt(x, z), e = Math.max(0, Math.min(1, ta / 0.05, (1 - ta) / 0.05)); y += (on.y - y) * e; }
           return { x, y, z, fx: { yaw, snapYaw: true, clip: RUN_CLIP, clipF: ((leg.t0 + l * leg.ms) / 1000) * 60 } };
         };
         legs.push(leg); prev = cur; track = node.track; continue;
@@ -7385,14 +7389,21 @@ function makeRopeBridge() {
       }
       return out;
     },
-    /** The height (world units) of the boards' top at world x, z (the nearest point of the curve), or null off it. */
+    /** Where world x, z is on the bridge: { y: the height of the boards' top there (world units), t: how far along
+     *  (0 to 1) }, or null when it is off to the side or past either end. */
     surfaceAt(x, z) {
       const c = curve(handle()), gx = x / S, gz = z / S; let best = null;
-      for (let q = 0; q <= 400; q++) { const p = c.at(q / 400), d = Math.hypot(p.x - gx, p.z - gz); if (!best || d < best.d) best = { d, y: p.y, q }; }
-      return best.d < 150 && best.q > 4 && best.q < 396 ? best.y * S : null;
+      for (let q = 0; q <= 200; q++) { const p = c.at(q / 200), d = (p.x - gx) ** 2 + (p.z - gz) ** 2; if (!best || d < best.d) best = { d, q }; }
+      let a = Math.max(0, best.q - 1) / 200, b = Math.min(200, best.q + 1) / 200; // (then closer, between its neighbours)
+      for (let k = 0; k < 20; k++) { const m1 = a + (b - a) / 3, m2 = b - (b - a) / 3, p1 = c.at(m1), p2 = c.at(m2); if ((p1.x - gx) ** 2 + (p1.z - gz) ** 2 < (p2.x - gx) ** 2 + (p2.z - gz) ** 2) b = m2; else a = m1; }
+      const t = (a + b) / 2, p = c.at(t);
+      if (Math.hypot(p.x - gx, p.z - gz) > 150 || t <= 0 || t >= 1) return null;
+      return { y: p.y * S, t };
     },
+    /** How far along the bridge world x, z is, straight down its length (0 at one post, 1 at the other). */
+    alongAt(x, z) { const cx = P2.x - P0.x, cz = P2.z - P0.z; return ((x / S - P0.x) * cx + (z / S - P0.z) * cz) / (cx * cx + cz * cz); },
     /** The height (world units) of the curve's top of the boards under the walker at frame `frame` of the walk. */
-    walkY(frame, fwd = true) { const k = Math.floor(frame) - WALK_FROM, u0 = Math.max(0, Math.min(1, k / (WALK_FRAMES - 1))); return curve(handle()).at(fwd ? u0 : 1 - u0).y * S; },
+    walkY(frame, fwd = true) { const k = frame - WALK_FROM, u0 = Math.max(0, Math.min(1, k / (WALK_FRAMES - 1))); return curve(handle()).at(fwd ? u0 : 1 - u0).y * S; },
   };
 }
 
