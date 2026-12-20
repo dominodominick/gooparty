@@ -405,7 +405,9 @@ export function replay(scene, anim, ev) {
   let from = key === 'move.swim' ? scene.cratePick || null : actor ? node(actor) : null, to = null, ourA = actor ? { x: actor.x, y: actor.y, z: actor.z } : null, ourB = null;
   if (ev.t === 'move' && ev.path && ev.path.length) {
     const last = ev.stopShort && ev.to ? ev.to : ev.path[ev.path.length - 1];
-    to = spaceName(last.track, last.idx); ourB = scene.nodeXYZ(last.track, last.idx, actorSlot, true);
+    to = spaceName(last.track, last.idx);
+    const bank = last.across && last.track === 'island' && scene.farBank ? scene.farBank(last.idx) : null; // (swum across the pool: they come out on its far bank, not back on the space before it)
+    ourB = bank ? { x: bank.x, y: bank.y + 0.05, z: bank.z } : scene.nodeXYZ(last.track, last.idx, actorSlot, true);
   }
   // the UFO: one recording for its four events; each event plays its own stretch of it (the phases)
   let window = null, roleSlots = { actor: actorSlot };

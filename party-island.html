@@ -384,7 +384,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '145'; // shown in the menu and in games; every player must have the same build
+const BUILD = '146'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -5105,7 +5105,9 @@ function replay(scene, anim, ev) {
   let from = key === 'move.swim' ? scene.cratePick || null : actor ? node(actor) : null, to = null, ourA = actor ? { x: actor.x, y: actor.y, z: actor.z } : null, ourB = null;
   if (ev.t === 'move' && ev.path && ev.path.length) {
     const last = ev.stopShort && ev.to ? ev.to : ev.path[ev.path.length - 1];
-    to = spaceName(last.track, last.idx); ourB = scene.nodeXYZ(last.track, last.idx, actorSlot, true);
+    to = spaceName(last.track, last.idx);
+    const bank = last.across && last.track === 'island' && scene.farBank ? scene.farBank(last.idx) : null; // (swum across the pool: they come out on its far bank, not back on the space before it)
+    ourB = bank ? { x: bank.x, y: bank.y + 0.05, z: bank.z } : scene.nodeXYZ(last.track, last.idx, actorSlot, true);
   }
   // the UFO: one recording for its four events; each event plays its own stretch of it (the phases)
   let window = null, roleSlots = { actor: actorSlot };
@@ -5482,7 +5484,7 @@ class ChallengeFX {
     o.beam = make('m001_83'); o.beam.visible = false;
     o.floaters = sp.crates.lanes.map((lane, li) => lane.spots.map((p, k) => {
       const m = make(li === 0 ? (k % 2 ? 'm001_27' : 'm001_26') : (k % 2 ? 'm001_29' : 'm001_28'));
-      m.position.set(p.x, p.y + 0.45, p.z); m.rotation.y = lane.yaw; return m;
+      m.position.set(p.x, p.y + 0.45, p.z); m.rotation.y = lane.yaw; m.userData.bob = { y: p.y + 0.45, ph: (li * 3 + k) * 1.7, rise: 1 }; return m;
     }));
     // the map is loaded once and shared, so a statue smashed earlier (in a game, or the viewer's demo) is put back first
     if (o.statue) this.statueStanding();
@@ -6517,7 +6519,44 @@ class ChallengeFX {
 
   restoreCrates() {
     if (!this.o) return;
-    for (const lane of this.o.floaters) for (const m of lane) { m.visible = true; m.rotation.x = 0; }
+    for (const lane of this.o.floaters) for (const m of lane) { m.visible = true; if (m.userData.bob) m.userData.bob.rise = 1; }
+  }
+
+  /**
+   * The crates and barrels float: each bobs and rocks on the water all the time, in its own time, and one stood on
+   * dips a little under the player. Returns how far floater (li, k) is up or down from where it rests, now.
+   */
+  floaterBob(li, k) {
+    const m = this.o && this.o.floaters && this.o.floaters[li] && this.o.floaters[li][k], B = m && m.userData.bob;
+    if (!B) return 0;
+    const t = this.bobT || 0;
+    return 0.09 * Math.sin(t * 2.3 + B.ph) - (B.dip || 0);
+  }
+  updateFloaters(dt) {
+    if (!this.o || !this.o.floaters) return;
+    const F = this.crateFall;
+    if (F && !F.done) { // the one under them gives way as they fall in (the recorded fall: pm001_01), whichever it is
+      const P = Object.values(this.s.pawns || {}).find((q) => q && q.fx && q.fx.clip === 'pm001_01' && (F.slot == null || q.slot === F.slot));
+      if (P) { let best = null; this.o.floaters[F.li].forEach((m, k) => { const d = Math.hypot(m.position.x - P.group.position.x, m.position.z - P.group.position.z); if (m.visible && (!best || d < best.d)) best = { d, k }; }); if (best) this.breakFloater(F.li, best.k); F.done = true; }
+    }
+    this.bobT = (this.bobT || 0) + dt;
+    const t = this.bobT;
+    this.o.floaters.forEach((lane, li) => lane.forEach((m, k) => {
+      const B = m.userData.bob; if (!B) return;
+      B.dip = (B.dip || 0) + ((B.on ? 0.14 : 0) - (B.dip || 0)) * Math.min(1, dt * 10); B.on = false;
+      if (B.rise < 1) B.rise = Math.min(1, B.rise + dt / 0.6); // (one given way comes back up out of the water)
+      const up = B.rise < 1 ? -1.6 * (1 - B.rise) ** 2 : 0;
+      m.position.y = B.y + this.floaterBob(li, k) + up;
+      m.rotation.x = 0.05 * Math.sin(t * 1.7 + B.ph * 1.3); m.rotation.z = 0.05 * Math.sin(t * 2.1 + B.ph * 0.7);
+    }));
+  }
+  /** Every floater that gave way comes back up (at the latest, when the next turn starts). */
+  reviveFloaters() { this.crateFall = null; if (this.o && this.o.floaters) this.o.floaters.forEach((lane, li) => lane.forEach((m, k) => this.reviveFloater(li, k))); }
+  /** A floater that gave way comes back: up out of the water, as good as new. */
+  reviveFloater(li, k) {
+    const m = this.o && this.o.floaters && this.o.floaters[li] && this.o.floaters[li][k];
+    if (!m || m.visible) return;
+    m.visible = true; if (m.userData.bob) m.userData.bob.rise = 0;
   }
 
   // ------------------------------------------------------------------ moving along the route
@@ -6752,9 +6791,11 @@ class ChallengeFX {
     const inB = fwd ? lane.a : lane.b, outB = fwd ? lane.b : lane.a;
     const yaw = Math.atan2(outB.x - inB.x, outB.z - inB.z);
     const jump = (from, to, h) => (t) => ({ ...hop(from, to, t, h), fx: { yaw, groundY: c.water, clip: 'pm405_02', clipF: 1 } });
-    const stand = (at, gy) => () => ({ ...at, fx: { yaw, groundY: gy, clip: 'pm011_08' } });
+    const ride = (k) => { const m = this.o && this.o.floaters && this.o.floaters[li] && this.o.floaters[li][k]; if (m && m.userData.bob) m.userData.bob.on = true; return this.floaterBob(li, k); };
+    const stand = (at, gy, k) => () => { const dy = k == null ? 0 : ride(k); return { ...at, y: at.y + dy, fx: { yaw, groundY: gy + dy, clip: 'pm011_08' } }; };
     const parts = [[flat(P0, inB) / 12 + 0.1, chainPose([P0, inB])]];
     const bad = pending && !pending.safe ? Math.min(order.length - 1, pending.hit) : -1;
+    this.crateFall = bad >= 0 ? { li, slot: null, done: false } : null; // (it gives way the moment they fall: updateFloaters)
     let at = inB;
     for (let i = 0; i < order.length; i++) {
       const from = at, to = order[i].p, k = order[i].k;
@@ -6762,13 +6803,13 @@ class ChallengeFX {
       at = to;
       if (i === bad) { // crack: this one gives way under the player
         const swimY = c.water - 2.9, sunk = { x: to.x, y: swimY, z: to.z }, shore = { x: outB.x, y: swimY, z: outB.z };
-        parts.push([0.2, stand(to, to.y)]);
-        parts.push([0.35, (t) => { this.breakFloater(li, k); return { ...lerp3(to, sunk, t), fx: { yaw, groundY: c.water, clip: 'pm001_01', clipF: t * 20 } }; }]);
+        parts.push([0.2, stand(to, to.y, k)]);
+        parts.push([0.35, (t) => { if (!this.crateFall || !this.crateFall.done) { this.breakFloater(li, k); if (this.crateFall) this.crateFall.done = true; } return { ...lerp3(to, sunk, t), fx: { yaw, groundY: c.water, clip: 'pm001_01', clipF: t * 20 } }; }]);
         parts.push([flat(sunk, shore) / 7, (t) => { const p = lerp3(sunk, shore, t); p.y += Math.sin(t * 40) * 0.12; return { ...p, fx: { yaw, tilt: 0.3, clip: 'pm001_01', groundY: swimY } }; }]);
-        parts.push([0.4, jump(shore, outB, 1.5)]);
+        parts.push([0.4, (t) => { this.reviveFloater(li, k); return jump(shore, outB, 1.5)(t); }]); // (out on the far side: the broken one comes back up)
         at = null; break;
       }
-      parts.push([0.3, stand(to, to.y)]);
+      parts.push([0.3, stand(to, to.y, k)]);
     }
     if (at) parts.push([0.4, jump(at, outB, 2.2)], [0.2, stand(outB, outB.y)]);
     parts.push([flat(outB, P1) / 12 + 0.1, chainPose([outB, P1])]);
@@ -6786,6 +6827,7 @@ class ChallengeFX {
   update(dt) {
     const s = this.s, sp = this.sp, o = this.o;
     if (this.glints && this.glints.length) this.updateGlints(dt);
+    this.updateFloaters(dt);
     // swinging on the vine while the dice roll
     if (this.vine) {
       const pawn = s.pawns[this.vine.slot], v = sp.swing;
@@ -8026,6 +8068,7 @@ class BoardScene {
     }
     if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.rcFromSlot = this.camSlot; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
+    if (['turnStart', 'roundStart', 'intro'].includes(ev.t) && this.fx && this.fx.reviveFloaters) this.fx.reviveFloaters(); // (a crate or barrel that gave way is back by the next turn)
     if (['turnStart', 'roundStart', 'intro'].includes(ev.t)) this.rcFrom = null; // (someone else's turn: a cut to them, as the real game; never a pan over from the last one's shot)
     if (['turnStart', 'roundStart', 'intro', 'move', 'diceStart'].includes(ev.t)) this.camStop = null; // (the stopped camera after a run: until the next thing that moves it)
     switch (ev.t) {

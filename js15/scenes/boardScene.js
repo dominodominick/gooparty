@@ -553,6 +553,7 @@ export class BoardScene {
     }
     if (this.camHold && (this.camHold.linger || this.camHold.legCam) && !plainNote) { this.rcFrom = this.camHold; this.rcFromSlot = this.camSlot; this.camHold = null; } // (a recording's last shot, kept until the next thing happens)
     if (ev.t !== 'diceStart' && ev.t !== 'diceStop' && ev.t !== 'choiceStart') for (const p of Object.values(this.pawns || {})) if (p) p.rollClip = null; // (the die has done its work)
+    if (['turnStart', 'roundStart', 'intro'].includes(ev.t) && this.fx && this.fx.reviveFloaters) this.fx.reviveFloaters(); // (a crate or barrel that gave way is back by the next turn)
     if (['turnStart', 'roundStart', 'intro'].includes(ev.t)) this.rcFrom = null; // (someone else's turn: a cut to them, as the real game; never a pan over from the last one's shot)
     if (['turnStart', 'roundStart', 'intro', 'move', 'diceStart'].includes(ev.t)) this.camStop = null; // (the stopped camera after a run: until the next thing that moves it)
     switch (ev.t) {

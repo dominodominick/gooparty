@@ -351,6 +351,12 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 146: the crates and barrels
+
+- A wrong pick: the real game's swim (`move.swim`) now ends on the pool's far bank, as recorded. Before, the replay took the crates space itself as the end, so the Mii slid back off the first barrel and swam back to the start.
+- The crate or barrel gives way the moment the Mii falls in (the recorded fall, `pm001_01`). It comes back up out of the water when they climb out on the far side, or at the latest at the next turn. Before, it stayed broken until the next player reached the pool.
+- The crates and barrels bob and rock on the water all the time, each in its own time, and one stood on dips a little under the player, who rides it. (Not measured from the real game: a gentle float.)
+
 ## Build 145: the UFO and tornado wheels
 
 - The wheel sits where the dice do, over the roller's head and clear of them: 280 px across, its bottom where a die's is. Beside the tornado's red die, the wheel takes the left die's place and the die the right one's. Before, the UFO's wheel covered the player.
