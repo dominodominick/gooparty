@@ -38,9 +38,11 @@ const spaceName = (track, idx) => (track && idx != null ? `${track === 'volcano'
  * Landings that have a shot of their own, played as recorded (every other landing keeps the camera where the run left it):
  * arriving at the dragon wall, the camera cuts out wide and swings round the player to face the wall, as they wait to
  * roll; on a 1 vs 1 or 1 vs Rest space it cuts in front of them and closes in on their face as they turn to it, angry.
+ * The summit gate, the volcano, the tornado, the dino, the skull and the statues have theirs too. (Not the UFO, whose
+ * landing ends in the roll's shot, nor the spike ball, whose recordings run on into the next move.)
  * Ours stays until the real game's cut.
  */
-const LAND_SHOT = new Set(['land.dragon', 'land.mg11', 'land.mgRest']);
+const LAND_SHOT = new Set(['land.dragon', 'land.mg11', 'land.mgRest', 'land.final', 'land.volcano', 'land.tornado', 'land.dino', 'land.skull', 'land.statueBlue', 'land.statueRed']);
 /** When a recorded camera first cuts (jumps more than 2 units between keys): s, or 0. */
 function firstCut(cam) {
   const c = (cam || []).filter((q) => q[1] !== null);

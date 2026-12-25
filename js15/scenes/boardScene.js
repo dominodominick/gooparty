@@ -1186,6 +1186,7 @@ export class BoardScene {
         cum[k + 1] = cum[k] + (isChallenge(type) || type === 'exit' ? 0 : 1);
       });
       // the move is cut into legs: ordinary steps, jumps over gaps, the vine swing, the crates on the river
+      if (ev.swim) pawn.across = false; // (a swim always starts on the near side)
       this.idxBefore = pawn.track === ev.path[0].track && !pawn.across ? pawn.idx : null; // (from a spot past a challenge: already across, just walk on to the space)
       const legs = this.fx.buildLegs(ev, pts, stepMs, pawn);
       const hideLeg = this.fx.hideLegFor(ev, B); // running from the spike ball: the run ends ducked into the tunnel mouth

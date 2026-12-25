@@ -192,7 +192,7 @@ export class ChallengeFX {
     o.beam = make('m001_83'); o.beam.visible = false;
     o.floaters = sp.crates.lanes.map((lane, li) => lane.spots.map((p, k) => {
       const m = make(li === 0 ? (k % 2 ? 'm001_27' : 'm001_26') : (k % 2 ? 'm001_29' : 'm001_28'));
-      m.position.set(p.x, p.y + 0.45, p.z); m.rotation.y = lane.yaw; m.userData.bob = { y: p.y + 0.45, ph: (li * 3 + k) * 1.7, rise: 1 }; return m;
+      m.position.set(p.x, p.y + 0.45, p.z); m.rotation.y = lane.yaw; m.userData.bob = { y: p.y + 0.45, rise: 1, h: 0, vh: 0, rx: 0, vx: 0, rz: 0, vz: 0, water: [0, 1, 2, 3].map(() => { const n = 30 + Math.floor(Math.random() * 60); return { n, f: Math.random() * n }; }) }; return m;
     }));
     // the map is loaded once and shared, so a statue smashed earlier (in a game, or the viewer's demo) is put back first
     if (o.statue) this.statueStanding();
@@ -1231,31 +1231,38 @@ export class ChallengeFX {
   }
 
   /**
-   * The crates and barrels float: each bobs and rocks on the water all the time, in its own time, and one stood on
-   * dips a little under the player. Returns how far floater (li, k) is up or down from where it rests, now.
+   * The crates and barrels float, as the real game's code has them (mr001 01043570, 01043940, 01043a40): under each of
+   * a floater's four corners the water goes up and down 10 units, over its own 30 to 89 frames (picked at random), and
+   * pushes that corner up. (Theirs is a rigid body on those four pushes; ours a damped spring to the plane through them.)
+   * One stood on dips a little under the player. Returns how far floater (li, k) is from where it rests, now.
    */
   floaterBob(li, k) {
     const m = this.o && this.o.floaters && this.o.floaters[li] && this.o.floaters[li][k], B = m && m.userData.bob;
-    if (!B) return 0;
-    const t = this.bobT || 0;
-    return 0.09 * Math.sin(t * 2.3 + B.ph) - (B.dip || 0);
+    return B ? B.h - (B.dip || 0) : 0;
   }
   updateFloaters(dt) {
     if (!this.o || !this.o.floaters) return;
-    const F = this.crateFall;
-    if (F && !F.done) { // the one under them gives way as they fall in (the recorded fall: pm001_01), whichever it is
-      const P = Object.values(this.s.pawns || {}).find((q) => q && q.fx && q.fx.clip === 'pm001_01' && (F.slot == null || q.slot === F.slot));
-      if (P) { let best = null; this.o.floaters[F.li].forEach((m, k) => { const d = Math.hypot(m.position.x - P.group.position.x, m.position.z - P.group.position.z); if (m.visible && (!best || d < best.d)) best = { d, k }; }); if (best) this.breakFloater(F.li, best.k); F.done = true; }
-    }
-    this.bobT = (this.bobT || 0) + dt;
-    const t = this.bobT;
+    const F = this.crateFall, inWater = (q) => !!(q && q.fx && q.fx.clip === 'pm001_01');
+    if (F && !F.who) { // the one under them gives way as they fall in (the recorded fall: pm001_01), whichever it is
+      const P = Object.values(this.s.pawns || {}).find(inWater);
+      if (P) {
+        F.who = P;
+        if (!F.done) { let best = null; this.o.floaters[F.li].forEach((m, k) => { const d = Math.hypot(m.position.x - P.group.position.x, m.position.z - P.group.position.z); if (m.visible && (!best || d < best.d)) best = { d, k }; }); if (best) this.breakFloater(F.li, best.k); F.done = true; }
+      }
+    } else if (F && !inWater(F.who)) this.reviveFloaters(); // (out on the far side: it comes back up)
+    const st = Math.min(0.05, dt), K = 70, C = 9; // (the spring: settles in about a third of a second)
     this.o.floaters.forEach((lane, li) => lane.forEach((m, k) => {
       const B = m.userData.bob; if (!B) return;
       B.dip = (B.dip || 0) + ((B.on ? 0.14 : 0) - (B.dip || 0)) * Math.min(1, dt * 10); B.on = false;
       if (B.rise < 1) B.rise = Math.min(1, B.rise + dt / 0.6); // (one given way comes back up out of the water)
+      const w = B.water.map((c) => { c.f = (c.f + dt * 60) % c.n; return 0.16 * Math.sin((c.f / c.n) * 2 * Math.PI); }); // (corners: -x -z, +x -z, +x +z, -x +z)
+      const h = (w[0] + w[1] + w[2] + w[3]) / 4, rx = -(w[2] + w[3] - w[0] - w[1]) / 2 / 2.56, rz = (w[1] + w[2] - w[0] - w[3]) / 2 / 2.56; // (corners 160 units apart)
+      B.vh += (K * (h - B.h) - C * B.vh) * st; B.h += B.vh * st;
+      B.vx += (K * (rx - B.rx) - C * B.vx) * st; B.rx += B.vx * st;
+      B.vz += (K * (rz - B.rz) - C * B.vz) * st; B.rz += B.vz * st;
       const up = B.rise < 1 ? -1.6 * (1 - B.rise) ** 2 : 0;
       m.position.y = B.y + this.floaterBob(li, k) + up;
-      m.rotation.x = 0.05 * Math.sin(t * 1.7 + B.ph * 1.3); m.rotation.z = 0.05 * Math.sin(t * 2.1 + B.ph * 0.7);
+      m.rotation.order = 'YXZ'; m.rotation.x = B.rx; m.rotation.z = B.rz;
     }));
   }
   /** Every floater that gave way comes back up (at the latest, when the next turn starts). */
@@ -1503,7 +1510,7 @@ export class ChallengeFX {
     const stand = (at, gy, k) => () => { const dy = k == null ? 0 : ride(k); return { ...at, y: at.y + dy, fx: { yaw, groundY: gy + dy, clip: 'pm011_08' } }; };
     const parts = [[flat(P0, inB) / 12 + 0.1, chainPose([P0, inB])]];
     const bad = pending && !pending.safe ? Math.min(order.length - 1, pending.hit) : -1;
-    this.crateFall = bad >= 0 ? { li, slot: null, done: false } : null; // (it gives way the moment they fall: updateFloaters)
+    const fall = this.crateFall = bad >= 0 ? { li, done: false, who: null } : null; // (it gives way the moment they fall, and comes back when they climb out: updateFloaters)
     let at = inB;
     for (let i = 0; i < order.length; i++) {
       const from = at, to = order[i].p, k = order[i].k;
@@ -1512,9 +1519,9 @@ export class ChallengeFX {
       if (i === bad) { // crack: this one gives way under the player
         const swimY = c.water - 2.9, sunk = { x: to.x, y: swimY, z: to.z }, shore = { x: outB.x, y: swimY, z: outB.z };
         parts.push([0.2, stand(to, to.y, k)]);
-        parts.push([0.35, (t) => { if (!this.crateFall || !this.crateFall.done) { this.breakFloater(li, k); if (this.crateFall) this.crateFall.done = true; } return { ...lerp3(to, sunk, t), fx: { yaw, groundY: c.water, clip: 'pm001_01', clipF: t * 20 } }; }]);
+        parts.push([0.35, (t) => { if (!fall.done) { this.breakFloater(li, k); fall.done = true; } return { ...lerp3(to, sunk, t), fx: { yaw, groundY: c.water, clip: 'pm001_01', clipF: t * 20 } }; }]);
         parts.push([flat(sunk, shore) / 7, (t) => { const p = lerp3(sunk, shore, t); p.y += Math.sin(t * 40) * 0.12; return { ...p, fx: { yaw, tilt: 0.3, clip: 'pm001_01', groundY: swimY } }; }]);
-        parts.push([0.4, (t) => { this.reviveFloater(li, k); return jump(shore, outB, 1.5)(t); }]); // (out on the far side: the broken one comes back up)
+        parts.push([0.4, jump(shore, outB, 1.5)]);
         at = null; break;
       }
       parts.push([0.3, stand(to, to.y, k)]);

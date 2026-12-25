@@ -351,6 +351,13 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 147: crates that keep breaking, the real bob, and the lost landing cameras
+
+- A wrong pick breaks a crate or barrel every time. After a swim the Mii stayed marked as already across the pool, so in the viewer every later run skipped the pool and nothing broke. A swim now always starts from the near side.
+- The one that gives way is the one that comes back, as the Mii climbs out (before, another could be "revived" while the broken one stayed gone until the next turn). In the viewer the swim runs at its recording's length.
+- The crates and barrels float as in the real game's code (mr001 `01043570`, `01043940`, `01043a40`): the water under each of the four corners rises and falls 10 units over its own random 30 to 89 frames. The game's rigid body is replaced by a damped spring to those four corners.
+- The landings on the summit gate, the volcano, the tornado, the dino, the skull and the statues play the real game's own camera again (`LAND_SHOT`), as the dragon wall and the 1 vs 1 spaces already did. Build 131 had switched them all off. Ordinary spaces still keep the camera where the run stopped.
+
 ## Build 146: the crates and barrels
 
 - A wrong pick: the real game's swim (`move.swim`) now ends on the pool's far bank, as recorded. Before, the replay took the crates space itself as the end, so the Mii slid back off the first barrel and swam back to the start.

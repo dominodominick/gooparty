@@ -795,7 +795,7 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     mv.end();
     { const { holdRecording } = await import('../js15/scenes/replay.js'); // (the wall's arrival keeps its own shot: the camera swinging round them)
       assert.equal(holdRecording('land.dragon', `I${d}`).ownShot, false, 'arriving at the dragon wall: the real camera swing');
-      for (const [k, sp] of [['land.mg11', 'I39'], ['land.mgRest', 'I13']]) assert.equal(holdRecording(k, sp).ownShot, false, `${k}: the camera closes in on their face`);
+      for (const [k, sp] of [['land.mg11', 'I39'], ['land.mgRest', 'I13'], ['land.final', 'I78'], ['land.volcano', 'I35'], ['land.skull', 'I71']]) assert.equal(holdRecording(k, sp).ownShot, false, `${k}: the real game's own shot`);
       assert.equal(holdRecording('land.blank', 'I3').ownShot, true, 'an ordinary landing: the camera stays where the run left it'); }
     setRecordings(null);
     assert.deepEqual(clips.slice(0, 3), ['pm000_04', 'pm000_03', 'pm011_08'], `run, walk up to the wall, stand (${clips.join(' > ')})`);
@@ -1044,6 +1044,14 @@ for (const type of ['plus5', 'minus4', 'ufo', 'tornado', 'skull', 'volcano', 'mg
   sc.onTurn({ events: [{ t: 'move', slot: 0, mode: 'fast', path: [{ track: 'island', idx: ci + 1 }], swim: true, stopShort: true, to: { track: 'island', idx: ci, across: true }, dur: 3000 }] });
   for (let i = 0; i < 2000 && (sc.anim || sc.queue.length); i++) sc.update(1 / 60);
   assert.ok(p.idx === ci && p.across && Math.hypot(p.x - bank.x, p.z - bank.z) < 0.3, `stands on the far bank (${Math.hypot(p.x - bank.x, p.z - bank.z).toFixed(2)} off)`);
+  // a wrong pick breaks one every time, not only the first (left marked as across the pool from the last swim), and it is back after
+  if (sc.fx.o && sc.fx.o.floaters) for (const picked of [0, 1, 0]) {
+    const q = sc.pos.island[ci]; Object.assign(p, { track: 'island', idx: ci, x: q.x, y: q.y, z: q.z, fx: null }); // (across stays true)
+    sc.onTurn({ events: [{ t: 'space', slot: 0, fx: 'crates', picked, safe: false, hit: 1, dur: 200 }, { t: 'move', slot: 0, mode: 'fast', path: [{ track: 'island', idx: ci + 1 }], swim: true, stopShort: true, to: { track: 'island', idx: ci, across: true }, dur: 3000 }] });
+    let broke = 0; for (let i = 0; i < 2000 && (sc.anim || sc.queue.length); i++) { sc.update(1 / 60); broke = Math.max(broke, sc.fx.o.floaters[picked].filter((m) => !m.visible).length); }
+    sc.update(1 / 60); assert.equal(broke, 1, 'one gives way');
+    assert.ok(sc.fx.o.floaters.flat().every((m) => m.visible), 'and is back once they are out');
+  } else assert.fail('no floaters');
   // joining later (or after a resync): the snapshot's spot puts them on the bank too
   sc.snapPawn(p, { track: 'island', idx: ci, across: true }); assert.ok(Math.hypot(p.x - bank.x, p.z - bank.z) < 0.01);
   { // the spot past the volcano-or-not pit, short of the next space: out of the volcano, and the end of the spike ball chase
