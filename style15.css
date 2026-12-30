@@ -233,6 +233,10 @@ input.code-input { font-size: 1.6rem; letter-spacing: 0.3em; text-transform: upp
 .duel-row.watching .pbox.hover, .duel .pbox.hover { transform: translateY(-8px) scale(1.05); }
 #ui > .ptrs { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; } /* the 1v1 cursors: never in the way of a click */
 .duel > * { pointer-events: auto; }
+/* a moment copied from the real game draws the cards itself: these only take the clicks */
+#ui > .duel.drawn { background: none; } .duel.drawn > * { opacity: 0; }
+#ui > #choices.drawn { position: absolute; inset: 0; z-index: 7; }
+#choices.drawn button { position: absolute; top: 274px; width: 172px; height: 171px; opacity: 0; cursor: pointer; border: 0; }
 .duel-title { color: #fff; font-size: 2rem; font-weight: 800; text-shadow: 0 2px 6px rgba(0,0,0,0.5); }
 .duel-row { position: absolute; inset: 0; }
 .pbox { width: 150px; height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; padding: 10px 6px; border-radius: 18px; border: 5px solid var(--c, #16324f); background: #fff; color: #16324f; font: inherit; cursor: pointer; box-shadow: 0 6px 0 rgba(0,0,0,0.2); transition: transform 0.12s; }

@@ -20,7 +20,7 @@ import { ERUPTION } from '../world/eruptionData.js';
 import { ERUPTION_FPS, METEOR_LAND, METEOR_SIZE, clipFrame, setMat, burstCanvas, smokeCanvas, eruptionSchedule } from '../world/eruption.js';
 import { esc } from '../util/dom.js';
 import { drawPointer } from '../draw.js';
-import { DUEL_CARD, duelCardCenter, duelCardAt } from '../game/duelLayout.js';
+import { duelCard, DUEL_Y, duelCardCenter, duelCardAt } from '../game/duelLayout.js';
 import { rigStatue, statueTimeline, STATUE_DUR } from '../world/statueRig.js';
 import { STATUES } from '../world/statueData.js';
 import { makeTornado, TORNADO_FPS } from '../world/tornado.js';
@@ -1398,7 +1398,7 @@ export class BoardScene {
     this.updateCamera(dt);
     this.updatePawnPose(dt);
     if (this.hidePawns) for (const p of Object.values(this.pawns || {})) { p.group.visible = false; const sh = p.group.userData.shadow; if (sh) sh.visible = false; } // (the eruption's cutscene: nobody on the board)
-    this.setBadges(!this.diceGroup.visible && !this.closeUp && !this.cine); // (closeUp: a close shot of a set piece, as the game frames it; cine: the game's opening or a round's title)
+    this.setBadges(!this.diceGroup.visible && !this.closeUp && !this.cine && !(this.stage && this.stage.cur)); // (closeUp: a close shot of a set piece, as the game frames it; cine: the game's opening or a round's title)
     for (const f of this.floaters) f.obj.position.y = f.base + Math.sin(this.t * 2) * 0.25;
     this.animateWorld(dt);
     this.faceDiceToEye();
@@ -2564,19 +2564,21 @@ export class BoardScene {
     // the 1v1 cards: everyone sees them (and the chooser's pointer); only the chooser can pick
     const showDuel = !!c && c.type === 'choose' && !!c.slots && this.idle && !this.paused && !(c.slot === this.s.mySlot && this.stopSent);
     const duelKey = showDuel ? `${c.slot}|${c.slots.join(',')}|${this.canChoose()}` : '';
-    duel.hidden = !showDuel;
+    duel.hidden = !showDuel; if (duel.classList) duel.classList.toggle('drawn', !!(this.stage && this.stage.cur)); // (the stage draws the cards; these are what is clicked)
     if (duelKey !== this.duelKey) { this.duelKey = duelKey; duel.innerHTML = showDuel ? this.duelHtml(c) : ''; }
     this.duelShown = showDuel ? c : null;
     choices.hidden = !this.canChoose() || showDuel;
+    const drawn = !!(this.stage && this.stage.cur && !c?.slots); if (choices.classList) { choices.classList.toggle('drawn', drawn); const home = drawn ? app.ui : app.ui.querySelector('.hud-bottom'); if (home && choices.parentNode !== home) home.appendChild(choices); }
     if (choices.hidden) choices.innerHTML = '';
+    else if (drawn) { choices.innerHTML = c.options.map((o, i) => `<button data-act="choose" data-o="${i}" aria-label="${esc(o)}" style="left:${i ? 724 : 384}px"></button>`).join(''); choices.onpointerover = (e) => { this.choiceHover = Number(e.target.dataset?.o ?? -1); }; choices.onpointerleave = () => { this.choiceHover = -1; }; }
     else choices.innerHTML = c.options.map((o, i) => `<button class="btn big" data-act="choose" data-o="${i}">${esc(c.slots ? this.nameOf(c.slots[i]) : o)}</button>`).join('');
   }
 
   /** 1v1: one box per possible opponent, sorted by place, and a last "?" box that lets the game pick. */
   duelHtml(c) {
     const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`;
-    const mine = this.canChoose(), n = c.slots.length;
-    const pos = (i) => { const q = duelCardCenter(i, n); return `left:${q.x * 1280 - DUEL_CARD.w / 2}px;top:${q.y * 720 - DUEL_CARD.h / 2}px`; };
+    const mine = this.canChoose(), n = c.slots.length, z = duelCard(n);
+    const pos = (i) => { const q = duelCardCenter(i, n); return `left:${q.x * 1280 - z.w / 2}px;top:${q.y * 720 - z.h / 2}px;width:${z.w}px;height:${z.h}px`; };
     const boxes = c.slots.map((slot, i) => {
       const attrs = mine ? `data-act="choose" data-o="${i}"` : 'tabindex="-1" aria-disabled="true"';
       if (slot == null) return `<button class="pbox random" ${attrs} data-card="${i}" style="${pos(i)}"><span class="pbox-place">&nbsp;</span><span class="pbox-q">?</span><span class="pbox-name">Random</span></button>`;
@@ -2584,7 +2586,7 @@ export class BoardScene {
       return `<button class="pbox" ${attrs} data-card="${i}" style="${pos(i)};--c:${col.hex};--ink-on:${col.ink}"><span class="pbox-place">${ord(c.places[i])}</span><span class="badge">${slot + 1}</span><span class="pbox-name">${esc(this.nameOf(slot))}</span></button>`;
     }).join('');
     const title = mine ? (c.label || 'Pick who to challenge') : `${this.nameOf(c.slot)} is picking who to challenge`;
-    return `<div class="duel-title" style="top:${(DUEL_CARD.y - DUEL_CARD.h / 2 - 64)}px">${esc(title)}</div><div class="duel-row ${mine ? 'mine' : 'watching'}">${boxes}</div>`;
+    return `<div class="duel-title" style="top:${DUEL_Y - z.h / 2 - 64}px">${esc(title)}</div><div class="duel-row ${mine ? 'mine' : 'watching'}">${boxes}</div>`;
   }
 
   /**

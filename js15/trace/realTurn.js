@@ -95,7 +95,7 @@ export class RealTurn {
       const m = new T.Mesh(m0.geometry, m0.material.clone()); m.name = 'cross'; Object.assign(m.material, { map: this.crossTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); m.material.needsUpdate = true; m.renderOrder = 0.5; m.visible = false; m0.add(m); this.crosses.push({ m, o: m0, from, a, full, to });
     }
     this.miis = scene.look ? { dispose() {} } : gameMiis(T, this.who.map((w) => w.pawn));
-    this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
+    this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:' + (o ? 4 : 6); app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
     this.sunWas = scene.sun.position.clone(); if (!scene.look) scene.sun.position.set(-250, 1000, 750); // (the game's first lamp, scene s001_00: the shadows measured in four places of the recording fall exactly along it)
     this.skyWas = scene.board.sky.scale.x; if (!scene.look) scene.board.sky.scale.setScalar(scene.board.scale);            // (the sky at the game's own size)
@@ -276,13 +276,13 @@ export class RealTurn {
     const band = near(u.band); if (band) { const G = g.createLinearGradient(0, Y(180), 0, Y(300)); for (const [q, a] of [[0, 0], [0.5, 0.8 * band[4] / 255], [1, 0]]) G.addColorStop(q, `rgba(255,255,255,${a})`); g.fillStyle = G; g.fillRect(0, Y(180), 1280, Y(120)); }
     const line = (s, x, y, h, fill, edge, a) => { g.save(); g.globalAlpha = a / 255; g.font = `900 ${h}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.22; g.strokeStyle = edge; g.strokeText(s, x, y); g.fillStyle = fill; g.fillText(s, x, y); g.restore(); };
     const big = near(u.big); if (big) { const [x, y] = mid(big), h = Y(big[3] - big[1]); line(big[5] === 4 ? '1 vs Rest' : '1 vs 1', x, y - h * 0.16, h * 0.52, '#e8408f', '#fff', big[4]); line('MINIGAME', x, y + h * 0.27, h * 0.25, '#e8408f', '#fff', big[4]); }
-    const C = (!only && near(u.card)) || [], pick = C.length === 2 && C[0][5] === C[1][5]; for (const c of C) {        // (two of one colour: the crates or the barrels)
-      const x = X(c[0]), y = Y(c[1]), w = X(c[2]) - x, h = Y(c[3]) - y, own = c[5] >= 0 ? this.map(c[5]) ?? c[5] : -1, col = pick ? '#ff7fb6' : own >= 0 ? PLAYER_COLORS[own].hex : '#8a8f96', G = g.createLinearGradient(0, y, 0, y + h); g.save(); g.globalAlpha = c[4] / 255; G.addColorStop(0, '#fff'); G.addColorStop(0.25, col); G.addColorStop(1, col);
+    const live = this.o && this.o.cards && this.o.cards(), C = live || (!only && near(u.card)) || [], pick = C.length === 2 && C[0][5] === C[1][5]; for (const c of C) {        // (two of one colour: the crates or the barrels)
+      const x = X(c[0]), y = Y(c[1]), w = X(c[2]) - x, h = Y(c[3]) - y, own = live ? c[5] : c[5] >= 0 ? this.map(c[5]) ?? c[5] : -1, col = pick ? '#ff7fb6' : own >= 0 ? PLAYER_COLORS[own].hex : '#8a8f96', G = g.createLinearGradient(0, y, 0, y + h); g.save(); g.globalAlpha = c[4] / 255; G.addColorStop(0, '#fff'); G.addColorStop(0.25, col); G.addColorStop(1, col);
       g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 10; g.shadowOffsetY = 4; g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w, h, w * 0.17); g.fill(); g.shadowColor = 'transparent'; g.globalAlpha *= 0.55; g.fillStyle = G; g.beginPath(); g.roundRect(x + 5, y + 5, w - 10, h - 10, w * 0.14); g.fill(); g.globalAlpha = c[4] / 255; g.lineWidth = 5; g.strokeStyle = '#fff'; g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, h - 4, w * 0.16); g.stroke();
       if (pick) { this.floater(g, x + w / 2, y + h / 2, w * 0.27, c === C[1]); g.restore(); continue; }
-      const place = (near(u.place) || []).find((q) => q[0] > c[0] && q[2] < c[2]), f = own >= 0 && this.faceOf(own), k = w * (place ? 0.6 : 0.72); if (f) g.drawImage(f, x + (w - k) / 2, y + h * (place ? 0.12 : 0.5) - (place ? 0 : k / 2), k, k);
+      const place = live ? c[6] && [0, 0, 0, 0, 255, c[6]] : (near(u.place) || []).find((q) => q[0] > c[0] && q[2] < c[2]), f = own >= 0 && this.faceOf(own), k = w * (place ? 0.6 : 0.72); if (f) g.drawImage(f, x + (w - k) / 2, y + h * (place ? 0.12 : 0.5) - (place ? 0 : k / 2), k, k);
       if (c[5] < 0) { line('?', x + w / 2, y + h * 0.42, h * 0.55, '#fff', 'rgba(0,0,0,0.25)', c[4]); line('Random', x + w / 2, y + h * 0.83, h * 0.15, '#fff', 'rgba(0,0,0,0.45)', c[4]); }
-      if (place) line(['1st', '2nd', '3rd', '4th'][place[5] - 1] || '', x + w / 2, y + h * 0.83, h * 0.19, '#fff', 'rgba(0,0,0,0.5)', place[4]);
+      if (place) line(['1st', '2nd', '3rd'][place[5] - 1] || `${place[5]}th`, x + w / 2, y + h * 0.83, h * 0.19, '#fff', 'rgba(0,0,0,0.5)', place[4]);
       g.restore();
     }
     const vs = near(u.vs); if (vs) { const [x, y] = mid(vs); line('VS', x, y, Y(vs[3] - vs[1]) * 0.8, '#f0762a', '#fff', vs[4]); }
@@ -301,6 +301,16 @@ export class RealTurn {
     }
   }
 
+  /** A tick, or a cross: the game draws the cross from its top left corner, the tick from further down. */
+  crossSign(i) { const u = this.d.ui.sign; let a = i; while (u[a - 1] || u[a - 2]) a -= u[a - 1] ? 1 : 2; return (this.signFrom = a, u[a][1] < 180); }
+  /** The cross: one stroke, then the other fourteen frames later, both growing as the game's first one does. */
+  drawCross(g, i, S) {
+    const u = this.d.ui.sign, a = this.signFrom, grown = (k) => { const q = k < a ? null : u[k] || u[k - 1] || S; return q ? Math.min(1, Math.max(0, (Math.min(q[3], 321.7) - 210.4) / 111)) : 0; }, one = grown(i), two = grown(i - 16);
+    g.save(); g.globalAlpha = S[4] / 255; g.lineCap = 'round'; const A = [[553, 273], [730, 450]], B = [[730, 273], [553, 450]];
+    for (const [w, c] of [[62, '#fff'], [44, '#d90d0d']]) for (const [[p, q], k] of [[A, one], [B, two]]) if (k > 0) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(...p); g.lineTo(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k); g.stroke(); }
+    g.restore();
+  }
+
   /** What is written on the picture: the game's places, sizes, times and see-through; our lettering. (640 x 480 there, 1280 x 720 here.) */
   drawOver(i, old = null, howMuch = 0) {
     const g = this.canvas.getContext('2d'), X = (x) => x * 2, Y = (y) => y * 1.5, u = this.d.ui, font = '"M PLUS Rounded 1c","Arial Rounded MT Bold","Trebuchet MS",sans-serif'; g.clearRect(0, 0, 1280, 720); if (old) { g.globalAlpha = howMuch; g.drawImage(old, 0, 0, 1280, 720); g.globalAlpha = 1; }
@@ -314,7 +324,8 @@ export class RealTurn {
     const N = u.num[i]; if (N && N.length > 1 && this.o && this.o.join && this.o.join(i)) { const v = this.o.num(null, 0, 2, i); if (v != null) text(String(v), Math.min(...N.map((r) => r[0])), N[0][1], Math.max(...N.map((r) => r[2])), N[0][3], N[0][4], '#2b63c9'); }
     else if (N) N.forEach((r, k) => { const v = this.o && this.o.num ? this.o.num(r[5], k, N.length, i) : r[5]; if (v != null) text(String(v), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9'); });
     // the tick: ours, uncovered as far as the game had drawn its own
-    const S = u.sign[i]; if (S) { g.save(); g.beginPath(); g.rect(X(S[0]) - 4, Y(S[1]) - 4, X(S[2]) - X(S[0]) + 8, Y(S[3]) - Y(S[1]) + 8); g.clip(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); [[566, 356], [628, 414], [768, 280]].forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
+    const S = u.sign[i]; if (S && this.crossSign(i)) this.drawCross(g, i, S);
+    else if (S) { g.save(); g.beginPath(); g.rect(X(S[0]) - 4, Y(S[1]) - 4, X(S[2]) - X(S[0]) + 8, Y(S[3]) - Y(S[1]) + 8); g.clip(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); [[566, 356], [628, 414], [768, 280]].forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
     if (black) { g.fillStyle = `rgba(${black[1]},${black[2]},${black[3]},${black[0]})`; g.fillRect(0, 0, 1280, 720); }
   }
 

@@ -3,6 +3,7 @@
 // Miis, the camera, the game's things and effects, the numbers and titles, all together and unbroken until the moment is over.
 import { TRACE_CLIPS } from '../game/traceIndex.js';
 import { pickClip } from '../game/traceClips.js';
+import { duelCard, duelCardCenter } from '../game/duelLayout.js';
 import { VOLCANO_OFFSET } from '../game/boardLayout.js';
 import { loadRealTurn, RealTurn, loadShared } from './realTurn.js';
 import { GameLook } from './gameLook.js';
@@ -43,8 +44,12 @@ export class Stage {
     }
     this.failed = false;
     if (ev.t === 'diceStart') return this.askRoll(ev);
-    if (ev.t === 'choiceStart' && ev.slots && this.cur && this.cur.c.k === 'duel') { this.hold('wait', { noCards: true }); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options, slots: ev.slots, places: ev.places }; s.stopSent = false; return { t: 0, dur: 0 }; }
-    if (ev.t === 'choiceStart' && this.cur && this.cur.c.k === 'crates') { this.hold('wait'); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options }; s.stopSent = false; return { t: 0, dur: 0 }; }
+    if (ev.t === 'choiceStart') { // (straight to the choice, with no landing before it)
+      const k = ev.slots ? 'duel' : 'crates', p = s.pawns[ev.slot], here = p && nm(p.track, p.idx), c = TRACE_CLIPS[pickClip(k, 'wait', here)];
+      if (!(this.cur && this.cur.c.k === k) && c && this.open(c, 'wait', { me: ev.slot, at: here, to: null }, ev)) this.clean(ev);
+    }
+    if (ev.t === 'choiceStart' && ev.slots && this.cur && this.cur.c.k === 'duel') { this.hold('wait', { noCards: true, cards: () => this.liveCards() }); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options, slots: ev.slots, places: ev.places }; s.stopSent = false; return { t: 0, dur: 0 }; }
+    if (ev.t === 'choiceStart' && this.cur && this.cur.c.k === 'crates') { this.hold('wait', { noCards: true, cards: () => this.liveCards() }); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options }; s.stopSent = false; return { t: 0, dur: 0 }; }
     if (ev.t === 'choiceStop' && this.cur) { s.control = null; s.stopSent = false; s.refreshHud(); return { t: 0, dur: 0 }; }
     if (ev.t === 'diceStop' && this.cur && this.cur.c.k === 'roll') return this.landRoll(ev);
     if (ev.t === 'space' && !ev.fx && !ev.recKey && !ev.land && this.cur) return { t: 0, dur: 0 };     // (a line of text over a moment that is still showing)
@@ -76,25 +81,32 @@ export class Stage {
     const s = this.s, k = this.cur, P = k.c.parts.go; s.control = null; s.stopSent = false; s.refreshHud(); k.o.rolled = ev.dice.map((d) => d.v); k.o.total = ev.total; this.wait = false; this.at = P[0];
     return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; if (!ev.partial) s.staged = false; } };
   }
+  /** The cards to pick from, where the game has them; the one pointed at a little larger, as there. */
+  liveCards() {
+    const s = this.s, c = s.control; if (!c || c.type !== 'choose' || !s.idle) return [];
+    const at = (cx, w, big) => { const k = big ? 1.1 : 1; return [cx - w / 2 * k, 240 - w * 0.6667 * k, cx + w / 2 * k, 240 + w * 0.6667 * k, 255]; };
+    if (!c.slots) return [235, 405].map((x, i) => [...at(x, 85.5, s.choiceHover === i), 1]);
+    const n = c.slots.length, z = duelCard(n); return c.slots.map((slot, i) => [...at(duelCardCenter(i, n).x * 640, z.w / 2, s.duelHover === i), slot == null ? -1 : slot, slot == null ? 0 : c.places[i]]);
+  }
   /** Stay in a part until something happens: it plays once, then its last picture goes on by itself. */
-  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, ...more }); this.wait = P; this.at = P[0]; }
+  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; }
 
   // ------------------------------------------------------------------------------------------ one moment
   open(c, part, clip, ev) {
     const s = this.s, T = this.turns.get(c.id), d = T && T.data; if (!d || !s.look) { if (this.shared) this.fetch(c.id); return false; }
-    if (this.cur && this.cur.c === c && this.cur.part0 === (c.k === 'roll') && this.cur.me === clip.me && (clip.other == null || this.cur.other === clip.other)) { this.tell(clip); return true; }
+    if (this.cur && this.cur.c === c && part !== 'back' && this.cur.part0 === (c.k === 'roll') && this.cur.me === clip.me && (clip.other == null || this.cur.other === clip.other)) { this.tell(clip); return true; }
     this.close(true);
-    const me = clip.me, other = clip.other ?? null, map = { [c.me]: me }; if (other != null && c.other != null) map[c.other] = other;
+    const me = clip.me, other = clip.other ?? null, map = part === 'back' ? { [c.other]: me } : { [c.me]: me }; if (other != null && c.other != null) map[c.other] = other;
     const all = Object.keys(s.pawns).map(Number), others = clip.others && clip.others.length ? clip.others : other != null ? [other] : all.filter((q) => q !== me);
     const o = {
       map, me, others, use: THINGS[c.k], hud: false, flat: c.k === 'roll', noCards: false, inside: (i) => { let v = 0; for (const [f, on] of c.inside || []) if (f <= i) v = on; return !!v; },
       at: (i) => this.where(i), num: (v, k, n, i) => this.number(v, k, n, i), die: (x, n) => this.dieShows(x, n), join: (i) => c.k === 'roll' && !!c.sum && i >= c.sum, crossAt: null, panel: c.k === 'spike',
     };
-    this.cur = { c, o, me, other, part0: c.k === 'roll' }; this.tell(clip); this.places(c, clip);
+    this.cur = { c, o, me, other, part, part0: c.k === 'roll' }; this.tell(clip); this.places(c, clip);
     if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
     this.cur.rt = new RealTurn(s, d, o); s.traced = this; return true;
   }
-  tell(clip) { const o = this.cur.o; if (clip.roll) { o.rolled = clip.roll; o.total = clip.total; o.left = clip.left; } if (clip.dice) o.landed = clip.dice; if (clip.part === 'go') o.noCards = false; if (clip.to || clip.back || clip.otherAt) { this.places(this.cur.c, clip); } }
+  tell(clip) { const o = this.cur.o; if (clip.roll) { o.rolled = clip.roll; o.total = clip.total; o.left = clip.left; } if (clip.dice) o.landed = clip.dice; if (clip.part === 'go') { o.noCards = false; o.cards = null; } if (clip.to || clip.back || clip.otherAt) { this.places(this.cur.c, clip); } }
 
   /** Which space there is which space here; a moment that was recorded somewhere else is turned and set down on ours. */
   places(c, clip) {
@@ -102,6 +114,7 @@ export class Stage {
     const L = this.anchors = []; const add = (rec, ours, recTo, oursTo, who) => { if (rec && ours && P(rec) && P(ours)) L.push({ rec, ours, same: rec === ours && (!recTo || !oursTo || recTo === oursTo), a: P(rec), b: P(ours), a2: P(recTo), b2: P(oursTo), rot: rec === ours ? 0 : boardTurn(s, rec, ours), who }); };
     const at = clip.at || nm(s.pawns[clip.me].track, s.pawns[clip.me].idx);
     if (c.k === 'ufo') { add(c.at, at); const q = clip.other != null && s.pawns[clip.other]; add(c.otherAt, clip.otherAt || (q ? nm(q.track, q.idx) : null)); }
+    else if (clip.part === 'back') add(c.otherAt, at, c.otherTo, clip.to, c.other);
     else if (c.k === 'tornado') { add(c.at, at); if (clip.back) add(c.otherAt, clip.back, c.otherTo, clip.to, c.other); }
     else if (/^(leave|shout|skull|von)$/.test(c.k)) { add(c.at, at); if (c.to && c.to[0] !== c.at[0]) add(c.to, clip.to); }
     else add(c.at, at, c.to, clip.to, c.me);

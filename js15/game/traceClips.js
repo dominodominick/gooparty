@@ -67,6 +67,10 @@ export function withClips(events, spaceOf) {
       if (e.purpose === 'tornado' && c && c.tornado) { k = pickClip('tornado', 'go', at, {}, { by: e.total }); if (k != null) { give(3, k, { ...more, other: e.wheel.target, to: end(c), back: NAME(c.from) }); continue; } }
       if (e.purpose === 'ufo' && c && c.t === 'ufo') { const from = NAME(events[i + 4].to), there = NAME(events[i + 5].to); k = pickClip('ufo', 'go', from); if (k != null) { give(6, k, { ...more, at: from, other: e.wheel.target, otherAt: there }); continue; } }
     }
+    if (e.t === 'choiceStop') { // 1 vs 1: the two who meet
+      const n = b && b.moment === 'duel.challenge' ? 2 : c && c.moment === 'duel.challenge' ? 3 : 0;
+      if (n) { k = pickClip('duel', 'go', at); if (k != null) { give(n, k, { part: 'go', at, other: events[i + n - 1].cast[0] }); continue; } }
+    }
     if (e.t === 'choiceStop' && b && b.fx === 'crates' && c && c.t === 'move') {
       if (b.safe) { k = pickClip('crates', 'go', null, { win: 1 }, { which: b.picked ? 'B' : 'C' }); const rest = c.path.length - 1; if (k != null) { const first = { ...c, path: c.path.slice(0, 1) }, on = rest > 0 ? { ...c, path: c.path.slice(1), from: { ...c.path[0] }, count: { ...c.count, total: c.count.total - 1 }, dur: null } : null; give(3, k, { part: 'go', split: on ? [first, on] : [first], to: end(first) }); continue; } }
       else { k = pickClip('crates', 'go', null, { win: 0, which: `${b.picked ? 'B' : 'C'}${(b.hit | 0) + 1}` }); if (k != null) { give(3, k, { part: 'go' }); continue; } }

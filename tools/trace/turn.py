@@ -101,6 +101,9 @@ for k, w in who.items():
         if runs and i == runs[-1][1]: runs[-1][1] = end
         else: runs.append([i, end])
     runs = [r for r in runs if r[1] - r[0] > 8]
+    for r in runs:                                                             # (right after a cut, with nothing read that says otherwise: since the cut)
+        c_ = next((j for j in range(r[0], max(0, r[0] - 60), -1) if np.abs(np.array(cam[j][:3]) - np.array(cam[j - 1][:3])).max() > 250), None)
+        if c_ is not None and not any(D[j].get('ghost') for j in range(c_, r[0])): r[0] = c_
     if runs: w['ghost'] = runs
 if amount: J['seen'] = [[i, round(v, 3)] for i, v in sorted(amount.items()) if amount.get(i - 1) != v]; say.append(('see-through players', {k: w.get('ghost') for k, w in who.items()}, J['seen'][:4]))
 smoke = [(i, D[i]['smoke']) for i in range(n) if D[i].get('smoke') is not None]
