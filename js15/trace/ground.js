@@ -45,7 +45,7 @@ export function gameWater(T, island, d) {
     mr001m004: { body: surface(true) }, mr001m004v: { body: surface(false), clear: 'over' },
     mr001m008: { clear: 'add', body: `vec3 q = bump(vec2(-0.7, 0.2) * uv0 + vec2(0.0, 0.8)); vec4 t = texture2D(t8, uv0 + vec2(0.0, -0.012 * frame) + 598.0 * q.xy / 1024.0 / 8.0 / vec2(64.0, 128.0)); vec3 c = t.rgb * raw(paint.rgb); float a = t.a * paint.a * 160.0 / 255.0;` },
     mr001m009: { clear: 'add', body: 'vec4 t = texture2D(t9, uv0 + vec2(0.0, -0.025 * frame)); vec3 c = min(t.rgb + 160.0 / 255.0, 1.0); float a = t.a * paint.a;' },
-    mr001m051: { clear: 'add', body: 'vec4 t = texture2D(t51, vec2(uv0.x + foam.y, uv0.y * foam.x)); vec3 c = t.rgb * 100.0 / 255.0; float a = paint.a;' },
+    mr001m051: { clear: 'add', body: 'vec4 t = texture2D(t51, vec2(uv0.x - foam.y, uv0.y * foam.x + 1.0 - foam.x)); vec3 c = t.rgb * 100.0 / 255.0; float a = paint.a;' },
     mr001m998: { clear: 'less', body: 'vec3 c = paint.aaa * (1.0 - raw(paint.rgb)); float a = 1.0;' },
   };
   const foam = new T.Vector2(1, 0), at = (t, f) => { if (typeof t === 'number') return t; const [K, V] = t; let a = 0, b = K.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (K[m] <= f) a = m; else b = m; } return V[a] + (V[b] - V[a]) * (f - K[a]) / (K[b] - K[a]); };

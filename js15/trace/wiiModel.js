@@ -78,6 +78,25 @@ export function rawTexture(T, name, wrap = [1, 1]) { const t = texture(T, name, 
 /** Colours in models.json are as the Wii shows them; three.js mixes in linear light. */
 const LIT = /^mr001_|^op001_jump|^op001_dice/; // (these have no light painted on: they are lit by the scene)
 
+/** What the game paints over a model by the way it faces: a picture times the model's own, or one added in a colour (in the Wii's own numbers). */
+function shine(T, M, list, lit) {
+  const before = M.onBeforeCompile, key = M.customProgramCacheKey ? M.customProgramCacheKey() : '', pics_ = {};
+  list.forEach(([, t, wrap], k) => { if (DATA.textures[t]) pics_['sheen' + k] = { value: rawTexture(T, t, wrap) }; });
+  const at = (zoom) => (zoom === 2 ? 'vec2(vFace.x, -vFace.y)' : `vec2(${(zoom / 2).toFixed(4)} * vFace.x + ${(zoom / 2).toFixed(4)}, ${(1 - zoom / 2).toFixed(4)} - ${(zoom / 2).toFixed(4)} * vFace.y)`);
+  const step = (how) => list.map(([h, , , zoom, c], k) => (h !== how || !pics_['sheen' + k] ? '' : how === 'times' ? `raw_ = clamp(raw_ * texture2D(sheen${k}, ${at(zoom)}).rgb * ${(c || 2).toFixed(1)}, 0.0, 1.0); ` : `raw_ = clamp(raw_ + texture2D(sheen${k}, ${at(zoom)}).rgb * vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')}), 0.0, 1.0); `)).join('');
+  const wrapIn = (x) => (x ? `{ vec3 raw_ = pow(max(CC, 0.0), vec3(1.0 / 2.2)); ${x} CC = pow(raw_, vec3(2.2)); }` : '');
+  M.onBeforeCompile = (sh, r) => {
+    before.call(M, sh, r); Object.assign(sh.uniforms, pics_);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFace;').replace('#include <project_vertex>', `#include <project_vertex>
+      ${lit ? 'vFace = transformedNormal;' : '#ifdef USE_SKINNING\nvFace = transformedNormal;\n#else\nvFace = normalMatrix * normal;\n#endif'}
+      vFace = normalize(vFace);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFace; ${Object.keys(pics_).map((k) => `uniform sampler2D ${k};`).join(' ')}`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + wrapIn(step('times')).replace(/CC/g, 'diffuseColor.rgb'))
+      .replace('#include <opaque_fragment>', wrapIn(step('plus')).replace(/CC/g, 'outgoingLight') + '\n#include <opaque_fragment>');
+  };
+  M.customProgramCacheKey = () => key + JSON.stringify(list) + lit;
+}
+
 /**
  * A model: { root, bones (by name), pose(clip, frame, weight), alpha(a), show(on), dispose() }.
  * `opts.lit`: lit by the scene's lamps (creatures, springs and dice; the map's own pieces have their light painted on).
@@ -99,7 +118,8 @@ export function makeModel(T, name, opts = {}) {
     if (mats[key]) return mats[key];
     const m = D.mats[mn], side = m.cull === 2 ? T.FrontSide : m.cull === 1 ? T.BackSide : T.DoubleSide;
     const o = { name: mn, side, vertexColors: !!piece.col };
-    if (m.tex[0] && DATA.textures[m.tex[0]]) o.map = texture(T, m.tex[0], m.wrap[0] || [1, 1], slides.has(mn));
+    if (m.tex[0] && DATA.textures[m.tex[0]]) o.map = texture(T, m.tex[0], m.wrap[0] || [1, 1], slides.has(mn) || !!m.st);
+    if (o.map && m.st) { o.map.repeat.set(m.st[0], m.st[1]); o.map.offset.set(-m.st[3] * m.st[0], 1 - m.st[1] + m.st[4] * m.st[1]); }
     if (m.color) o.color = new T.Color(`rgb(${m.color})`);
     const B = m.blend || [0, 4, 5];
     if (B[0]) { o.transparent = true; if (B[2] === 1) o.blending = T.AdditiveBlending; }
@@ -121,6 +141,13 @@ export function makeModel(T, name, opts = {}) {
         M.customProgramCacheKey = () => `second${fade}${two}`;
       }
     }
+    if (o.map && m.blendTo && o.vertexColors) { // the points' colours mix from the mixer's colour to the picture's (the saucer's beam)
+      const c = m.color || [0, 0, 0]; M.color.set(0xffffff); M.map.colorSpace = T.NoColorSpace; M.userData.blendTo = true;
+      M.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = max(dot(normalize(mat3(modelMatrix) * normal), normalize(vec3(-250.0, 1000.0, 750.0))), 0.0);');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <map_fragment>', `vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')}), pic.rgb, vColor.rgb * vLamp), vec3(2.2)); diffuseColor.a *= pic.r * vColor.a;`).replace('#include <color_fragment>', ''); };
+      M.customProgramCacheKey = () => 'blendTo' + c;
+    }
+    if (m.shine && piece.nrm) shine(T, M, m.shine, lit);
     return (mats[key] = M);
   };
   let skeleton = null; const meshes = [];
@@ -159,7 +186,7 @@ export function makeModel(T, name, opts = {}) {
       if (C.srt) for (const key in mats) {
         const s = C.srt[key.replace('+', '')], M = mats[key]; if (!s || !M.map) continue;
         if (s.su !== undefined) M.map.repeat.set(track(s.su, f), track(s.sv, f));
-        if (s.u !== undefined) M.map.offset.set(-track(s.u, f) * M.map.repeat.x, -track(s.v, f) * M.map.repeat.y);
+        if (s.u !== undefined) M.map.offset.set(-track(s.u, f) * M.map.repeat.x, 1 - M.map.repeat.y + track(s.v, f) * M.map.repeat.y);   // (as the console places a picture)
       }
       return api;
     },
@@ -167,7 +194,12 @@ export function makeModel(T, name, opts = {}) {
     face(camera) {
       if (!billboards.length) return;
       root.updateWorldMatrix(true, true); camera.getWorldQuaternion(q);
-      for (const i of billboards) { const o = bones[i]; o.parent.getWorldQuaternion(qp); o.quaternion.copy(qp.invert().multiply(q)); }
+      for (const i of billboards) {
+        const o = bones[i]; o.parent.getWorldQuaternion(qp);
+        if (D.bones[i][11] >= 5) { // (kinds 5 and 6 keep their own upright and turn round it: rays of light)
+          const e = o.matrixWorld.elements, y = new T.Vector3(e[4], e[5], e[6]).normalize(), z = new T.Vector3(0, 0, 1).applyQuaternion(q), x = new T.Vector3().crossVectors(y, z); if (x.lengthSq() < 1e-8) continue; x.normalize(); z.crossVectors(x, y);
+          o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)).premultiply(qp.invert()); continue;
+        } o.quaternion.copy(qp.invert().multiply(q)); }
     },
     /** Every bone where the recording has it: `m` holds 12 numbers a bone (its place in the world), from `at`. */
     bend(names, m, at) {

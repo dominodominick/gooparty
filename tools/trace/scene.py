@@ -123,7 +123,9 @@ def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False, hoo
         for a in pl:
             try:
                 v, cl = mii(r, a, names); s = r.u32(a + 0x5c + 0x18); face = r.u32(a + 0x23c)
-                P[r.u32(a + 0x2dc)] = v + (cl, r.u8(face + 0x159) if good(face) else 0, r.u32(s + 0xcc) if good(s) else 0, r.floats(s + 0x3c, 12) if good(s) else (), r.floats(s + 0x6c, 12) if good(s) else ())
+                num = r.u32(a + 0x2dc); body = r.text(r.u32(s + 0xe8) + r.s32(r.u32(s + 0xe8) + 0x48)) if good(s) else ''
+                if num in P and body == 'pl036': continue                      # (the winner gets a second, better body; the old one stands where it was)
+                P[num] = v + (cl, r.u8(face + 0x159) if good(face) else 0, r.u32(s + 0xcc) if good(s) else 0, r.floats(s + 0x3c, 12) if good(s) else (), r.floats(s + 0x6c, 12) if good(s) else ())
                 nd = v[8]
                 if nd not in out['nodes'] and good(nd): out['nodes'][nd] = (r.u32(nd), r.u32(nd + 4), r.u32(nd + 8)) + r.floats(nd + 0x44, 3)
             except Exception: pass

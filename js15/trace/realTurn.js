@@ -26,7 +26,7 @@ export async function loadRealTurn(id, base = 'assets/board-game-island/') {
   const [S, turn] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`))]); turn.ground = S.ground; return turn;
 }
 const PANEL = [['#1f7fe0', '#58b4f7', '#0d4a90'], ['#d92b2e', '#f57a72', '#8c1418'], ['#23a13a', '#6fd47a', '#0f6121'], ['#f98f0c', '#ffb52e', '#9a5406']];   // (the panel and its ink take the colour of whoever's turn it is)
-const TITLES = { 'b78c13e8': 'Challenge!', 'a74fbce9': 'Doubles!' };             // (ours, for the game's picture of that name)
+const TITLES = { 'b78c13e8': 'Challenge!', 'a74fbce9': 'Doubles!', '1217f961': 'Surprise!', '79da5c04': 'Final challenge!' };             // (ours, for the game's picture of that name)
 
 export class RealTurn {
   constructor(scene, data) {
@@ -45,9 +45,10 @@ export class RealTurn {
     for (const t of data.things) {
       if (inMap.has(t.m) && !t.c && !/m001_36/.test(t.m)) continue;                    // (part of the island already)
       const m = makeModel(T, t.m); if (!m) continue;
+      if (/^op001_dice2/.test(t.m)) this.faceDie(m, (data.sides || []).find((q) => q.on[0] <= t.on[0][0] && q.on[1] >= t.on[0][1]));
       if (/^op001_dice0/.test(t.m)) diceLook(T, m, (n) => rawTexture(T, n, /[^b]a$/.test(n) ? [2, 2] : [1, 1]));
       own.add(t.m); m.root.matrixAutoUpdate = false; (t.flat ? this.flat : this.world).add(m.root);
-      this.things.push({ ...t, model: m, mats: f32(t.m12), at: 0, seen: -1 });
+      this.things.push({ ...t, model: m, mats: f32(t.m12) });
     }
     scene.board.island.traverse((o) => { if (own.has(o.name) || (o.isMesh && o.parent && own.has(o.parent.name))) hide(o); });
     this.ground = data.ground ? gameGround(T, scene.board.island, data.ground) : null; this.water = data.ground ? gameWater(T, scene.board.island, data.ground) : null;
@@ -90,15 +91,16 @@ export class RealTurn {
       this.face(w.pawn, w.w.face[i]);
     }
     for (const t of this.things) {
-      let on = false, k = 0; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; k += i - a; break; } k += b - a; }
-      if (t.flat) t.model.root.visible = on; else t.model.root.visible = true; // (off the picture: it stays as it was last seen)
-      if (!t.flat && !on) { if (/m001_35/.test(t.m)) t.model.root.visible = false; if (t.seen >= 0) continue; k = 0; }
-      t.seen = i; const a = t.mats, o = a.length > 12 ? k * 12 : 0;
+      let on = false, k = 0, last = -1; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; k += i - a; break; } if (i >= b) last = k + b - a - 1; else break; k += b - a; }
+      // (off the picture the game leaves a piece out; a hole of a few frames is only a moment that could not be read)
+      t.model.root.visible = on || (last >= 0 && i - t.on.filter(([, b]) => b <= i).at(-1)[1] < 4 && i < t.on.at(-1)[1]);
+      if (!on) k = Math.max(0, last);
+      const a = t.mats, o = a.length > 12 ? k * 12 : 0;
       t.model.root.matrix.set(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8], a[o + 9], a[o + 10], a[o + 11], 0, 0, 0, 1); t.model.root.matrixWorldNeedsUpdate = true;
       if (t.c) t.model.pose(t.c[k][0], t.c[k][1]); else t.model.pose(null, 0);
       const R = this.d.rig; if (R && R.m === t.m && i >= R.on[0] && i < R.on[1]) t.model.bend(R.bones, this.rig ||= f32(R.m12), (i - R.on[0]) * R.bones.length * 12);   // (bones the game moved itself)
     }
-    const c = this.cam, o = i * 9, v = s.camera; v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); v.lookAt(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); v.updateMatrixWorld();
+    const c = this.cam, o = i * 9, v = s.camera, fov = this.d.fov ? this.d.fov[i] : 50; if (v.fov !== fov) { v.fov = fov; v.updateProjectionMatrix(); } v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); v.lookAt(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); v.updateMatrixWorld();
     for (const t of this.things) if (!t.flat) t.model.face(v);
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
@@ -107,6 +109,15 @@ export class RealTurn {
     void T;
   }
 
+  /** The die that picks a player: on each side the Mii the recording has there, on their colour. */
+  faceDie(m, d) {
+    if (!d) return; const T = this.T;
+    for (const o of m.meshes) {
+      const k = /mr001m220b(\d)/.exec(o.material.name); if (!k) continue; const slot = d.who[k[1] - 1], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 128;
+      g.fillStyle = PLAYER_COLORS[slot].hex; g.fillRect(0, 0, 128, 128); const f = this.faceOf(slot); if (f) g.drawImage(f, 10, 10, 108, 108);
+      const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.flipY = false; o.material = o.material.clone(); o.material.map = t;
+    }
+  }
   /** The clouds: two layers of one picture, both turning slowly about its middle (a straight line between the angles read here and there). */
   turnClouds(i) {
     const K = this.d.clouds; let k = 0; while (k < K.length - 2 && K[k + 1][0] <= i) k++;
@@ -130,9 +141,10 @@ export class RealTurn {
     if (u.left[i] || u.order[i] || u.map[i]) this.panels(g, { left: u.left[i], order: u.order[i], map: u.map[i] }, i, font);
     const whose = (at) => (this.d.turnOf.filter(([f]) => f <= at).at(-1) || [0, 0])[1];
     const nm = u.name[i]; if (nm) { const slot = whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
-    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), '#2b63c9', '#fff', 0.55);
+    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : '#2b63c9', '#fff', 0.62);
     const N = u.num[i]; if (N) for (const r of N) text(String(r[5]), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : '#2b63c9');
-    const S = u.sign[i]; if (S) { let f0 = i; while (u.sign[f0 - 1]) f0--; const k = Math.min(1, (i - f0) / 14); g.save(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; const P = [[566, 356], [628, 414], [768, 280]], L = [Math.hypot(62, 58), Math.hypot(140, 134)]; let left = (L[0] + L[1]) * k; const Q = [P[0]]; for (let j = 0; j < 2 && left > 0; j++) { const z = Math.min(1, left / L[j]); Q.push([P[j][0] + (P[j + 1][0] - P[j][0]) * z, P[j][1] + (P[j + 1][1] - P[j][1]) * z]); left -= L[j]; } for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); Q.forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
+    // the tick: ours, uncovered as far as the game had drawn its own
+    const S = u.sign[i]; if (S) { g.save(); g.beginPath(); g.rect(X(S[0]) - 4, Y(S[1]) - 4, X(S[2]) - X(S[0]) + 8, Y(S[3]) - Y(S[1]) + 8); g.clip(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); [[566, 356], [628, 414], [768, 280]].forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
     if (black) { g.fillStyle = `rgba(${black[1]},${black[2]},${black[3]},${black[0]})`; g.fillRect(0, 0, 1280, 720); }
   }
 

@@ -27,23 +27,27 @@ for p in A[4:]:
         elif d and not D[len(F) - 1].get('ui'): D[len(F) - 1] = d            # (the same moment, its drawing read the second time)
         prev = key
     for n, j in q['pics'].items(): PIC[n] = j
+def slot_of(mat):
+    r, g_, b = mat >> 24 & 255, mat >> 16 & 255, mat >> 8 & 255
+    return min(range(4), key=lambda k: sum((p - q) ** 2 for p, q in zip((r, g_, b), ((0, 140, 255), (255, 56, 60), (16, 189, 13), (255, 155, 8))[k])))
 n = len(F); S = [f[0] for f in F]; ix = {f: i for i, f in enumerate(S)}; say = []
 J = dict(n=n, first=S[0], src=S)
 
 # --- the Miis, the camera
 names = sorted({c[0] for f in F for v in f[3].values() for c in v[12]}); who = {}
-for k in sorted(F[0][3]):
-    V = []; 
-    for f in F: V.append(f[3].get(k) or V[-1])
+for k in sorted({k for f in F for k in f[3]}):
+    V = [f[3].get(k) for f in F]; V = [v or next((V[j] for j in [*range(i, -1, -1), *range(i, n)] if V[j]), None) for i, v in enumerate(V)]
     V = [v if len(v[15]) == 12 else None for v in V]
     for i, v in enumerate(V):
         if v is None: V[i] = V[i - 1] if i else next(w for w in V if w)
     who[k] = dict(m=b64([v[15] for v in V]), face=[int(v[13]) for v in V], c=[[[names.index(c[0]), c[1], c[2]] for c in v[12]] for v in V], state=[v[7] for v in V], steps=[v[10] for v in V])
 cam = []; nocam = 0
 for f in F:
-    if 0 in f[2]: cam.append(f[2][0][:9])
+    if 0 in f[2]: cam.append(f[2][0][:10])
     else: cam.append(cam[-1] if cam else None); nocam += 1
 cam = [c or next(x for x in cam if x) for c in cam]
+fov = [D[i].get('fov') for i in range(n)]; fov = [v if v and 10 < v < 90 else next((fov[j] for j in [*range(i, -1, -1), *range(i, n)] if fov[j] and 10 < fov[j] < 90), 50) for i, v in enumerate(fov)]; cam = [c[:9] for c in cam]
+if max(fov) - min(fov) > 0.1: J['fov'] = fov; say.append(('the camera zooms', min(fov), max(fov)))
 J.update(clips=names, cam=b64(cam), who=who)
 
 # --- everything that moves
@@ -110,7 +114,7 @@ for i in range(n):
 # --- straight from the recording: the bones of what the game bends itself (the vine, while someone hangs on it)
 if REC:
     import wft
-    from scene import BASE
+    from scene import BASE, good
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'wii')); from mdl0 import mdl0
     hang = dict(ix)
     addr = {}
@@ -123,13 +127,31 @@ if REC:
                 if f.number in hang:
                     r = f.ram
                     for a in addr:
+                        if not good(r.u32(a + 0xe8)) or r.bytes(r.u32(a + 0xe8), 4) != b'MDL0': continue
                         M_ = r.u32(a + 0xe8); w = r.u32(a + 0xec); q_ = 0 if M_ < 0x90000000 else 1; o_ = M_ - BASE[q_][1]
                         B = getattr(sys, '_vine', None) or mdl0(bytes(r.mem[q_][o_:o_ + 0x60000]), 0)['bones']; sys._vine = B
                         got[hang[f.number]] = np.array([r.floats(w + 48 * b['mtx'], 12) for b in B], '<f4')
                 if f.number > last: break
+    # the die with players' faces: whose face is on which side (+x, -x, +y, -y, +z, -z), by the colour behind it
+    J['sides'] = []; face = [t for t in things if t['m'].startswith('op001_dice2') and t['flat']]
+    for t in face:
+        import ui, fx, struct
+        i0, i1 = t['on'][0][0], t['on'][-1][1]; side = {}
+        def hook(s, b, at_, c_, z_, o, ram, out_):
+            bp = s['bp']; xf = s['xf']; g_ = bp[0x88]
+            if xf[0x1026] != 1 or abs(fx.fl(xf[0x1020]) - 0.00234) > 2e-5 or (g_ & 1023, g_ >> 10 & 1023, g_ >> 20 & 15) != (63, 63, 5): return
+            f = o & 7; _, pos, col = ui.layout(s['lo'], s['hi'], s['vat'], f); m_ = s['lo'] >> 9 & 3; t_ = s['vat'][0][f] >> 1 & 7; sc = 1 if t_ == 4 else 1 / (1 << (s['vat'][0][f] >> 4 & 31))
+            if m_ < 2: return
+            j = b[at_ + pos] if m_ == 2 else struct.unpack_from('>H', b, at_ + pos)[0]; v = [q * sc for q in struct.unpack('>3' + ui.CHARS[t_], ram.bytes(s['base'][0] + j * s['stride'][0], 3 * ui.SIZES[t_]))]; k_ = int(np.argmax(np.abs(v)))
+            r_, g2, b2 = map(int, fx.picture(ram, (bp[0x94] & 0xFFFFFF) << 5, 5, 64, 64)[2, 2, :3]); side[2 * k_ + (v[k_] < 0)] = slot_of(r_ << 24 | g2 << 16 | b2 << 8)
+        for p in REC:
+            if len(side) == 6: break
+            for f, _ in ui.flat_draws(p, S[i0], S[i1 - 1], hook):
+                if len(side) == 6: break
+        J['sides'].append(dict(on=[i0, i1], who=[side.get(k, 0) for k in range(6)])); say.append((t['m'], 'sides', side))
     if got:
         still = got[min(got)]; moves = [i for i in sorted(got) if np.abs(got[i] - still).max() > 0.01]
-        if moves: a, b = max(0, min(moves) - 1), max(moves) + 1; J['rig'] = dict(m='m001_20', on=[a, b], bones=[b_['name'] for b_ in sys._vine], m12=b64(np.array([got[min(got, key=lambda q: abs(q - i))] for i in range(a, b)]))); say.append(('the vine moves on frames', a, b))
+        if moves: a, b = max(0, min(moves) - 1), max(moves) + 1; J['rig'] = dict(m='m001_20', on=[a, b], bones=[b_[0] for b_ in models['models']['m001_20']['bones']], m12=b64(np.array([got[min(got, key=lambda q: abs(q - i))] for i in range(a, b)]))); say.append(('the vine moves on frames', a, b))
 
 
 # --- effects, and the glow behind a bonus die
@@ -206,7 +228,7 @@ for i in range(n):
         k, strength = q[3], (q[3][0] >> 12 & 0xFF) / 255; dc = q[6][0] & 15
         if q[0] == 18426432 or q[6][1] == 0x08FF90: continue                                   # (the soft copy the game lays over every frame)
         if dc == 8 and k[0] & 0x7FF == 0 and k[1] & 0x7FFFFF == 0: mix[i] = strength
-        elif strength: black[i] = max(black.get(i, (0,))[0], strength), (k[0] & 255, k[1] >> 12 & 255, k[1] & 255)
+        elif strength and q[6] == (0xFFFF, 0xFFE0): black[i] = max(black.get(i, (0,))[0], strength), (k[0] & 255, k[1] >> 12 & 255, k[1] & 255)
 def fillin(d, get, put):
     k = sorted(d)
     for a, b in zip(k, k[1:]):
@@ -221,9 +243,6 @@ J['black'] = {i: [round(v, 4), *c_] for i, (v, c_) in black.items()}
 
 # --- what is written on the screen: [x0, y0, x1, y1, see-through ...]
 U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box')}; other = collections.defaultdict(list)
-def slot_of(mat):
-    r, g_, b = mat >> 24 & 255, mat >> 16 & 255, mat >> 8 & 255
-    return min(range(4), key=lambda k: sum((p - q) ** 2 for p, q in zip((r, g_, b), ((0, 140, 255), (255, 56, 60), (16, 189, 13), (255, 155, 8))[k])))
 turnof = []; orders = []; left = []; titles = collections.OrderedDict(); used = -1
 for i in range(n):
     L = [u for u in D[i].get('ui', []) if u[5] > 0]
@@ -242,7 +261,7 @@ for i in range(n):
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] > 240 and u[6] and 5 < r[2] - r[0] < 18: U['marks'].setdefault(i, []).append([round((r[0] + r[2]) / 2, 1), round((r[1] + r[3]) / 2, 1), slot_of(u[10])])
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] < 110 and u[6] and u[5] == 255 and u[9] == 561146: dots.append((r[0], r[2] - r[0], slot_of(u[10])))
         elif (w, h_) == (32, 32) and r[0] > 440 and r[1] < 110: a = U['order'].setdefault(i, [r[0], r[1], r[2], r[3]]); U['order'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3])]
-        elif w >= 400 and h_ < 200: U['title'][i] = [*X, u[4]]; titles.setdefault(u[4], [i, w, h_])
+        elif w >= 400 and h_ < 128 and u[6]: U['title'][i] = [*X, u[4]]; titles.setdefault(u[4], [i, w, h_])
         elif (w, h_) == (22, 22): a = U['sign'].setdefault(i, []); a.append([*[round(v, 1) for v in r], u[5], u[6] is None])
         elif (w, h_) == (30, 30): a = U['box'].setdefault(i, [*X]); U['box'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3]), max(a[4], u[5])]
         elif r[2] - r[0] < 600 and (w, h_) != (640, 480) and u[6] and r[0] < 640 and r[2] > 0 and r[1] < 480: other[(u[4], w, h_)].append((i, r, u[5]))
