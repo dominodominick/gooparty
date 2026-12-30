@@ -8,3 +8,6 @@ Records everything the recompiled game holds and draws, so a new question needs 
 
 On the PC: `bgi-trace-build.bat` once, then `bgi-trace-run.bat`. Recordings go to `D:\trace\<date>\`; the older text log goes to `D:\trace\bgi-trace_<date>.log`.
 Files are about 220 MB each and can each be read by themselves. `index.csv` says which file holds which frame.
+
+`dev.h` and `dev_menu.h`: the dev menu that opens next to the game. It picks what every die lands on, switches the game's
+own debug mode on (bit 0x08000000 of the flags at 0x802f5d4c), and pauses the recording. Minigames are skipped unless it says otherwise.

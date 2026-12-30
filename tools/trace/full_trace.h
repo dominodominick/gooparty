@@ -105,6 +105,7 @@ struct Item {                        // what the game's threads hand over
     double time = 0;
     uint64_t drawn = 0;
     uint32_t ring_from = 0, ring_to = 0;
+    bool restart = false;            // (all of memory, after a pause: starts a new file)
     std::vector<uint32_t> pages;
     std::vector<uint8_t> data, commands, sound;
     std::string events;
@@ -135,10 +136,13 @@ struct State {
     std::vector<uint8_t> shadow[kRegionCount];
     std::vector<uint8_t> last_picture;
     std::atomic<uint64_t> file_bytes{0}, total_bytes{0}, waits{0};
-    std::atomic<bool> disk_full{false}, new_file_coming{false};
+    std::atomic<bool> disk_full{false}, new_file_coming{false}, paused{false}, registers_wanted{false};
 };
 inline State& state() { static State* s = new State; return *s; } // (never destroyed: threads outlive main)
 inline bool on() { return state().on.load(std::memory_order_relaxed); }
+inline bool recording() { return on() && !state().paused.load(std::memory_order_relaxed); }
+/** (Set when a new file begins: it needs the graphics registers near its start.) */
+inline bool wants_registers() { return state().registers_wanted.exchange(false); }
 
 inline void push_u32(std::vector<uint8_t>& v, uint32_t x) { size_t n = v.size(); v.resize(n + 4); std::memcpy(v.data() + n, &x, 4); }
 
@@ -229,9 +233,10 @@ inline void differ() {
                 push_u32(heads, it.pages[i]); push_u32(heads, static_cast<uint32_t>(mask)); push_u32(heads, static_cast<uint32_t>(mask >> 32));
             }
             // a new file: all of memory as it is now, after this frame's changes
-            const bool fresh = first || (!s.new_file_coming && s.file_bytes.load() >= s.file_limit);
+            const bool fresh = first || it.restart || (!s.new_file_coming && s.file_bytes.load() >= s.file_limit);
             if (fresh) {
                 s.new_file_coming = true;
+                s.registers_wanted = true;
                 send(0, it.frame, {});
                 s.last_picture.clear();
                 send_key(it.frame);
@@ -402,10 +407,13 @@ inline void hand_over(Item it) {
     s.items_ready.notify_one();
 }
 
-/** Once every video frame, on the game's own thread: what was written since the last. */
-inline uint32_t frame_end(uint64_t drawn) {
+/** Once every video frame, on the game's own thread: what was written since the last. (wanted false: a pause. Frames are
+ *  still counted, so the numbers and the clock stay true, and recording starts again in a new file.) */
+inline uint32_t frame_end(uint64_t drawn, bool wanted = true) {
     State& s = state();
     if (!on()) return 0;
+    if (s.paused && !wanted) { ++s.frame; return 0; }
+    const bool restart = s.paused.exchange(!wanted);
     Item it;
     {
         std::lock_guard<std::mutex> hold(s.current_lock);
@@ -417,7 +425,8 @@ inline uint32_t frame_end(uint64_t drawn) {
     it.time = std::chrono::duration<double>(std::chrono::steady_clock::now() - s.start).count();
     static size_t usual = size_t{4} << 20;
     it.data.reserve(usual + usual / 4);
-    if (it.frame == 1) {
+    it.restart = restart;
+    if (it.frame == 1 || restart) {
 #ifdef _WIN32
         ResetWriteWatch(s.memory, kRegions[4].base + kRegions[4].size); // (first, so whatever is written during the copy comes with the next frame)
 #endif
@@ -447,20 +456,20 @@ inline uint32_t frame_end(uint64_t drawn) {
 }
 
 inline void commands(const uint8_t* data, size_t size) {
-    if (!on()) return;
+    if (!recording()) return;
     State& s = state();
     std::lock_guard<std::mutex> hold(s.current_lock);
     s.current.commands.insert(s.current.commands.end(), data, data + size);
 }
 inline void command_ring(uint32_t from, uint32_t to) {
-    if (!on()) return;
+    if (!recording()) return;
     State& s = state();
     std::lock_guard<std::mutex> hold(s.current_lock);
     s.current.ring_from = from; s.current.ring_to = to;
 }
 /** source: 0 the console's stereo output, 1 + n the speaker of remote n. */
 inline void sound(uint32_t source, const int16_t* samples, size_t values, uint32_t rate) {
-    if (!on() || !values) return;
+    if (!recording() || !values) return;
     State& s = state();
     std::lock_guard<std::mutex> hold(s.current_lock);
     std::vector<uint8_t>& v = s.current.sound;
@@ -470,7 +479,7 @@ inline void sound(uint32_t source, const int16_t* samples, size_t values, uint32
     std::memcpy(v.data() + n, samples, values * 2);
 }
 inline void event(const char* format, ...) {
-    if (!on()) return;
+    if (!recording()) return;
     char line[700];
     va_list a; va_start(a, format); std::vsnprintf(line, sizeof line, format, a); va_end(a);
     State& s = state();
@@ -509,7 +518,7 @@ inline std::string status() {
     if (s.disk_full) std::snprintf(text, sizeof text, " | TRACE STOPPED: the disk is full (%.1f GB saved)", gb);
     else {
         size_t waiting; { std::lock_guard<std::mutex> hold(s.lock); waiting = s.waiting; }
-        std::snprintf(text, sizeof text, " | RECORDING %.2f GB, %.0f MB waiting", gb, static_cast<double>(waiting) / 1e6);
+        std::snprintf(text, sizeof text, " | %s %.2f GB, %.0f MB waiting", s.paused ? "NOT RECORDING," : "RECORDING", gb, static_cast<double>(waiting) / 1e6);
     }
     return text;
 }
