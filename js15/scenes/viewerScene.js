@@ -1,14 +1,11 @@
 // Island viewer: the board exactly as the game draws it (same scene, same props, same tiles), with no game running.
 // Drag to turn, scroll to zoom, right-drag (or shift-drag) to slide. Buttons jump to each place and play the set pieces.
-import { replay } from './replay.js';
-import { recordingMs } from '../game/recPick.js';
-import { direct } from './director.js';
 import { app } from '../app.js';
-import { BoardScene } from './boardScene.js';
+import { BoardScene } from '../board/boardScene.js';
+import { FILMS } from '../board/filmIndex.js';
 import { rootTravels } from '../world/clipTable.js';
-import { INTRO_MS, ROUND_MS } from '../game/startTimings.js';
-import { ISLAND, VOLCANO, LABELS } from '../game/boardData.js';
-import { DUR, walkForward, walkBack } from '../game/boardGame.js';
+import { ISLAND } from '../game/boardData.js';
+import { ms, stepFrames, LAND } from '../game/boardGame.js';
 import { stopOfSpace, VOLCANO_OFFSET, terrainHeight } from '../game/boardLayout.js';
 import { makeFigure, fitFFLHead } from '../world/miiPawn.js';
 import { shadeLikeFace } from '../world/wpMii.js';
@@ -155,140 +152,37 @@ export class ViewerScene extends BoardScene {
     o.yaw = best.yaw; o.pitch = best.pitch;
   }
 
-  /**
-   * A preview of every moment, for the sequence editor: the set pieces above where there is one, else the game's own
-   * event played on the board (a space's note, a turn starting, a round, a minigame, the win, a walk).
-   */
-  makeMomentDemos(list, { at, walk, move, put }) {
-    const named = (n) => (list.find(([x]) => x === n) || [])[1];
-    const game = (ev) => () => { this.queue.unshift(ev); this.startNext(); const a = this.anim; this.anim = null; return a || { t: 0, dur: 1 }; }; // (the game's own event, as a game plays it)
-    const W = new Set(['plus4', 'plus5', 'plus6', 'ufo', 'tornado', 'skull', 'shout']); // (they look around: something is about to happen)
-    const out = {
-      'note.fireball': named('Dragon fireball'), 'move.knock': named('Dragon fireball'), 'smash.dragon': named('Smash dragon wall'),
-      'note.crates': named('Crates: wrong pick'), 'move.swim': named('Crates: wrong pick'),
-      'note.pit': named('Spike ball chase'), 'spike.shock': named('Spike ball chase'), 'move.fast': named('Spike ball chase'), 'note.spikeCount': named('Spike ball chase'),
-      'smash.spike': named('Spike statue passed'), 'smash.final': named('Summit: gate kicked open (win)'), 'note.finalFail': named('Summit: missed'),
-      'move.spring.blue': named('Blue spring (+5)'), 'move.spring.red': named('Red spring (-4)'), 'move.spring.green': named('1 vs Rest won: green spring'),
-      'move.swing': named('Vine swing (4, then walk 2)'), 'move.fly.tornado': named('Tornado (back 5)'), 'move.fly.statue.blue': named('Blue statue throw'),
-      'move.fly.statue.red': named('Red statue throw'), 'move.drop': named('Volcano push'), 'move.fly.meteor': named('Meteor knockback (chain)'),
-      'ufo.up': named('UFO swap'), 'ufo.down': named('UFO swap'), 'eruption': named('Volcano erupts'),
-      'move.walk': () => { at(1); this.demo.push(move(walk(1, 4, 'walk'))); },
-      'turn.start': () => { at(1); this.demo.push(game({ t: 'turnStart', slot: 0, dur: DUR.turnIntro })); },
-      'round.start': () => { at(1); put(1, 1); put(2, 2); put(3, 3); this.demo.push(game({ t: 'roundStart', round: 2, order: [0, 1, 2, 3], dur: ROUND_MS })); },
-      'minigame.duel': () => { const s = stopOf('mg11'); at(s); put(1, s - 3); this.demo.push(game({ t: 'minigame', kind: 'duel', slot: 0, opp: 1, dur: DUR.minigame })); },
-      'duel.challenge': () => { const s = stopOf('mg11'); at(s); put(1, s - 3); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs 1! {0} challenges {1}', cast: [1], moment: 'duel.challenge', dur: DUR.banner })); },
-      'duel.result': () => { const s = stopOf('mg11'); at(s); put(1, s - 3); this.demo.push(game({ t: 'space', slot: 0, text: '{0} wins! +7, and {1} goes back 7', cast: [1], moment: 'duel.result', recKey: 'mg.won', recSlot: 0, dur: recordingMs('mg.won', `I${s}`, null, DUR.banner) })); },
-      'rest.win': () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '{0} wins! +7', moment: 'rest.win', recKey: 'mg.won', recSlot: 0, dur: recordingMs('mg.won', `I${s}`, null, DUR.banner) })); },
-      'rest.lose': () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'The rest win. Nothing happens.', moment: 'rest.lose', recKey: 'mg.lost', recSlot: 0, dur: recordingMs('mg.lost', `I${s}`, null, DUR.banner) })); },
-      'pass.volcanoOrNot': () => { const s = stopOf('volcanoOrNot'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'You dodge the volcano!', moment: 'pass.volcanoOrNot', dur: DUR.banner }), move(walk(s, 2, 'walk'))); },
-      'pass.spike': () => { const s = stopOf('spike'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'You get past the spike ball!', moment: 'pass.spike', dur: DUR.banner }), move(walk(s, 2, 'walk'))); },
-      'game.start': () => { at(0); put(1, 0); put(2, 0); put(3, 0); this.demo.push(game({ t: 'intro', order: [0, 1, 2, 3], dur: INTRO_MS }), game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], dur: ROUND_MS })); },
-      'move.spring.green.back': () => { const s = stopOf('mg11') + 4; at(s); this.demo.push(move({ t: 'move', slot: 0, mode: 'spring', spring: 'green', path: walkBack({ track: 'island', idx: s }, 7).path, count: { total: 7, dir: 'back' }, dur: DUR.spring })); },
-      'minigame.rest': () => { const s = stopOf('mgRest'); at(s); put(1, s - 2); put(2, s - 5); put(3, s + 3); this.demo.push(game({ t: 'minigame', kind: 'rest', slot: 0, dur: DUR.minigame })); },
-      'win': () => { const s = stopOf('final'); at(s); put(1, s - 4); put(2, s - 9); put(3, s - 14); this.demo.push(game({ t: 'win', slot: 0, dur: 3000 })); },
-    };
-    // landing on each kind of space: its note, as the game shows it
-    for (const type of new Set([...ISLAND.map((n) => n.type), 'shout', 'exit'])) {
-      out[`note@${type}`] = () => {
-        let p;
-        const vi = VOLCANO.findIndex((n) => n.type === type);
-        if (vi >= 0 && stopOf(type) < 0) { p = at(1); const q = this.pos.volcano[vi]; Object.assign(p, { track: 'volcano', idx: vi, x: q.x, y: q.y + 0.05, z: q.z }); this.place(p); this.lookAt({ p: q, dist: 26, pitch: 0.5 }); }
-        else p = at(Math.max(0, stopOf(type)));
-        const ev = { t: 'space', slot: 0, text: `${LABELS[type] || type}`, dur: W.has(type) ? DUR.wonder : DUR.banner };
-        if (W.has(type)) ev.wonder = [0];
-        if (type === 'mg11') { put(1, Math.max(1, stopOf(type) - 3)); ev.cast = [1]; ev.text = '1 vs 1! {0} challenges {1}'; } // (the Miis in it, as a game has them)
-        if (type === 'mgRest') { const s = stopOf(type); put(1, s - 2); put(2, s - 5); put(3, s + 3); }
-        if (type === 'ufo') { put(1, stopOf(type) + 6); ev.wonder = [0, 1]; ev.cast = [1]; }
-        if (type === 'tornado') put(1, stopOf(type) + 3);
-        this.demo.push(game(ev));
-      };
-    }
-    void put;
-    return out;
-  }
-
-  /** The sequence studio (studioScene.js): its own screen, on a moment (or the last one open). */
-  openSequenceEditor(key = null) {
-    if (this.gallery) this.closeGallery(true);
-    if (app.openStudio) app.openStudio(key);
-  }
-
-  // ---------------------------------------------------------------- the set pieces
+  /** Every recorded moment of the game, by itself: [label, play]. Each plays on the space it was recorded on. */
   demos() {
-    const at = (idx) => { const p = this.pawns[0], q = this.pos.island[idx]; this.fx.unhide(p); this.fx.unbreak(); this.fx.active = null; if (this.fx.restoreCrates) this.fx.restoreCrates(); for (const o of Object.values(this.pawns)) { o.rollClip = null; o.cheer = null; o.wonder = false; } /* (nothing left over from the last one) */ this.camSlot = 0; for (const o of Object.values(this.pawns)) if (o !== p) o.group.visible = false; Object.assign(p, { track: 'island', idx, x: q.x, y: q.y + 0.05, z: q.z, scale: 1, across: false, fx: null }); p.group.visible = true; this.place(p); if (!(this.slow < 1)) { this.lookAt({ p: q, dist: 32, pitch: 0.45 }); this.follow = true; } return p; }; // (in slow motion the camera stays where you put it)
-    const walk = (from, n, mode = 'fast', extra = {}) => { const path = []; const step = n > 0 ? 1 : -1; for (let i = 1; i <= Math.abs(n); i++) path.push({ track: 'island', idx: from + i * step }); return { t: 'move', slot: 0, mode, path, dur: Math.abs(n) * (mode === 'fast' ? 190 : 340) + 350 + DUR.cross, ...extra }; };
-    const move = (ev) => () => { const a = this.wrapMove(ev, this.beginMove(ev)); if (a) a.ev = ev; return a; };
-    const throwBy = (s, color) => { const n = ISLAND[s].arg, w = (color === 'blue' ? walkForward : walkBack)({ track: 'island', idx: s }, n);
-      return { t: 'move', slot: 0, mode: 'fly', statue: color, path: w.path, count: { total: n, dir: color === 'blue' ? 'fwd' : 'back' }, dur: DUR.statueThrow }; };
-    const spring = (slot, from, n, color) => { const path = []; const st = n > 0 ? 1 : -1; for (let i = 1; i <= Math.abs(n); i++) path.push({ track: 'island', idx: from + i * st }); return { t: 'move', slot, mode: 'spring', spring: color, path, count: { total: Math.abs(n), dir: n > 0 ? 'fwd' : 'back' }, dur: DUR.spring }; };
-    const look = (...slots) => () => { for (const s of slots) if (this.pawns[s]) this.pawns[s].wonder = true; return { t: 0, dur: DUR.wonder, ev: { t: 'space', slot: slots[0], wonder: slots, dur: DUR.wonder } }; }; // ("what is about to happen?" while the banner shows, as in a game)
-    const rolling = (slot, ms = 1800) => () => { this.fx.begin(slot); this.holdRoll(slot); return { t: 0, dur: ms, end: () => { if (this.pawns[slot]) this.pawns[slot].rollClip = null; if (this.recHold) { if (this.camHold === this.recHold.cam) this.camHold = null; this.recHold = null; } } }; }; // (the real game's roll there: its recording)
-    const tag = (a, ev) => { if (a) a.ev = ev; return a; }; // (which moment a set piece is: its recording plays over it)
-    const done = () => () => { this.fx.release(); this.camHold = null; return { t: 0, dur: 0 }; };
-    const game = (ev) => () => { this.queue.unshift(ev); this.startNext(); const a = this.anim; this.anim = null; return a || { t: 0, dur: 1 }; }; // (the game's own event, as a game plays it)
-    const put = (slot, idx) => { const p = this.pawns[slot], q = this.pos.island[idx]; Object.assign(p, { track: 'island', idx, x: q.x, y: q.y + 0.05, z: q.z, scale: 1, across: false, fx: null }); p.group.visible = true; this.place(p); return p; };
-    const list = [
-      ['Vine swing (4, then walk 2)', () => { const v = stopOf('vine'); at(v); this.fx.begin(0); this.demo.push(() => ({ t: 0, dur: 3600 }), move({ ...walk(v, 6, 'walk', { swing: 4 }), dur: 6 * DUR.walkStep + 350 + DUR.swing + DUR.vinePause })); }], // (swinging while the die rolls, then the real game's let-go, landing, cheer and run)
-      ['Crates: hop across', () => { const s = stopOf('crates'), p = at(s); this.fx.begin(0);
-        this.demo.push(() => { this.fx.playNote({ fx: 'crates', picked: 0, safe: true }, p); return { t: 0, dur: 700 }; }, move({ ...walk(s, 2, 'walk'), dur: 2 * DUR.walkStep + 350 + DUR.cratesCross })); }], // rolled 4 on the vine, 2 spaces left to walk
-      ['Dragon fireball', () => { const s = stopOf('dragon'), p = at(s); this.demo.push(rolling(0), look(0), () => tag(this.fx.playNote({ fx: 'fireball', dur: DUR.fire }, p), { t: 'space', slot: 0, fx: 'fireball', dur: DUR.fire }), move({ t: 'move', slot: 0, mode: 'knock', path: [{ track: 'island', idx: s - 1 }], count: { total: 1, dir: 'back' }, dur: DUR.knock }), done()); }],
-      ['Smash dragon wall', () => { const s = stopOf('dragon'), p = at(s); this.demo.push(rolling(0), () => tag(this.fx.brokenAnim({ challenge: 'dragon', slot: 0, dur: DUR.wall }, p), { t: 'broken', challenge: 'dragon', slot: 0, dur: DUR.wall }), move(walk(s, 3, 'walk')), done()); }], // rolled 4 or more: punches, cheer, walks on
-      ['Blue statue throw', () => { const s = stopOf('statueBlue'); at(s); this.demo.push(move(throwBy(s, 'blue'))); }],
-      ['Red statue throw', () => { const s = stopOf('statueRed'); at(s); this.demo.push(move(throwBy(s, 'red'))); }],
-      ['Tornado (back 5)', () => { const s = stopOf('tornado') + 3; at(s); const w = walkBack({ track: 'island', idx: s }, 5); this.demo.push(look(0), move({ t: 'move', slot: 0, mode: 'fly', tornado: true, follow: true, path: w.path, count: { total: 5, dir: 'back' }, dur: DUR.tornado })); }], // a player a little past the tornado space is blown back 5
-      ['T-Rex (space 33)', () => { const s = stopOf('dino'); at(s); const w = walkBack({ track: 'island', idx: s }, ISLAND[s].arg); this.demo.push(look(0), move({ t: 'move', slot: 0, mode: 'fly', dino: 'trex', path: w.path, count: { total: ISLAND[s].arg, dir: 'back' }, dur: 8000 })); }],
-      ['Pterodactyl (space 33)', () => { const s = stopOf('dino'); at(s); const w = walkForward({ track: 'island', idx: s }, 10); this.demo.push(look(0), move({ t: 'move', slot: 0, mode: 'fly', dino: 'ptero', path: w.path, count: { total: 10, dir: 'fwd' }, dur: 8500 })); }],
-      ['Crates: wrong pick', () => { const s = stopOf('crates'), p = at(s); this.fx.begin(0); // a crate breaks, they swim to the far bank and stand there
-        const picked = Math.floor(Math.random() * 2), hit = Math.floor(Math.random() * 3);
-        this.demo.push(() => { this.cratePick = `${picked ? 'B' : 'C'}${hit + 1}`; this.fx.playNote({ fx: 'crates', picked, safe: false, hit }, p); return { t: 0, dur: 700 }; },
-          move({ t: 'move', slot: 0, mode: 'fast', path: [{ track: 'island', idx: s + 1 }], swim: true, stopShort: true, to: { track: 'island', idx: s, across: true }, dur: recordingMs('move.swim', `${picked ? 'B' : 'C'}${hit + 1}`, null, DUR.swim) })); }],
-      ['Skull (into the volcano)', () => { const s = stopOf('skull'); at(s); this.demo.push(look(0), move({ t: 'move', slot: 0, mode: 'drop', path: [{ track: 'volcano', idx: 0 }], dur: DUR.drop })); }],
-      ['Out of the volcano', () => { const s = stopOf('skull'), p = at(s), q = this.pos.volcano[9]; Object.assign(p, { track: 'volcano', idx: 9, x: q.x, y: q.y + 0.05, z: q.z }); this.place(p); this.demo.push(move({ t: 'move', slot: 0, mode: 'drop', path: [{ track: 'island', idx: s }], dur: DUR.drop })); }],
-      ['! space in the volcano (assumed)', () => { // never recorded: played as the exit's recording (shot back out onto the island), from the ! space
-        const s = stopOf('skull'), p = at(s), v = VOLCANO.findIndex((n) => n.type === 'shout'), q = this.pos.volcano[v]; Object.assign(p, { track: 'volcano', idx: v, x: q.x, y: q.y + 0.05, z: q.z }); this.place(p);
-        this.demo.push(look(0), move({ t: 'move', slot: 0, mode: 'drop', path: [{ track: 'island', idx: s }], dur: recordingMs('move.drop.exit', null, `I${s}`, DUR.drop) })); }],
-      ['Volcano push', () => { const s = stopOf('volcanoOrNot'); at(s); this.demo.push(move({ t: 'move', slot: 0, mode: 'drop', path: [{ track: 'volcano', idx: 0 }], dur: DUR.drop })); }],
-      ['Spike ball chase', () => { // as in a game: the jaws open, the ball chases everyone on the stretch back, then the number goes down
-        const s = stopOf('spike'), p = at(s), last = stopOf('volcanoOrNot') + 1, two = this.secondPlayer, from2 = s - 5;
-        if (two) { const o = put(1, from2); this.fx.unhide(o); }
-        const bank = { track: 'island', idx: last - 1, across: true }; // (they end on the spot past the volcano pit, short of the space)
-        const main = { ...walk(s, -(s - last), 'fast'), count: { total: s - last, dir: 'back' }, stopShort: true, to: bank, spike: true }, side = [];
-        if (two) { const path = []; for (let i = from2 - 1; i >= last; i--) path.push({ track: 'island', idx: i }); side.push({ t: 'move', slot: 1, mode: 'fast', path, dur: path.length * 190 + 350 + DUR.cross, with: true, stopShort: true, to: bank }); }
-        if ((this.fx.spikeNumber ?? 5) <= 2) this.fx.showSpikeNumber(5); // (the viewer starts again from 5 once it has reached 2)
-        const n = this.fx.spikeNumber ?? 5, next = Math.max(2, n - 1);
-        const shock = { t: 'spikeShock', slot: 0, slots: two ? [0, 1] : [0], dur: DUR.shock };
-        this.demo.push(rolling(0), () => { this.fx.expectShock = true; return this.fx.playNote({ fx: 'pit', dur: DUR.pit }, p); }, () => tag(this.fx.shockAnim(shock), shock), () => { const a = this.wrapMove(main, this.beginMove(main)); const b = side.length ? this.together(main, a, side) : a; return tag(b, main); });
-        if (next !== n) this.demo.push(() => this.fx.playNote({ fx: 'spikeCount', from: n, to: next, dur: DUR.spikeCount }, p));
-      }],
-      ['Spike statue passed', () => { const s = stopOf('spike'), p = at(s); this.demo.push(rolling(0), move(walk(s, 3, 'walk')), () => ({ t: 0, dur: 900 }), () => this.fx.brokenAnim({ challenge: 'spike', slot: 0, later: true, dur: DUR.spikeBreak }, p), done()); }], // rolled high enough: on at once; the statue breaks once the turn is over
-      ['Summit: gate kicked open (win)', () => { const s = stopOf('final'), p = at(s); this.demo.push(rolling(0), () => tag(this.fx.brokenAnim({ challenge: 'final', slot: 0, dur: DUR.gate }, p), { t: 'broken', challenge: 'final', slot: 0, dur: DUR.gate }), game({ t: 'win', slot: 0, dur: recordingMs('win', 'I78', null, 2200) }), () => { p.cheer = null; for (const o of Object.values(this.pawns)) o.cheer = null; return { t: 0, dur: 0 }; }, done()); }], // (the real ending: its recording)
-      ['Game start', () => { at(0); for (const k of [0, 1, 2, 3]) { const p = this.pawns[k]; if (!p) continue; const q = this.nodeXYZ('island', 0, k); Object.assign(p, { track: 'island', idx: 0, x: q.x, y: q.y, z: q.z, scale: 1, fx: null }); p.group.visible = true; this.place(p); }
-        this.demo.push(game({ t: 'intro', order: [0, 1, 2, 3], dur: INTRO_MS }), game({ t: 'roundStart', round: 1, order: [0, 1, 2, 3], dur: ROUND_MS })); }], // (the real game's opening: startTimings.js)
-      ['1 vs 1 space', () => { const s = stopOf('mg11'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs 1!', land: 'mg11', dur: recordingMs('land.mg11', `I${s}`, null, DUR.banner) })); }],
-      ['1 vs Rest space', () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '1 vs Rest! {0} plays alone against everyone else', land: 'mgRest', dur: recordingMs('land.mgRest', `I${s}`, null, DUR.banner) })); }],
-      ['Minigame won (back on the board)', () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: '{0} wins! +7', moment: 'rest.win', recKey: 'mg.won', recSlot: 0, dur: recordingMs('mg.won', `I${s}`, null, DUR.banner) }), move(spring(0, s, 7, 'green'))); }],
-      ['Minigame lost (back on the board)', () => { const s = stopOf('mgRest'); at(s); this.demo.push(game({ t: 'space', slot: 0, text: 'The rest win. Nothing happens.', moment: 'rest.lose', recKey: 'mg.lost', recSlot: 0, dur: recordingMs('mg.lost', `I${s}`, null, DUR.banner) })); }],
-      ['Summit: missed', () => { const s = stopOf('final'), p = at(s); this.demo.push(rolling(0), () => tag(this.fx.playNote({ fx: 'finalFail', dur: DUR.finalFail }, p), { t: 'space', slot: 0, fx: 'finalFail', dur: DUR.finalFail }), done()); }],
-      ['Blue spring (+5)', () => { const s = stopOf('plus5'); at(s); this.demo.push(look(0), move(spring(0, s, 5, 'blue'))); }],
-      ['Red spring (-4)', () => { const s = stopOf('minus4'); at(s); this.demo.push(move(spring(0, s, -4, 'red'))); }],
-      ['1v1 won: green springs', () => { const s = stopOf('mg11'); at(s); const o = put(1, s + 2); this.demo.push(move(spring(0, s, 7, 'green')), () => { this.camSlot = 1; return move(spring(1, s + 2, -7, 'green'))(); }); void o; }],
-      ['1 vs Rest won: green spring', () => { const s = stopOf('mgRest'); at(s); this.demo.push(move(spring(0, s, 10, 'green'))); }],
-      ['UFO swap', () => { const s = stopOf('ufo'), o = s + 6; at(s); put(1, o);
-        const ufo = (ev) => () => { const e = { t: 'ufo', dur: DUR.ufo, ...ev }, a = this.beginUfo(e); if (a) a.ev = e; return a; };
-        this.demo.push(look(0, 1), ufo({ phase: 'up', slot: 0, with: 1, ufoFirst: true }), ufo({ phase: 'up', slot: 1, with: 0 }), ufo({ phase: 'down', slot: 1, with: 0, to: { track: 'island', idx: s } }), ufo({ phase: 'down', slot: 0, with: 1, to: { track: 'island', idx: o } })); }],
-      ['Volcano erupts', () => { // the real game's cutscene (its recording): everyone jumps at it, then meteors onto I51..I57 and I34..I40
-        const others = [1, 2, 3, 4, 5].sort(() => Math.random() - 0.5); this.setEruption(0);
-        const v = stopOf('volcano'); at(v); put(1, v - 9); put(2, v - 17); put(3, v - 3); // (who landed on the volcano space, and the others where they were in the recording)
-        this.demo.push(() => { const e = { t: 'eruption', slot: 0, active: 1, dur: recordingMs('eruption', 'I35', null, DUR.eruption), stretches: [0, others[0], others[1]] }, a = this.eruptionCutscene(e); if (a) a.ev = e; return a; }, () => ({ t: 0, dur: 1500, end: () => this.setEruption(0) })); }],
-      ['Meteor knockback (chain)', () => { // landing on lava during an eruption: hit by a meteor, back 4 onto more lava, hit again, back 4 onto a blank
-        const s = 34; at(s); this.setEruption(1);
-        const hit = (from) => { const w = walkBack({ track: 'island', idx: from }, 4); return move({ t: 'move', slot: 0, mode: 'fly', meteor: true, path: w.path, count: { total: 4, dir: 'back' }, dur: DUR.meteorHit }); };
-        const w1 = walkBack({ track: 'island', idx: s }, 4), mid = w1.path[w1.path.length - 1].idx;
-        this.demo.push(hit(s), () => ({ t: 0, dur: 500 }), hit(mid), () => ({ t: 0, dur: 1200, end: () => this.setEruption(0) })); }],
-      ['Open summit', () => { this.openSummit(); }],
-    ];
-    this.momentDemos = this.makeMomentDemos(list, { at, walk, move, put });
-    return list;
+    const stop = (idx, across) => ({ track: 'island', idx, ...(across ? { across: true } : {}) }), V = (idx) => ({ track: 'volcano', idx });
+    const L = [];
+    const film = (label, name, start, end, opts = {}) => L.push([label, () => this.run([{ t: 'film', name, slot: 0, from: 0, to: FILMS[name].n, dur: ms(FILMS[name].n), cast: opts.cast ? [1] : [], starts: { 0: start, ...(opts.cast ? { 1: opts.cast[0] } : {}) }, ends: { 0: end || start, ...(opts.cast ? { 1: opts.cast[1] } : {}) }, text: opts.text || '', ...(opts.erupts ? { erupts: true } : {}) }])]);
+    L.push(['Run round the start', () => { const path = [1, 2, 3, 4, 5, 6].map((i) => stop(i)); let at = stop(0); const steps = path.map((q) => { const n = stepFrames(at, q); at = q; return n; }); this.run([{ t: 'move', slot: 0, start: stop(0), path, steps, dur: ms(steps.reduce((x, y) => x + y, 0) + LAND) }]); }]);
+    L.push(['Rope bridge', () => { const path = [17, 18].map((i) => stop(i)); let at = stop(16); const steps = path.map((q) => { const n = stepFrames(at, q); at = q; return n; }); this.run([{ t: 'move', slot: 0, start: stop(16), path, steps, dur: ms(steps.reduce((x, y) => x + y, 0) + LAND) }]); }]);
+    for (let n = 1; n <= 6; n++) film(`Vine: a ${n}`, `vine.${n}`, stop(7), stop(7 + n));
+    film('Spring +4', 'spring.12', stop(12), stop(16)); film('Spring +5', 'spring.1', stop(1), stop(6)); film('Spring +6', 'spring.10', stop(10), stop(16)); film('Spring -4', 'spring.22', stop(22), stop(18));
+    film('Dragon wall breaks', 'dragon.smash', stop(24), stop(24)); film('Dragon fireball', 'dragon.fire', stop(24), stop(23));
+    film('Blue statue', 'statue.28', stop(28), stop(47)); film('Red statue', 'statue.45', stop(45), stop(26));
+    film('Pterodactyl', 'dino.good.33', stop(33), stop(44)); film('T-Rex', 'dino.bad.33', stop(33), stop(23));
+    film('Tornado', 'tornado.36.5', stop(36), stop(36), { cast: [stop(35), stop(30)] }); film('UFO', 'ufo.16', stop(16), stop(23), { cast: [stop(23), stop(16)] });
+    film('Skull', 'skull.29', stop(29), V(0)); film('Out of the volcano', 'inside.exit', V(8), stop(29)); film('! in the volcano', 'inside.shout', V(4), stop(29));
+    film('Volcano erupts', 'eruption.35', stop(35), stop(35), { erupts: true }); film('Meteor -4', 'lava.35', stop(35), stop(31));
+    film('Crates: across', 'crates.made', stop(42), stop(42, true)); for (const k of [1, 2, 3]) film(`Crates: crate ${k} breaks`, `crates.break${k}`, stop(42), stop(42, true));
+    film('Barrels: across', 'barrels.made', stop(42), stop(42, true)); for (const k of [1, 2, 3]) film(`Barrels: barrel ${k} breaks`, `barrels.break${k}`, stop(42), stop(42, true));
+    film('Volcano or not: dodged', 'volcano.dodge', stop(49), stop(49)); film('Volcano or not: fell in', 'volcano.fall', stop(49), V(0));
+    film('Spike ball: past it', 'spike.pass', stop(61), stop(61)); film('Spike ball: chased', 'spike.chase', stop(61), stop(49, true), { cast: [stop(59), stop(49, true)] }); film('Spike ball shatters', 'spike.shatter', stop(68), stop(68));
+    film('1 vs 1', 'duel.pick', stop(39), stop(39)); film('1 vs Rest: won', 'rest.win', stop(27), stop(37));
+    film('Gate: not a 6', 'final.miss', stop(78), stop(78)); film('Gate opens: the win', 'final.win', stop(78), stop(79));
+    return L;
+  }
+
+  /** Play some events by themselves. */
+  run(events) {
+    if (!this.readyAll) return;
+    const p = this.pawns[0], q = events[0]; for (const o of Object.values(this.pawns)) o.group.visible = false;
+    const at = q.start || q.starts[0]; Object.assign(p, { track: at.track, idx: at.idx, across: !!at.across, spot: 0 }); this.settle(p); p.group.visible = true;
+    if (q.cast && q.cast.length) { const o = this.pawns[1], a = q.starts[1]; Object.assign(o, { track: a.track, idx: a.idx, across: !!a.across, spot: 0 }); this.settle(o); o.group.visible = true; }
+    this.gone.clear(); if (this.eruptionCount) this.setEruption(0); this.applyGone(); this.camAt(p); this.queue.push(...events); this.idle = false; this.watching = true;
   }
 
   // never follow the host: nothing is running
@@ -298,57 +192,26 @@ export class ViewerScene extends BoardScene {
   tickAnim(dt) {
     if (this.wantGallery && this.board && this.pawns && this.pawns[0]) { const c = this.wantGallery; this.wantGallery = null; this.openGallery(c === true ? null : c); }
     if (this.gallery) { this.stepGallery(dt); return; }
-    if (this.loopDemo && !this.anim && !this.demo.length && this.board && this.pawns && this.pawns[0] && (this.loopWait -= dt) <= 0) {
+    if (this.loopDemo && !this.anim && !this.queue.length && this.readyAll && (this.loopWait -= dt) <= 0) {
       const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), all = this.demos();
       const d = this.loopDemo === 'all' ? all[(this.loopIdx = ((this.loopIdx ?? -1) + 1) % all.length)] : all.find(([n]) => slug(n) === this.loopDemo); // ('all': each in turn)
-      if (d) { d[1](); if (typeof document !== 'undefined' && document.body) { this.loopTag ||= Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:8px;z-index:99;background:#000a;color:#fff;font:bold 16px sans-serif;padding:4px 8px;border-radius:6px' }); this.loopTag.textContent = d[0]; if (!this.loopTag.parentNode) document.body.appendChild(this.loopTag); } }
-      else this.loopDemo = null;
-      this.loopWait = 2;
+      if (d) { d[1](); this.loopTag ||= app.ui.appendChild(Object.assign(document.createElement('div'), { style: 'position:absolute;left:8px;top:8px;z-index:99;background:#000a;color:#fff;font:bold 18px sans-serif;padding:6px 12px;border-radius:8px' })); this.loopTag.textContent = d[0]; } else this.loopDemo = null;
+      this.loopWait = 1.5;
     }
-    if (!this.anim && this.demo.length) {
-      this.anim = this.demo.shift()() || { t: 0, dur: 1 }; this.idle = false;
-      if (this.anim.ev) { // the real game's recording of the moment (replay.js), else its sequence (director.js)
-        const r = replay(this, this.anim, this.anim.ev);
-        if (r !== this.anim) this.anim = r;
-        else if (!this.anim.moment && this.anim.dur > 0) this.anim = direct(this, this.anim, this.anim.ev);
-      }
-    }
-    if (this.onTick) this.onTick(dt); // (the studio watches the playhead)
-    if (!this.anim) return;
-    const a = this.anim; a.t += dt * 1000 * (this.slow || 1); // (slow motion: the viewer's own toggle)
-    const u = Math.min(1, a.t / Math.max(1, a.dur));
-    if (a.step) a.step(u);
-    if (u >= 1) { if (a.end) a.end(); this.anim = null; }
+    super.tickAnim(dt * (this.slow || 1));
   }
+  hideHud() {}
 
   // ---------------------------------------------------------------- camera
-  updateCamera(dt = 1 / 60) {
-    if (this.seqFreeCam) { // the sequence studio: the camera is yours to place
-      const o = this.orbit, cp = Math.cos(o.pitch);
-      this.camera.position.set(o.tx + Math.sin(o.yaw) * cp * o.dist, o.ty + Math.sin(o.pitch) * o.dist, o.tz + Math.cos(o.yaw) * cp * o.dist);
-      this.camera.lookAt(o.tx, o.ty, o.tz); return;
-    }
-    if (this.camHold && (this.anim || this.seqPaused)) { // a set piece with its own cameras (the statue throws): use them
-      const h = this.camHold; this.camera.position.set(h.x, h.y, h.z); this.camera.lookAt(h.tx, h.ty, h.tz);
-      const o = this.orbit; o.tx = h.tx; o.ty = h.ty; o.tz = h.tz; this.snapCamera = false; this.rolling = false;
-      this.setAmbience(h.x > VOLCANO_OFFSET.x / 2 ? 'volcano' : 'island');
-      return;
-    }
-    const o = this.orbit, p = this.pawns[this.camSlot ?? 0] || this.pawns[0];
-    if (this.gameCam && p && p.track === 'island' && p.group.visible && (this.anim || this.demo.length) && !this.gallery) { // as a game shows it: the real board camera
-      this.setAmbience('island'); this.realCamera(dt, p);
-      const c = this.cam; o.tx = c.tx; o.ty = c.ty; o.tz = c.tz; return;
-    }
-    if (this.follow && p && p.group.visible && (this.anim || this.demo.length)) { // keep the player of a set piece in view
-      const fx = p.fx && p.fx.x != null ? p.fx : p, k = 1 - Math.exp(-dt * 3);
-      if (Math.abs(fx.x - o.tx) > 200 || this.snapCamera) { o.tx = fx.x; o.ty = fx.y + 1.5; o.tz = fx.z; this.snapCamera = false; } // a jump into the volcano, or a cut: cut
-      else { o.tx += (fx.x - o.tx) * k; o.ty += (fx.y + 1.5 - o.ty) * k; o.tz += (fx.z - o.tz) * k; }
+  applyView() {
+    const o = this.orbit;
+    if (this.anim && this.view && !this.freeCam && !this.gallery) { // a moment plays with the game's own camera; it stays where that ends
+      super.applyView(); const v = this.view, ox = v.cave ? VOLCANO_OFFSET.x : 0, K = 0.016;
+      o.tx = v.tgt[0] * K + ox; o.ty = v.tgt[1] * K; o.tz = v.tgt[2] * K; const dx = (v.eye[0] - v.tgt[0]) * K, dy = (v.eye[1] - v.tgt[1]) * K, dz = (v.eye[2] - v.tgt[2]) * K; o.dist = Math.hypot(dx, dy, dz); o.yaw = Math.atan2(dx, dz); o.pitch = Math.asin(dy / (o.dist || 1)); return;
     }
     if (!this.gallery) this.setAmbience(o.tx > VOLCANO_OFFSET.x / 2 ? 'volcano' : 'island');
-    const cp = Math.cos(o.pitch), dist = o.dist * ((typeof window !== 'undefined' && window.__VIEW_ZOOM) || 1); // (__VIEW_ZOOM: a page can bring the camera in, for checking the Miis by eye)
-    this.camera.position.set(o.tx + Math.sin(o.yaw) * cp * dist, o.ty + Math.sin(o.pitch) * dist, o.tz + Math.cos(o.yaw) * cp * dist);
-    this.camera.lookAt(o.tx, o.ty, o.tz);
-    this.rolling = false;
+    const cp = Math.cos(o.pitch); this.camera.up.set(0, 1, 0);
+    this.camera.position.set(o.tx + Math.sin(o.yaw) * cp * o.dist, o.ty + Math.sin(o.pitch) * o.dist, o.tz + Math.cos(o.yaw) * cp * o.dist); this.camera.lookAt(o.tx, o.ty, o.tz); this.camera.updateMatrixWorld();
   }
 
   bindOrbit() {
@@ -377,12 +240,9 @@ export class ViewerScene extends BoardScene {
     for (const [label, v] of this.places()) btn(label, () => { if (this.gallery) this.closeGallery(true); this.follow = false; this.lookAt(v); });
     head('Mii animations');
     btn('Animation gallery', () => this.openGallery(), '#8a4a9a');
-    btn('Sequence studio', () => this.openSequenceEditor(), '#8a4a9a');
     head('Play');
     for (const [label, fn] of this.demos()) btn(label, () => { if (!this.anim && !this.gallery) fn(); }, '#3c7a4a');
-    const second = btn('Second player on the spike stretch: off', () => { this.secondPlayer = !this.secondPlayer; second.textContent = `Second player on the spike stretch: ${this.secondPlayer ? 'on' : 'off'}`; }, '#4a4a7a');
-    this.gameCam = typeof window !== 'undefined' && !!window.__VIEW_GAMECAM;
-    const gc = btn(`Game camera: ${this.gameCam ? 'on' : 'off'}`, () => { this.gameCam = !this.gameCam; this.rc = null; gc.textContent = `Game camera: ${this.gameCam ? 'on' : 'off'}`; }, '#4a4a7a'); // (the set pieces as a game shows them: the real board camera)
+    const gc = btn('Free camera: off', () => { this.freeCam = !this.freeCam; gc.textContent = `Free camera: ${this.freeCam ? 'on' : 'off'}`; }, '#4a4a7a'); // (off: the game's own camera)
     const slow = btn('Slow motion: off', () => { this.slow = this.slow === 0.15 ? 0.04 : this.slow === 0.04 ? 1 : 0.15; slow.textContent = `Slow motion: ${this.slow === 0.04 ? 'very slow' : this.slow < 1 ? 'on' : 'off'}`; }, '#4a4a7a'); // off -> on -> very slow -> off
     head('');
     btn('Reset everything', () => app.go('viewer'), '#7a5a2a');
@@ -401,7 +261,7 @@ export class ViewerScene extends BoardScene {
   /** Open the gallery (on `clip`, or the first). */
   openGallery(clip = null) {
     if (this.gallery || !this.board || typeof document === 'undefined') return;
-    if (this.anim) { this.anim = null; this.demo = []; } // (a set piece stops)
+    if (this.anim) { this.anim = null; this.queue = []; }
     const T = this.T, root = new T.Group(), G = { root, f: 0, speed: 1, playing: true, repeat: true, lock: true, hold: 0, clips: { ...ALL_CLIPS }, more: 'loading', mode: 'animations', face: 0 };
     this.gallery = G;
     // the stage: a round of grass with a sandy edge, like a spot on the island
