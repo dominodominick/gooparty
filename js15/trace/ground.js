@@ -73,14 +73,15 @@ export function gameWater(T, island, d) {
         #endif
         ${k.clear === 'add' ? 'gl_FragColor = vec4(c * a * (1.0 - mist), 0.0);' : k.clear === 'less' ? 'gl_FragColor = vec4(c * (1.0 - mist), 0.0);' : `c = mix(c, raw(fogColor), mist); gl_FragColor = vec4(c${k.clear ? ' * a' : ''}, a);`} }`,
     });
+    if (!k.clear) { M.transparent = true; M.blending = T.NoBlending; }           // (solid, but drawn after the light rays at the top, as the game does)
     if (k.clear) { M.blending = T.CustomBlending; M.blendSrc = T.OneFactor; M.blendDst = k.clear === 'over' ? T.OneMinusSrcAlphaFactor : T.OneFactor; if (k.clear === 'less') M.blendEquation = T.ReverseSubtractEquation; }
     return M;
   };
-  island.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || !KIND[o.material.name]) return; const was = o.material; if (!made.has(was)) made.set(was, make(was)); swapped.push([o, was, o.renderOrder]); o.material = made.get(was); });
+  island.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || !KIND[o.material.name]) return; const was = o.material; if (!made.has(was)) made.set(was, make(was)); swapped.push([o, was, o.renderOrder]); o.material = made.get(was); if (!KIND[was.name].clear) o.renderOrder = -0.4; });
   return {
     count: swapped.length,
     /** Frame f of the water's loop of 6000. */
     at(f) { f = ((f % 6000) + 6000) % 6000; frame.value = f; foam.set(at(W.foam.sv, f), at(W.foam.u, f)); },
-    dispose() { for (const [o, was] of swapped) o.material = was; for (const M of made.values()) M.dispose(); for (const k in pics) pics[k].dispose(); },
+    dispose() { for (const [o, was, order] of swapped) { o.material = was; o.renderOrder = order; } for (const M of made.values()) M.dispose(); for (const k in pics) pics[k].dispose(); },
   };
 }

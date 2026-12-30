@@ -69,6 +69,8 @@ export function addBirds(THREE, island, data) {
     frame = (frame + dt * 60) % data.frames;
     place();
   };
+  tick.at = (f) => { if (motion) { frame = f % data.frames; place(); } };
+  tick.show = (on) => { if (motion) for (const { mesh } of sides) mesh.visible = on; };
   tick.ready = () => !!motion; tick.sides = sides; tick.frame = () => frame;
   return tick;
 }

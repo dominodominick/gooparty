@@ -147,6 +147,12 @@ export function makeModel(T, name, opts = {}) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <map_fragment>', `vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')}), pic.rgb, vColor.rgb * vLamp), vec3(2.2)); diffuseColor.a *= pic.r * vColor.a;`).replace('#include <color_fragment>', ''); };
       M.customProgramCacheKey = () => 'blendTo' + c;
     }
+    if (o.map && m.mix) { // the picture mixes two colours, then the points' own colours (the light rays at the top, the glows of an eruption)
+      const [a, b, k] = m.mix, c3 = (c) => `vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')})`, u = M.userData.strength = { value: k }; M.color.set(0xffffff); M.map.colorSpace = T.NoColorSpace;
+      M.onBeforeCompile = (sh) => { sh.uniforms.strength = u;
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float strength;').replace('#include <map_fragment>', `vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(${c3(a)}, ${c3(b)}, pic.rgb), vec3(2.2)); diffuseColor.a *= pic.r * strength;`); };
+      M.customProgramCacheKey = () => 'mix' + m.mix;
+    }
     if (m.shine && piece.nrm) shine(T, M, m.shine, lit);
     return (mats[key] = M);
   };
@@ -161,7 +167,8 @@ export function makeModel(T, name, opts = {}) {
       m = new T.SkinnedMesh(g, mat); m.skeleton = skeleton; m.bindMatrix.identity(); m.frustumCulled = false; root.add(m);
       m.userData.skinned = true;
     } else { m = new T.Mesh(g, mat); bones[p.bone].add(m); }
-    m.renderOrder = p.xlu ? 2 + p.prio / 256 : 0; m.userData.bone = p.bone; m.visible = !!D.bones[p.bone][12];
+    m.renderOrder = p.mat === 'mr001m059' ? -0.5 : p.xlu ? 2 + p.prio / 256 : 0;   // (the light rays at the top come before the water, which covers them)
+    m.userData.bone = p.bone; m.visible = !!D.bones[p.bone][12];
     meshes.push(m);
   });
   const q = new T.Quaternion(), qp = new T.Quaternion();

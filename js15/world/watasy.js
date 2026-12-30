@@ -61,6 +61,8 @@ export function addWatasy(THREE, island, model) {
     frame = (frame + dt * WATASY_PATH.fps) % (WATASY_PATH.lapFrames * WATASY_PATH.bobFrames); // a whole number of both
     place();
   };
+  tick.at = (f) => { frame = f % (WATASY_PATH.lapFrames * WATASY_PATH.bobFrames); place(); };
+  tick.show = (on) => { ring.visible = dino.visible = on; };
   tick.dino = dino; tick.ring = ring; tick.frame = () => frame;
   return tick;
 }

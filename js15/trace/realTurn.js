@@ -42,6 +42,7 @@ export class RealTurn {
     this.flatCam = new T.OrthographicCamera(-426.667, 426.667, 240, -240, 100, 10000); this.flatCam.position.set(0, 1850, 1000); this.flatCam.lookAt(0, 100, 0);
     this.things = []; const own = new Set();
     const inMap = new Set(); scene.board.island.traverse((o) => { if (/^m001_/.test(o.name)) inMap.add(o.name); });
+    this.loops = [['m001_08', scene.board.birds], ['m001_09', scene.board.watasy]].map(([m, move]) => ({ move, t: data.things.find((t) => t.m === m) })).filter((l) => l.move);   // (the birds and the swimmer in the pool)
     for (const t of data.things) {
       if (inMap.has(t.m) && !t.c && !/m001_36/.test(t.m)) continue;                    // (part of the island already)
       const m = makeModel(T, t.m); if (!m) continue;
@@ -64,7 +65,7 @@ export class RealTurn {
   }
 
   dispose() {
-    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
+    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
@@ -102,6 +103,8 @@ export class RealTurn {
     }
     const c = this.cam, o = i * 9, v = s.camera, fov = this.d.fov ? this.d.fov[i] : 50; if (v.fov !== fov) { v.fov = fov; v.updateProjectionMatrix(); } v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); v.lookAt(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); v.updateMatrixWorld();
     for (const t of this.things) if (!t.flat) t.model.face(v);
+    if (this.d.rays) for (const t of this.things) for (const m of t.model.meshes || []) if (m.material.name === 'mr001m059' && m.material.userData.strength) m.material.userData.strength.value = this.d.rays[i] / 255;   // (the light rays swell and fade)
+    for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
     if (this.water) { const w = (this.d.sea || []).filter(([f]) => f <= i).at(-1) || (this.d.sea || [])[0] || [0, 0]; this.water.at(w[1] + i - w[0]); }

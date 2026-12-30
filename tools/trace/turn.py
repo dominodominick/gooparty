@@ -48,6 +48,8 @@ for f in F:
 cam = [c or next(x for x in cam if x) for c in cam]
 fov = [D[i].get('fov') for i in range(n)]; fov = [v if v and 10 < v < 90 else next((fov[j] for j in [*range(i, -1, -1), *range(i, n)] if fov[j] and 10 < fov[j] < 90), 50) for i, v in enumerate(fov)]; cam = [c[:9] for c in cam]
 if max(fov) - min(fov) > 0.1: J['fov'] = fov; say.append(('the camera zooms', min(fov), max(fov)))
+rays = [D[i].get('rays') for i in range(n)]
+if any(v is not None for v in rays): J['rays'] = [next((rays[j] for j in [*range(i, -1, -1), *range(i, n)] if rays[j] is not None), 150) for i in range(n)]; say.append(('the light rays swell', min(J['rays']), max(J['rays'])))
 J.update(clips=names, cam=b64(cam), who=who)
 
 # --- everything that moves

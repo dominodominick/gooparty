@@ -59,6 +59,9 @@ for p in [SRC + '/map.brres.lz'] + sorted(glob.glob(SRC + '/option/*.brres.lz') 
                 if st != [1, 1, 0, 0, 0] and xf.get(0x1040, 0) >> 7 & 31 >= 5 and not any(bp.get(q, 0) for q in range(0x10, 0x18)):   # (not where another picture bends it back into place: the glowing numbers)
                     e['st'] = st; done.append((n, m, 'st', st))
             if bp.get(0xc0) == 0x828af and d[sh + 0xc] == 1: e['blendTo'] = 1; done.append((n, m, 'blendTo'))
+            if bp.get(0xc0, 0) & 0xfffff == 0x8248f and all(k in cr for k in (0xe2, 0xe3, 0xe4, 0xe5)):  # (the picture mixes two colours; then the points' colours, and the first colour's own strength)
+                e['mix'] = [[s(cr[0xe2]), s(cr[0xe3] >> 12), s(cr[0xe3])], [s(cr[0xe4]), s(cr[0xe5] >> 12), s(cr[0xe5])], round(s(cr[0xe2] >> 12) / 255, 4) if any(bp.get(0xc1 + 2 * i, 0) & 0xfff0 in (0xe0f0, 0xf070) for i in range(1, d[sh + 0xc])) else 1]
+                done.append((n, m, 'mix', e['mix'], [hex(bp.get(0xc0 + i, 0)) for i in range(2 * d[sh + 0xc])]))
             if out:
                 e['shine'] = out; done.append((n, m, out))
                 for _, t, *_ in out:
