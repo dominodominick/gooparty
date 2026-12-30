@@ -330,6 +330,8 @@ export class ViewerScene extends BoardScene {
     const panel = app.ui.querySelector('.viewer-panel'); if (panel) panel.style.display = 'none';
     const bar = this.realBar = document.createElement('div'); bar.style.cssText = 'position:absolute;left:16px;right:16px;bottom:12px;z-index:20;display:flex;gap:12px;align-items:center;background:#0009;color:#fff;padding:8px 14px;border-radius:10px;font:bold 18px sans-serif';
     bar.innerHTML = `<button type="button" data-r="play" style="font:inherit;padding:6px 14px">Pause</button><input type="range" min="0" max="${data.n - 1}" value="0" style="flex:1" aria-label="Frame"><span style="min-width:190px;text-align:right"></span><button type="button" data-r="close" style="font:inherit;padding:6px 14px">Close</button>`;
+    if (data.walk) { const strip = document.createElement('div'); strip.style.cssText = 'position:relative;height:5px;margin-top:2px'; const input = bar.querySelector('input'), box = document.createElement('div'); box.style.cssText = 'flex:1;display:flex;flex-direction:column;justify-content:center'; input.replaceWith(box); input.style.width = '100%'; input.style.margin = '0'; box.append(input, strip);
+      for (const [a, b] of data.walk) { const m = document.createElement('i'); m.title = 'Moved with the space walker while recording'; m.style.cssText = `position:absolute;top:0;height:5px;border-radius:3px;background:#ffb52e;left:${100 * a / data.n}%;width:${100 * (b - a) / data.n}%`; strip.appendChild(m); } }   // (where the recording was made with the space walker: not the game's own pace)
     bar.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r === 'close') this.endRealTurn(); else { this.realPlaying = !this.realPlaying; b.textContent = this.realPlaying ? 'Pause' : 'Play'; } };
     bar.querySelector('input').oninput = (e) => { this.realAt = Number(e.target.value); this.realPlaying = false; bar.querySelector('button').textContent = 'Play'; };
     app.ui.appendChild(bar);
@@ -341,7 +343,7 @@ export class ViewerScene extends BoardScene {
     this.t += dt; if (this.board && this.board.tick) this.board.tick(dt);                       // (the sea runs on)
     if (this.realPlaying) { this.realAt += dt * 60; if (this.realAt >= this.real.n) this.realAt = 0; }  // (60 frames a second, as the Wii)
     this.real.show(this.realAt); this.lightMiis(); this.real.render(this.renderer);
-    if (this.realBar) { this.realBar.querySelector('input').value = Math.floor(this.realAt); this.realBar.querySelector('span').textContent = `frame ${Math.floor(this.realAt)} of ${this.real.n - 1}`; }
+    if (this.realBar) { this.realBar.querySelector('input').value = Math.floor(this.realAt); this.realBar.querySelector('span').textContent = (this.real.d.walk || []).some(([a, b]) => this.realAt >= a && this.realAt < b) ? 'space walker' : `frame ${Math.floor(this.realAt)} of ${this.real.n - 1}`; }
   }
 
   // ---------------------------------------------------------------- camera

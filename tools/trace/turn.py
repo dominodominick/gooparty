@@ -16,9 +16,10 @@ if '--ref' in A: k = A.index('--ref'); REF = A[k + 1]; del A[k:k + 2]
 REC = []
 if '--rec' in A: k = A.index('--rec'); REC = A[k + 1:]; del A[k:]
 out, first, last, models = A[0], int(A[1]), int(A[2]), json.load(open(A[3]))
-F, D, TX, PIC = [], {}, {}, {}; prev = None; LOOK = {}
+F, D, TX, PIC = [], {}, {}, {}; prev = None; LOOK = {}; PANEL = {}
 for p in A[4:]:
     q = pickle.loads(zlib.decompress(open(p, 'rb').read())); TX.update(q['tex']); LOOK.update(pickle.load(open(p[:-2] + '.h', 'rb')) if os.path.exists(p[:-2] + '.h') else {})
+    PANEL.update(pickle.load(open(p[:-2] + '.p', 'rb')) if os.path.exists(p[:-2] + '.p') else {})
     for f in q['frames']:
         if not first <= f[0] <= last: continue
         key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items())) + (f[2].get(0, ())[:9], tuple(m[4] for m in f[4] if m[3]))      # (the same Miis, the same camera, every animation at the same place: the same moment, recorded twice)
@@ -315,7 +316,7 @@ for i in sorted(mix):
 J['black'] = {i: [round(v, 4), *c_] for i, (v, c_) in black.items()}
 
 # --- what is written on the screen: [x0, y0, x1, y1, see-through ...]
-U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box')}; other = collections.defaultdict(list)
+U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box', 'ok', 'prompt')}; other = collections.defaultdict(list)
 turnof = []; orders = []; left = []; titles = collections.OrderedDict(); used = -1
 for i in range(n):
     L = [u for u in D[i].get('ui', []) if u[5] > 0]
@@ -336,6 +337,9 @@ for i in range(n):
         elif (w, h_) == (32, 32) and r[0] > 440 and r[1] < 110: a = U['order'].setdefault(i, [r[0], r[1], r[2], r[3]]); U['order'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3])]
         elif w >= 400 and h_ < 128 and u[6]: U['title'][i] = [*X, u[4]]; titles.setdefault(u[4], [i, w, h_])
         elif (w, h_) == (22, 22): a = U['sign'].setdefault(i, []); a.append([*[round(v, 1) for v in r], u[5], u[6] is None])
+        elif (w, h_) == (36, 360) and u[6] and r[3] - r[1] > 2:                   # (a button's picture: in the corner of a text box, or beside what it does)
+            if r[0] > 480 and r[1] > 380: U['ok'][i] = X
+            else: U['prompt'].setdefault(i, []).append([*X, int(round(u[6][1] * 10))])
         elif (w, h_) == (30, 30): a = U['box'].setdefault(i, [*X]); U['box'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3]), max(a[4], u[5])]
         elif r[2] - r[0] < 600 and (w, h_) != (640, 480) and u[6] and r[0] < 640 and r[2] > 0 and r[1] < 480: other[(u[4], w, h_)].append((i, r, u[5]))
     if dots:
@@ -347,6 +351,30 @@ for i in range(n):
         if v >= 0 and (not left or left[-1][1] != v): left.append([i, v])
     if i in U['sign']: # one box round it, and whether it is a tick or a cross
         a = U['sign'][i]; b_ = [min(q[0] for q in a), min(q[1] for q in a), max(q[2] for q in a), max(q[3] for q in a)]; U['sign'][i] = [*b_, max(q[4] for q in a), len(a)]
+for i, L in U['prompt'].items():                                               # (the button, then the bar with the word on it)
+    bars = [u for u in D[i].get('ui', []) if u[8] == (16, 16) and u[5] > 0]
+    for q in L:
+        near = [u for u in bars if abs((u[1] + u[3]) / 2 - (q[1] + q[3]) / 2) < 22 and q[0] - 12 < u[0] < q[0] + 170]
+        q[:] = [*[round(v, 1) for v in q[:5]], q[5], *([round(min(u[0] for u in near), 1), round(min(u[1] for u in near), 1), round(max(u[2] for u in near), 1), round(max(u[3] for u in near), 1)] if near else [])]
+walk = []                                                                      # (the space walker, recording only: from its first step to the landing. Not the game's own pace)
+for k, w in who.items():
+    st = w['state']; i = 0
+    while i < n:
+        if st[i] == 18:
+            e = i
+            while e < n and st[e] in (9, 18): e += 1
+            a = i
+            while a > 0 and st[a - 1] in (9, 18): a -= 1
+            if e >= n or st[e] != 10: e = max(j for j in range(a, min(e, n)) if st[j] == 18) + 1      # (a challenge follows: it runs in the same state)
+            walk.append([a, e]); i = e
+        i += 1
+if walk: J['walk'] = walk; say.append(('space walker on frames', walk))
+if PANEL:
+    last_ = None; J['panel'] = []
+    for i, f in enumerate(F):
+        q = PANEL.get(f[0], {}); v = {str(k): a for k, a in q.get('panel', {}).items()}
+        if v and v != last_: J['panel'].append([i, v]); last_ = v
+    say.append(('the number by the spike statue', len(J['panel']), J['panel'][:1], J['panel'][-1:]))
 if turnof: turnof[0][0] = 0
 J.update(ui={k: v for k, v in U.items()}, turnOf=turnof, orders=orders, left=left, titles=[[k, *v] for k, v in titles.items()])
 text = json.dumps(J, separators=(',', ':')).encode()

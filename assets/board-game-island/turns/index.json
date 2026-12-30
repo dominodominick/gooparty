@@ -1,1 +1,20 @@
-[{"id":"dragon-wall","title":"Rope bridge and dragon wall (smashed)"},{"id":"fireball","title":"Dragon wall: the fireball"},{"id":"vine","title":"Doubles, the vine and an 18"},{"id":"ufo","title":"From the start: the vine, then the UFO"},{"id":"spring","title":"+5 spring"},{"id":"tornado","title":"Tornado: another player blown back"},{"id":"trex","title":"Dinosaur die: the T-Rex"},{"id":"pterodactyl","title":"Dinosaur die: the pterodactyl"},{"id":"blue-statue","title":"Blue statue throw"},{"id":"red-statue","title":"Red statue throw"},{"id":"skull","title":"Skull: into the volcano"},{"id":"inside","title":"Inside the volcano, +4"},{"id":"eruption","title":"The volcano erupts"},{"id":"crates","title":"Crates, then volcano or not (safe)"},{"id":"barrels","title":"Barrels: one breaks"},{"id":"spike","title":"Doubles and the spike ball (past it)"},{"id":"spike-back","title":"Chased back by the spike ball"},{"id":"summit","title":"The final challenge, won"}]
+[
+  {"id": "dragon-wall", "title": "Rope bridge and dragon wall (smashed)", "say": ["Third place earns a bronze die.\nIt rolls *1 or 2*!", "Roll *4 or more* to smash the wall!"]},
+  {"id": "fireball", "title": "Dragon wall: the fireball", "say": ["Second place earns a silver die.\nIt rolls *1, 2 or 3*!"]},
+  {"id": "vine", "title": "Doubles, the vine and an 18"},
+  {"id": "ufo", "title": "From the start: the vine, then the UFO", "say": ["Roll to see *who you trade places with*!"]},
+  {"id": "spring", "title": "+5 spring"},
+  {"id": "tornado", "title": "Tornado: another player blown back", "say": ["Roll to see who the *tornado* picks up,\nand how far back they land."]},
+  {"id": "trex", "title": "Dinosaur die: the T-Rex", "say": ["The *pterodactyl* carries you forward.\nThe *T-Rex* chases you back!"]},
+  {"id": "pterodactyl", "title": "Dinosaur die: the pterodactyl", "say": ["The *pterodactyl* carries you forward.\nThe *T-Rex* chases you back!"]},
+  {"id": "blue-statue", "title": "Blue statue throw", "say": ["The *blue statue* is about to throw\n{me} forward!"]},
+  {"id": "red-statue", "title": "Red statue throw", "say": ["The *red statue* is about to throw\n{me} back!"]},
+  {"id": "skull", "title": "Skull: into the volcano"},
+  {"id": "inside", "title": "Inside the volcano, +4"},
+  {"id": "eruption", "title": "The volcano erupts", "say": ["Lava has turned the spaces into *-4*!\nThey cool down after *three turns*."]},
+  {"id": "crates", "title": "Crates, then volcano or not (safe)", "say": ["Roll *3 or more* to dodge the *volcano*!"]},
+  {"id": "barrels", "title": "Barrels: one breaks", "ask": ["Roll", "Choose"]},
+  {"id": "spike", "title": "Doubles and the spike ball (past it)", "say": ["Roll *5 or 6* to smash the statue,\nor the *spike ball* comes rolling!"]},
+  {"id": "spike-back", "title": "Chased back by the spike ball", "say": ["Roll *5 or 6* to smash the statue,\nor the *spike ball* comes rolling!", "Whoever tries next only needs\n*4, 5 or 6* to get past."]},
+  {"id": "summit", "title": "The final challenge, won", "say": ["Roll *6 or more* to break the gate\nand win the game!", "The treasure is found!", "{me} wins\nParty Island!"]}
+]

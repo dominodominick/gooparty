@@ -18,17 +18,18 @@ import { VOLCANO, LABELS } from '../game/boardData.js';
 const U = 0.016;                                        // the game's units -> the scene's
 const f32 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
 const zipped = async (r) => (await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
-let shared = null; const turns = {};
+let shared = null, index = null; const turns = {};
 const get = (base, n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? zipped(r) : r.json(); });
 /** The copied turns there are: [{ id, title }]. */
 export const listRealTurns = (base = 'assets/board-game-island/') => get(base, 'turns/index.json');
 /** One turn, and (the first time) what they all share: the Mii's animations, the models, the ground, the Mii who cheers. */
 export async function loadRealTurn(id, base = 'assets/board-game-island/') {
   shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; });
-  const [S, turn] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`))]); turn.ground = S.ground; return turn;
+  const [S, turn, list] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`)), (index ||= listRealTurns(base))]);
+  const e = list.find((t) => t.id === id) || {}; turn.ground = S.ground; turn.say = e.say || []; turn.ask = e.ask || []; return turn;
 }
 const PANEL = [['#1f7fe0', '#58b4f7', '#0d4a90'], ['#d92b2e', '#f57a72', '#8c1418'], ['#23a13a', '#6fd47a', '#0f6121'], ['#f98f0c', '#ffb52e', '#9a5406']];   // (the panel and its ink take the colour of whoever's turn it is)
-const TITLES = { 'b78c13e8': 'Challenge!', 'a74fbce9': 'Doubles!', '1217f961': 'Surprise!', '79da5c04': 'Final challenge!' };             // (ours, for the game's picture of that name)
+const TITLES = { 'b78c13e8': 'Challenge!', 'a74fbce9': 'Doubles!', '1217f961': 'Surprise!', '79da5c04': 'Final challenge!', '0e24a320': 'Victory!' };             // (ours, for the game's picture of that name)
 
 export class RealTurn {
   constructor(scene, data) {
@@ -61,6 +62,7 @@ export class RealTurn {
     this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
     this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
     this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map, order: o.renderOrder }); if (/_2/.test(was.name)) o.renderOrder = 55; /* (the lower layer of clouds is laid over everything below it) */ });
+    this.panels5 = []; if (data.panel) scene.board.island.traverse((o) => { const k = o.isMesh && /^mr001m086_([2-5])$/.exec(o.material.name || ''); if (k && !this.panels5.some((p) => p.o === o)) { const was = o.material, m = o.material = was.clone(); m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; this.panels5.push({ o, was, vis: o.visible, k: k[1] }); } });
     this.miis = gameMiis(T, this.who.map((w) => w.pawn));
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
@@ -71,7 +73,7 @@ export class RealTurn {
   }
 
   dispose() {
-    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; c.o.renderOrder = c.order; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
+    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); for (const p of this.panels5) { p.o.material.dispose(); p.o.material = p.was; p.o.visible = p.vis; p.o.renderOrder = 0; } s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; c.o.renderOrder = c.order; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { if (w.head0) { w.pawn.head.position.copy(w.head0.p); w.pawn.head.quaternion.identity(); w.pawn.head.scale.copy(w.head0.s); } w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
@@ -115,6 +117,7 @@ export class RealTurn {
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
     const at = (L) => (L.filter(([f]) => f <= i).at(-1) || L[0])[1];
+    if (this.d.panel) { const v = at(this.d.panel); for (const p of this.panels5) { const a = (v[p.k] || 0) / 255; p.o.visible = a > 0; p.o.material.opacity = a; p.o.renderOrder = a < 1 ? 1 + p.k / 10 : 0; } }     // (the number by the spike statue: the old one fades into the new)
     if (this.d.lava) for (const t of this.things) if (t.m === 'm001_41') for (const m of t.model.meshes) m.material.opacity = at(this.d.lava) / 255;
     s.scene3d.fog.color.set(this.d.haze ? at(this.d.haze) : 0x96cdff); this.tint = this.d.tint ? at(this.d.tint) : 0;
     if (this.d.smoke) { const w = this.d.smoke.filter(([f]) => f <= i).at(-1) || this.d.smoke[0]; for (const t of this.things) if (t.m === 'm001_43') for (const m of t.model.meshes) m.material.map.offset.y = (w[1] + (i - w[0]) / 450) % 1; }   // (the volcano's smoke rises)
@@ -181,6 +184,28 @@ export class RealTurn {
     for (const o of parts) o.layers.set(0);
   }
 
+  /** The text boxes and what a button does: where and when the game shows them, how strong, how its little sign beats; our words, our drawing. */
+  boxes(g, i, font, whose) {
+    const u = this.d.ui, X = (x) => x * 2, Y = (y) => y * 1.5, runs = (L, gap) => { const K = Object.keys(L || {}).map(Number).sort((a, b) => a - b), R = []; for (const k of K) if (R.length && k - R.at(-1)[1] <= gap) R.at(-1)[1] = k; else R.push([k, k]); return R; };
+    this.said ||= runs(u.box, 6); this.asked ||= runs(Object.fromEntries(Object.entries(u.prompt || {}).filter(([, L]) => L.some((q) => q[5] === 0))), 40);
+    const c = PLAYER_COLORS[whose(i)].hex, at = (L, k) => L.findIndex(([a, b]) => k >= a && k <= b), near = (L) => (L && (L[i] || L[i - 1] || L[i - 2])) || null, round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+    const n = at(this.said, i), b = n >= 0 && near(u.box), words = this.d.say[n];
+    if (b && words) {
+      const x = X(b[0]), y = Y(b[1]), w = X(b[2]) - x, h = Y(b[3]) - y; g.save(); g.globalAlpha = b[4] / 255;
+      g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(255,255,255,0.93)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = c; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
+      const lines = words.replace(/\{me\}/g, this.s.nameOf(whose(i))).split('\n'), size = 38, step = 50; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 ${size}px ${font}`;
+      const wide = Math.max(...lines.map((l) => g.measureText(l.replace(/\*/g, '')).width)), k = Math.min(1, (w - 90) / wide); g.font = `800 ${size * k}px ${font}`;
+      lines.forEach((l, j) => { let tx = x + 45; const ty = y + h / 2 + (j - (lines.length - 1) / 2) * step * k; l.split('*').forEach((part, q) => { g.fillStyle = q % 2 ? '#d6336c' : '#23364d'; g.fillText(part, tx, ty); tx += g.measureText(part).width; }); });
+      g.restore();
+      const o = u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * 0.4; g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
+    }
+    const p = ((near(u.prompt) || []).find((q) => q[5] === 0)); if (p) { if (p.length < 7) p.push(p[0] - 5.2, p[1] + 2, p[0] + 126.8, p[1] + 34);
+      const x = X(p[6]), y = Y(p[7]), w = X(p[8]) - x, h = Y(p[9]) - y, cy = y + h / 2, r = h * 0.62; g.save(); g.globalAlpha = p[4] / 255; g.fillStyle = 'rgba(18,34,56,0.72)'; round(x, y, w, h, h / 2); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x + r * 0.6, cy, r, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(x + r * 0.6, cy, r * 0.72, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = `800 ${h * 0.72}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.d.ask[at(this.asked, i)] || 'Roll', x + r * 0.6 + (w - r * 0.6) / 2 + r * 0.3, cy + h * 0.04); g.restore();
+    }
+  }
+
   /** What is written on the picture: the game's places, sizes, times and see-through; our lettering. (640 x 480 there, 1280 x 720 here.) */
   drawOver(i, old = null, howMuch = 0) {
     const g = this.canvas.getContext('2d'), X = (x) => x * 2, Y = (y) => y * 1.5, u = this.d.ui, font = '"M PLUS Rounded 1c","Arial Rounded MT Bold","Trebuchet MS",sans-serif'; g.clearRect(0, 0, 1280, 720); if (old) { g.globalAlpha = howMuch; g.drawImage(old, 0, 0, 1280, 720); g.globalAlpha = 1; }
@@ -189,7 +214,8 @@ export class RealTurn {
     if (u.left[i] || u.order[i] || u.map[i]) this.panels(g, { left: u.left[i], order: u.order[i], map: u.map[i] }, i, font);
     const whose = (at) => (this.d.turnOf.filter(([f]) => f <= at).at(-1) || [0, 0])[1];
     const nm = u.name[i]; if (nm) { const slot = nm[5] ?? whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
-    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : '#2b63c9', '#fff', 0.62);
+    this.boxes(g, i, font, whose);
+    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
     const N = u.num[i]; if (N) for (const r of N) text(String(r[5]), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9');
     // the tick: ours, uncovered as far as the game had drawn its own
     const S = u.sign[i]; if (S) { g.save(); g.beginPath(); g.rect(X(S[0]) - 4, Y(S[1]) - 4, X(S[2]) - X(S[0]) + 8, Y(S[3]) - Y(S[1]) + 8); g.clip(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); [[566, 356], [628, 414], [768, 280]].forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
