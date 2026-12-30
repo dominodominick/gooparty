@@ -28,7 +28,7 @@ export function withClips(events, spaceOf) {
     const group = events.slice(i, i + n); if (ex.split) group.splice(-1, 1, ...ex.split);
     group.forEach((e, k) => {
       if (k >= (ex.split ? n : group.length)) { out.push(e); return; }                    // (the rest of a run that was cut in two)
-      const was = e.dur || 0; out.push(k ? { ...e, dur: 0, was, held: true } : { ...e, dur: len, was, clip: { i: clip, part: ex.part, me: ex.me ?? first.slot, other: ex.other ?? null, at: ex.at || null, to: ex.to || null, back: ex.back || null, otherAt: ex.otherAt || null, frames: P, n: group.length, roll: ex.roll || null, total: ex.total ?? null, left: after(i + n) } });
+      const was = e.dur || 0; out.push(k ? { ...e, dur: 0, was, held: true } : { ...e, dur: len, was, clip: { i: clip, part: ex.part, me: ex.me ?? first.slot, other: ex.other ?? null, at: ex.at || null, to: ex.to || null, back: ex.back || null, otherAt: ex.otherAt || null, frames: P, n: Math.min(n, group.length), roll: ex.roll || null, total: ex.total ?? null, ...(ex.runners && ex.runners.length ? { runners: ex.runners } : {}), left: after(i + n) } });
     });
     i += n;
   };
@@ -54,6 +54,7 @@ export function withClips(events, spaceOf) {
       if (k != null && won && b && b.mode === 'spring') { give(2, k, { part: 'all', me, at: NAME(b.from), to: end(b) }); const f = events[i]; if (!rest && f && f.mode === 'spring') { const q = pickClip('duelWon', 'back', null); if (q != null) give(1, q, { part: 'back', me: f.slot, at: NAME(f.from), to: end(f) }); } continue; }
       if (k != null && !won) { give(1, k, { part: 'all', me, at }); continue; }
     }
+    if (e.t === 'broken' && e.challenge === 'final') { k = pickClip('final', 'win', null); if (k != null) { give(b && b.t === 'move' ? 3 : 2, k, { part: 'win' }); continue; } }   // (their dice were enough, on a later turn: straight to the gate)
     if (e.t === 'diceStop' && e.purpose) {
       const roll = e.dice.map((q) => q.v), v = roll[0], win = (kind, q = {}) => pickClip(kind, 'go', at, { win: 1, ...q }, { roll: v }), lose = (kind) => pickClip(kind, 'go', at, { win: 0 }, { roll: v }), more = { part: 'go', roll, total: e.total, at };
       if (e.purpose === 'vine' && b && c && c.mode === 'walk') {
@@ -62,7 +63,7 @@ export function withClips(events, spaceOf) {
       }
       if (e.purpose === 'dragon') { const ok = c && c.t === 'broken'; k = ok ? win('dragon') : lose('dragon'); if (k != null) { give(3, k, { ...more, to: ok ? null : end(c) }); continue; } }
       if (e.purpose === 'volcanoOrNot') { const out_ = c && c.mode === 'drop'; k = out_ ? lose('von') : win('von'); if (k != null) { give(out_ ? 3 : 2, k, { ...more, to: out_ ? end(c) : null }); continue; } }
-      if (e.purpose === 'spike') { if (b && b.fx === 'pit') { let n = 2; while (events[i + n] && (events[i + n].t === 'spikeShock' || events[i + n].t === 'move' || events[i + n].fx === 'spikeCount')) n++; k = lose('spike'); if (k != null) { give(n, k, { ...more, to: end(events.slice(i, i + n).find((q) => q.t === 'move' && q.slot === e.slot)) }); continue; } } else { k = win('spike'); if (k != null) { give(2, k, more); continue; } } }
+      if (e.purpose === 'spike') { if (b && b.fx === 'pit') { let n = 2; while (events[i + n] && (events[i + n].t === 'spikeShock' || events[i + n].t === 'move' || events[i + n].fx === 'spikeCount')) n++; k = lose('spike'); if (k != null) { const M = events.slice(i, i + n).filter((q) => q.t === 'move'); give(n, k, { ...more, to: end(M.find((q) => q.slot === e.slot)), runners: M.filter((q) => q.slot !== e.slot).filter((q) => q.from).map((q) => [q.slot, NAME(q.from)]) }); continue; } } else { k = win('spike'); if (k != null) { give(2, k, more); continue; } } }
       if (e.purpose === 'final') { const ok = b && b.t === 'broken'; k = ok ? win('final') : lose('final'); if (k != null) { give(ok ? (c && c.t === 'move' ? 4 : 3) : 2, k, more); continue; } }
       if (e.purpose === 'tornado' && c && c.tornado) { k = pickClip('tornado', 'go', at, {}, { by: e.total }); if (k != null) { give(3, k, { ...more, other: e.wheel.target, to: end(c), back: NAME(c.from) }); continue; } }
       if (e.purpose === 'ufo' && c && c.t === 'ufo') { const from = NAME(events[i + 4].to), there = NAME(events[i + 5].to); k = pickClip('ufo', 'go', from); if (k != null) { give(6, k, { ...more, at: from, other: e.wheel.target, otherAt: there }); continue; } }
@@ -79,4 +80,4 @@ export function withClips(events, spaceOf) {
   }
   return out;
 }
-const LAND = { vine: 'vine', dragon: 'dragon', crates: 'crates', volcanoOrNot: 'von', spike: 'spike', tornado: 'tornado', ufo: 'ufo', mgRest: 'rest', mg11: 'duel' };
+export const LAND = { vine: 'vine', dragon: 'dragon', crates: 'crates', volcanoOrNot: 'von', spike: 'spike', tornado: 'tornado', ufo: 'ufo', mgRest: 'rest', mg11: 'duel' };

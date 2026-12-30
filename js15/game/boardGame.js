@@ -11,7 +11,7 @@ import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
 import { INTRO_MS, ROUND_MS } from './startTimings.js';
 import { SEQUENCES } from './sequences.js';
-import { withClips, pickClip } from './traceClips.js';
+import { withClips, pickClip, LAND } from './traceClips.js';
 import { TRACE_CLIPS } from './traceIndex.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
@@ -358,7 +358,7 @@ export class BoardGame {
     }
     if (this.step?.kind === 'choice') {
       this.phase = 'choosing';
-      events.push({ t: 'choiceStart', slot, label: this._label(), ...this._choiceOptions(), dur: 0 });
+      events.push({ t: 'choiceStart', slot, label: this._label(), ...this._choiceOptions(), dur: 0, ...(this.step.remaining ? { left: this.step.remaining } : {}) });
     } else {
       this.phase = 'rolling';
       const extra = this.step?.kind === 'extra';
@@ -608,7 +608,7 @@ export class BoardGame {
           if (other === slot || p.track !== 'island' || p.idx <= safeIdx || p.idx >= SPIKE_IDX) continue;
           const path = [];
           for (let i = p.idx - 1; i >= safeIdx; i--) path.push({ track: 'island', idx: i });
-          events.push({ ...move(other, 'fast', path, BACK(path.length)), with: true, stopShort: true, to: { ...bank } });
+          events.push({ ...move(other, 'fast', path, BACK(path.length), false, { ...p }), with: true, stopShort: true, to: { ...bank } });
           this.positions[other] = { ...bank };
         }
         if (this.spikeNeeds !== was) events.push(note(slot, `Now roll ${this.spikeNeeds} or more`, { fx: 'spikeCount', from: was, to: this.spikeNeeds, dur: recordingMs('note.spikeCount', null, null, DUR.spikeCount) }));
@@ -636,8 +636,8 @@ export class BoardGame {
       this.step = w.challenge === 'crates'
         ? { kind: 'choice', purpose: 'crates', remaining: w.remaining }
         : { kind: 'single', purpose: w.challenge, remaining: w.remaining };
-      const at = spaceName(this.positions[slot]), ms = recordingMs(`land.${w.challenge}`, at, null, 0);
-      if (ms) events.push(note(slot, this._label(), { land: w.challenge, dur: ms })); // (arriving at it, as the real game, before the roll)
+      const at = spaceName(this.positions[slot]), ms = recordingMs(`land.${w.challenge}`, at, null, 0) || (BoardGame.copied && LAND[w.challenge] && pickClip(LAND[w.challenge], 'land', at) != null ? 1 : 0);
+      if (ms) events.push(note(slot, this._label(), { land: w.challenge, dur: ms, left: w.remaining })); // (arriving at it, as the real game, before the roll)
       return 'challenge';
     }
     return w.exited ? 'exited' : 'landed';

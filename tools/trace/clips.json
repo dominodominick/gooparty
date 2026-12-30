@@ -8,7 +8,7 @@
 ["dragon-wall","dragon",{"win":1,"roll":6,"me":3,"L":770}],["fireball","dragon",{"win":0,"roll":1,"last":1,"me":0,"L":1}],
 ["vine","vine",{"counts":1319,"roll":6,"L":1046}],["vine-1","vine",{"counts":574,"roll":1,"L":61}],
 ["crates","von",{"win":1,"roll":6,"me":0,"L":284}],["barrels","crates",{"win":0,"which":"B2","me":0,"L":717,"parts":{"land":[717,839],"wait":[839,889],"go":[889,1457]}}],
-["spike","spike",{"win":1,"roll":6,"me":0,"L":829}],["spike-back","spike",{"win":0,"roll":4,"last":1,"me":3,"L":596}],["summit","final",{"win":1,"roll":6,"last":1,"me":0,"L":1}],
+["spike","spike",{"win":1,"roll":6,"me":0,"L":829}],["spike-back","spike",{"to":"I49","runners":[[0,"I60"],[2,"I59"]],"chase":1194,"win":0,"roll":4,"last":1,"me":3,"L":596}],["summit","final",{"win":1,"roll":6,"last":1,"me":0,"L":1,"parts":{"win":[518,1725]}}],
 ["duel","duel",{"other":2,"L":122,"parts":{"land":[122,826],"wait":[826,936],"go":[936,1002]}}],["duel-won","duelWon",{"L":20,"me":0,"parts":{"all":[0,520],"back":[520,1088]}}],["duel-lost","duelLost",{"L":20,"me":1,"parts":{"all":[0,228]}}],["rest-lost","restLost",{"L":20,"me":3,"parts":{"all":[0,226]}}],["leave","leave",{"me":3,"at":"V9","to":"I29","L":96,"parts":{"all":[96,346]}}],
 ["tornado","roll",{"dice":1,"me":1,"L":90,"parts":{"dice":[91,134],"go":[134,341]}}],
 ["barrels","roll",{"dice":2,"tier":1,"me":0,"sum":216,"L":3,"parts":{"dice":[4,20],"go":[20,274]}}],
@@ -27,5 +27,9 @@
 ["ufo-16","ufo",{"last":1}],["ufo-57","ufo",{"last":1}],["vine-2","vine",{"counts":400,"roll":2,"L":1}],
 ["spring-17","spring",{"by":4}],["spring-44","spring",{"by":5}],["spring-54","spring",{"by":5}],["spring-66","spring",{"by":4}],["inside-3","spring",{"by":4}],
 ["blue-30","statue",{}],["ptero-46","dino",{"which":"ptero","whole":1}],["trex-46","dino",{"which":"trex","whole":1}],
-["crate-1","crates",{"me":1,"win":0,"which":"C1","L":6,"parts":{"land":[6,126],"wait":[126,180],"go":[227,799]}}],["crate-2","crates",{"me":1,"win":0,"which":"C2","L":2,"parts":{"land":[2,122],"wait":[122,185],"go":[231,806]}}]
+["crate-1","crates",{"me":1,"win":0,"which":"C1","L":6,"parts":{"land":[6,126],"wait":[126,180],"go":[227,799]}}],["crate-2","crates",{"me":1,"win":0,"which":"C2","L":2,"parts":{"land":[2,122],"wait":[122,185],"go":[231,806]}}],
+["barrel-1","crates",{"me":3,"win":0,"which":"B1","L":6,"parts":{"land":[6,126],"wait":[126,180],"go":[224,801]}}],["barrels-ok","crates",{"me":1,"win":1,"roll":0,"which":"B","L":5,"parts":{"land":[5,124],"wait":[124,180],"go":[227,396]}}],["crates-ok","crates",{"me":0,"win":1,"roll":0,"which":"C","L":17,"parts":{"land":[17,135],"wait":[135,175],"go":[201,391]}}],
+["barrel-3","crates",{"me":1,"win":0,"which":"B3","L":5,"parts":{"land":[5,126],"wait":[126,180],"go":[238,807]}}],
+["vine-5","vine",{"counts":391,"roll":5,"L":1,"me":1}],
+["ufo-76","ufo",{"last":1}]
 ]

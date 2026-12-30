@@ -56,6 +56,15 @@ html = html
   .replace(/<script type="module" src="[^"]*"><\/script>/, () => `${assetScript}\n<script type="module">\n${bundle}\n</script>`);
 if (html.includes('src="js15/') || html.includes('href="style15.css"')) throw new Error('bundle still references separate files');
 fs.writeFileSync(path.join(root, 'party-island.html'), html);
+// dist/party-island.html: the same file with every copied moment of the real game in it too (js15/trace), so that a double click has them all.
+// (party-island.html itself takes them from the folder it lies in, or does without)
+const T = fs.readdirSync(path.join(A, 'turns')).filter((f) => f.endsWith('.bin')), all = { 'turns/index.json': fs.readFileSync(path.join(A, 'turns', 'index.json'), 'utf8') };
+for (const f of ['mii-clips.json', 'ground.json', 'crowd.json', 'models.json']) all[f] = fs.readFileSync(path.join(A, f), 'utf8');
+for (const f of T) all[`turns/${f}`] = fs.readFileSync(path.join(A, 'turns', f)).toString('base64');
+fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+const whole = html.replace('<script>window.__BOARD_ASSETS', () => `<script>window.__TURN_ASSETS = ${JSON.stringify(all).replace(/<\/script/gi, '<\\/script')};</script>\n<script>window.__BOARD_ASSETS`);
+if (whole === html) throw new Error('the copied moments did not go in'); fs.writeFileSync(path.join(root, 'dist', 'party-island.html'), whole);
+console.log(`dist/party-island.html written (${(whole.length / 1024 / 1024).toFixed(1)} MB, ${T.length} files of copied moments)`);
 console.log(`party-island.html written (${(html.length / 1024 / 1024).toFixed(1)} MB, ${order.length} modules)`);
 // the same page without the <html>/<head>/<body> wrapper, for hosts that add their own
 const head = html.match(/<head>([\s\S]*?)<\/head>/)[1].replace(/<meta[^>]*>/g, ''), body = html.match(/<body>([\s\S]*)<\/body>/)[1];

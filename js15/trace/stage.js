@@ -71,7 +71,7 @@ export class Stage {
     if (ev.clip) {
       const c = TRACE_CLIPS[ev.clip.i], ok = c && this.open(c, ev.clip.part, ev.clip, ev);
       if (!ok) { this.failed = true; ev.dur = ev.was; this.close(); return null; }
-      this.failed = false; const P = ev.clip.frames; this.clean(ev); this.span = P; this.at = P[0]; this.wait = false;
+      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.at = P[0]; this.wait = false;
       return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; this.settle(ev); }, traced: c.id };
     }
     this.failed = false;
@@ -81,6 +81,7 @@ export class Stage {
       const k = ev.slots ? 'duel' : 'crates', p = s.pawns[ev.slot], here = p && nm(p.track, p.idx), c = TRACE_CLIPS[pickClip(k, 'wait', here)];
       if (!(this.cur && this.cur.c.k === k) && c && this.open(c, 'wait', { me: ev.slot, at: here, to: null }, ev)) this.clean(ev);
     }
+    if (ev.t === 'choiceStart' && ev.left != null) this.star = ev.left;
     if (ev.t === 'choiceStart' && ev.slots && this.cur && this.cur.c.k === 'duel') { this.hold('wait', { noCards: true, cards: () => this.liveCards() }); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options, slots: ev.slots, places: ev.places }; s.stopSent = false; return { t: 0, dur: 0 }; }
     if (ev.t === 'choiceStart' && this.cur && this.cur.c.k === 'crates') { this.hold('wait', { noCards: true, cards: () => this.liveCards() }); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options }; s.stopSent = false; return { t: 0, dur: 0 }; }
     if (ev.t === 'choiceStop' && this.cur) { s.control = null; s.stopSent = false; s.refreshHud(); return { t: 0, dur: 0 }; }
@@ -142,7 +143,11 @@ export class Stage {
     };
     this.cur = { c, o, me, other, part, part0: c.k === 'roll' }; this.tell(clip); this.places(c, clip);
     if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
-    this.cur.rt = new RealTurn(s, d, o); s.traced = this; return true;
+    // the others who are chased back with them: each as the one who was recorded on (or nearest to) their space
+    const pair = []; if (clip.runners && c.runners) { const L = clip.runners.slice(); for (const [rec, from] of c.runners) { const n = (x) => Math.abs(Number(x.slice(1)) - Number(from.slice(1))); L.sort((a, b) => n(a[1]) - n(b[1])); const q = L.shift(); if (!q) break; map[rec] = q[0]; pair.push([rec, from, q[1]]); } }
+    this.cur.rt = new RealTurn(s, d, o); s.traced = this;
+    for (const [rec, from, ours] of pair) if (from !== ours) { const w = this.cur.rt.who.find((q) => q.rec === rec), p = s.pos.island[Number(ours.slice(1))]; let best = 0, bd = Infinity; for (let i = c.chase; i < c.n; i++) { const dx = w.m[i * 12 + 3] * U - p.x, dz = w.m[i * 12 + 11] * U - p.z, q = dx * dx + dz * dz; if (q < bd) { bd = q; best = i; } } w.hold = best; }
+    return true;
   }
   tell(clip) { const o = this.cur.o; if (clip.left !== undefined) o.left = clip.left; if (clip.roll) { o.rolled = clip.roll; o.total = clip.total; } if (clip.dice) o.landed = clip.dice; if (clip.part === 'go') { o.noCards = false; o.cards = null; } if (clip.to || clip.back || clip.otherAt) { this.places(this.cur.c, clip); } }
 
@@ -178,7 +183,8 @@ export class Stage {
 
   /** The numbers on the picture: what was rolled here in place of what was rolled there; a count goes on as it was. */
   number(v, k, n, i) {
-    const c = this.cur.c, o = this.cur.o; if (c.k === 'leave') return o.left ?? null; if (c.k === 'roll' && c.dice === 3 && n > 1 && !(c.sum && i >= c.sum)) return o.landed ? o.landed[k] : v; if (!o.rolled) return v;
+    const c = this.cur.c, o = this.cur.o; if (c.k === 'leave') return o.left ?? null; if (c.k === 'crates' && i < (c.win ? c.n : c.cuts.find((q) => q > c.parts.go[0]))) return this.star ?? v;                                     // (what is left of the roll, on the star)
+    if (c.k === 'roll' && c.dice === 3 && n > 1 && !(c.sum && i >= c.sum)) return o.landed ? o.landed[k] : v; if (!o.rolled) return v;
     if (c.k === 'tornado' && c.by && o.total && i >= c.parts.go[0] && v <= c.by) return v === c.by ? o.total : Math.max(1, Math.round(v * o.total / c.by));
     if (c.k === 'roll') return c.sum && i >= c.sum ? (n > 1 && k ? null : o.total) : n > 1 ? (o.rolled[k] ?? v) : o.rolled[0];
     if (c.roll && v === c.roll && (!c.counts || i < c.counts)) return o.rolled[0];
@@ -198,7 +204,7 @@ export class Stage {
     if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
     else { this.waitKey = null; rt.stay = k.idle; }
     if (k.c.k === 'start') { const [a, b] = k.c.parts.all; this.over += dt * 60; this.at = Math.min(b - 1, a + this.over); rt.stay = 0; }
-    rt.show(this.at); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat) w.pawn.traced = true;
+    rt.show(this.at); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat && !(w.hold && this.at < w.hold)) w.pawn.traced = true;
   }
   /** The strip, the map and the count of spaces left: there when the game has them there. */
   hud(k, i) {

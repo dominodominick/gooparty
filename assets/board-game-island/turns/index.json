@@ -61,5 +61,11 @@
   {"id": "rest-48", "title": "1 vs Rest lost, space 48", "say": ["Take on *everyone else* at once!", "Win, and {me} goes *10 forward*.", "No win, so {me} stays *right here*."]},
   {"id": "inside-3", "title": "+4 inside the volcano, space 3"},
   {"id": "crate-1", "title": "Crate 1 breaks"},
-  {"id": "crate-2", "title": "Crate 2 breaks"}
+  {"id": "crate-2", "title": "Crate 2 breaks"},
+  {"id": "barrels-ok", "title": "Barrels: safe across"},
+  {"id": "barrel-1", "title": "Barrel 1 breaks"},
+  {"id": "crates-ok", "title": "Crates: safe across"},
+  {"id": "ufo-76", "title": "UFO on space 76", "say": ["Roll to see *who you trade places with*!", "Roll to see *who you trade places with*!"]},
+  {"id": "vine-5", "title": "Vine, roll of 5", "say": ["Grab the vine, then *roll*\nto see how far you fly."]},
+  {"id": "barrel-3", "title": "Barrel 3 breaks"}
 ]
