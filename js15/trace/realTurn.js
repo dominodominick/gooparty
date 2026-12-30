@@ -26,7 +26,10 @@ export const listRealTurns = (base = 'assets/board-game-island/') => get(base, '
 export async function loadRealTurn(id, base = 'assets/board-game-island/') {
   shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; });
   const [S, turn, list] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`)), (index ||= listRealTurns(base))]);
-  const e = list.find((t) => t.id === id) || {}; turn.ground = S.ground; turn.say = e.say || []; turn.ask = e.ask || []; return turn;
+  const e = list.find((t) => t.id === id) || {}; turn.ground = S.ground; turn.say = e.say || []; turn.ask = e.ask || [];
+  if (!turn.turnOf.length) turn.turnOf = [[0, e.me || 0]];
+  if (e.me !== undefined && turn.turnOf[0][1] !== e.me) turn.turnOf = [[0, e.me], [turn.orders.length ? turn.orders[0][0] : turn.n, turn.turnOf[0][1]], ...turn.turnOf.slice(1)];   // (whose turn it still is before the strip shows)
+  return turn;
 }
 const PANEL = [['#1f7fe0', '#58b4f7', '#0d4a90'], ['#d92b2e', '#f57a72', '#8c1418'], ['#23a13a', '#6fd47a', '#0f6121'], ['#f98f0c', '#ffb52e', '#9a5406']];   // (the panel and its ink take the colour of whoever's turn it is)
 const TITLES = { 'b78c13e8': 'Challenge!', 'a74fbce9': 'Doubles!', '1217f961': 'Surprise!', '79da5c04': 'Final challenge!', '0e24a320': 'Victory!' };             // (ours, for the game's picture of that name)
@@ -52,8 +55,9 @@ export class RealTurn {
       if (/^op001_dice2/.test(t.m)) this.faceDie(m, (data.sides || []).find((q) => q.on[0] <= t.on[0][0] && q.on[1] >= t.on[0][1]));
       if (/^op001_dice0/.test(t.m)) diceLook(T, m, (n) => rawTexture(T, n, /[^b]a$/.test(n) ? [2, 2] : [1, 1]));
       const lava = t.m === 'm001_10' && data.ground ? gameWater(T, m.root, data.ground) : null;
-      if (t.m === 'm001_78') m.root.traverse((o) => { const k = o.isMesh && /^ms_mat10(\d)$/.exec(o.material.name), N = k && VOLCANO[+k[1]]; if (N) o.material = new T.MeshBasicMaterial({ name: o.material.name, map: scene.tileTex(N.type, N.label || LABELS[N.type] || '', false) }); });   // (our own pictures on the spaces)
+      if (t.m === 'm001_78') m.root.traverse((o) => { const k = o.isMesh && /^ms_mat10(\d)$/.exec(o.material.name), N = k && VOLCANO[+k[1]]; if (N) o.material = new T.MeshBasicMaterial({ name: o.material.name, map: this.onRock(scene.tileTex(N.type, N.label || LABELS[N.type] || '', false)) }); });   // (our own pictures on the spaces)
       if (t.m === 'm001_41') { const tex = scene.tileTex('minus4', '-4', true).clone(); tex.center.set(0.5, 0.5); tex.rotation = Math.PI; tex.flipY = false; tex.needsUpdate = true; for (const o of m.meshes) { o.material = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); o.renderOrder = 1; } }   // (an eruption's -4 spaces: our picture, coming up as recorded)
+      if (t.color) for (const o of m.meshes) if (o.material.name === 'jump_mat1') { o.material = o.material.clone(); o.material.color.set(`rgb(${t.color})`); }
       own.add(t.m); m.root.matrixAutoUpdate = false; (t.flat ? this.flat : this.world).add(m.root);
       this.things.push({ ...t, model: m, mats: f32(t.m12), lava });
     }
@@ -63,6 +67,12 @@ export class RealTurn {
     this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
     this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map, order: o.renderOrder }); if (/_2/.test(was.name)) o.renderOrder = 55; /* (the lower layer of clouds is laid over everything below it) */ });
     this.panels5 = []; if (data.panel) scene.board.island.traverse((o) => { const k = o.isMesh && /^mr001m086_([2-5])$/.exec(o.material.name || ''); if (k && !this.panels5.some((p) => p.o === o)) { const was = o.material, m = o.material = was.clone(); m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; this.panels5.push({ o, was, vis: o.visible, k: k[1] }); } });
+    // spaces crossed out: a grey frame and a bar over the space's picture, our drawing, as strong as recorded
+    this.crosses = []; for (const [track, idx, from, a, full, to] of data.crossed || []) {
+      let o = null; if (track === 'island') { const t = scene.tiles.island[idx]; o = t && scene.board.spaceMeshes.island.get(t.id); } else for (const t of this.things) if (t.m === 'm001_78') t.model.root.traverse((q) => { if (q.isMesh && q.material.name === `ms_mat10${idx}`) o = q; });
+      if (!o) continue;
+      const m = new T.Mesh(o.geometry, o.material.clone()); m.name = 'cross'; Object.assign(m.material, { map: this.crossTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); m.material.needsUpdate = true; m.renderOrder = 0.5; m.visible = false; o.add(m); this.crosses.push({ m, o, from, a, full, to });
+    }
     this.miis = gameMiis(T, this.who.map((w) => w.pawn));
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
@@ -73,6 +83,7 @@ export class RealTurn {
   }
 
   dispose() {
+    for (const t of this.rocks || []) t.dispose(); for (const x of this.crosses) { x.o.remove(x.m); x.m.material.dispose(); } if (this.crossT) this.crossT.dispose();
     const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); for (const p of this.panels5) { p.o.material.dispose(); p.o.material = p.was; p.o.visible = p.vis; p.o.renderOrder = 0; } s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; c.o.renderOrder = c.order; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { if (w.head0) { w.pawn.head.position.copy(w.head0.p); w.pawn.head.quaternion.identity(); w.pawn.head.scale.copy(w.head0.s); } w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
@@ -113,6 +124,7 @@ export class RealTurn {
     for (const t of this.things) if (!t.flat) t.model.face(v);
     if (this.d.rays) for (const t of this.things) for (const m of t.model.meshes || []) if (m.material.name === 'mr001m059' && m.material.userData.strength) m.material.userData.strength.value = this.d.rays[i] / 255;   // (the light rays swell and fade)
     { const inside = this.things.some((t) => t.m === 'm001_10' && t.model.root.visible); s.board.island.visible = !inside; setLamps(inside ? 'volcano' : 'island'); if (inside) s.sun.position.set(-375, 874, -308); else s.sun.position.set(-250, 1000, 750); }   // (inside the volcano the island is not there)
+    for (const x of this.crosses) { const on = i >= x.from && i < x.to; x.m.visible = on; if (on) x.m.material.opacity = i >= x.full ? 1 : (x.a + (255 - x.a) * (i - x.from) / Math.max(1, x.full - x.from)) / 255; }
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
@@ -189,11 +201,12 @@ export class RealTurn {
     const u = this.d.ui, X = (x) => x * 2, Y = (y) => y * 1.5, runs = (L, gap) => { const K = Object.keys(L || {}).map(Number).sort((a, b) => a - b), R = []; for (const k of K) if (R.length && k - R.at(-1)[1] <= gap) R.at(-1)[1] = k; else R.push([k, k]); return R; };
     this.said ||= runs(u.box, 6); this.asked ||= runs(Object.fromEntries(Object.entries(u.prompt || {}).filter(([, L]) => L.some((q) => q[5] === 0))), 40);
     const c = PLAYER_COLORS[whose(i)].hex, at = (L, k) => L.findIndex(([a, b]) => k >= a && k <= b), near = (L) => (L && (L[i] || L[i - 1] || L[i - 2])) || null, round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
-    const n = at(this.said, i), b = n >= 0 && near(u.box), words = this.d.say[n];
+    this.lines ||= [...this.said.map(([a]) => a), ...(this.d.next || [])].sort((a, b) => a - b);   // (when each sentence comes: with its box, or in the one already there)
+    const b = at(this.said, i) >= 0 && near(u.box), words = this.d.say[this.lines.filter((a) => a <= i).length - 1];
     if (b && words) {
       const x = X(b[0]), y = Y(b[1]), w = X(b[2]) - x, h = Y(b[3]) - y; g.save(); g.globalAlpha = b[4] / 255;
       g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(255,255,255,0.93)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = c; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
-      const lines = words.replace(/\{me\}/g, this.s.nameOf(whose(i))).split('\n'), size = 38, step = 50; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 ${size}px ${font}`;
+      const lines = words.replace(/\{me\}/g, this.s.nameOf(whose(i))).replace(/\{([0-3])\}/g, (_, k) => this.s.nameOf(+k)).split('\n'), size = 38, step = 50; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 ${size}px ${font}`;
       const wide = Math.max(...lines.map((l) => g.measureText(l.replace(/\*/g, '')).width)), k = Math.min(1, (w - 90) / wide); g.font = `800 ${size * k}px ${font}`;
       lines.forEach((l, j) => { let tx = x + 45; const ty = y + h / 2 + (j - (lines.length - 1) / 2) * step * k; l.split('*').forEach((part, q) => { g.fillStyle = q % 2 ? '#d6336c' : '#23364d'; g.fillText(part, tx, ty); tx += g.measureText(part).width; }); });
       g.restore();
@@ -206,6 +219,37 @@ export class RealTurn {
     }
   }
 
+  /** The minigame to come: its name on a pale band, the cards to pick from (whose, which place they are in), the two who meet. */
+  cards(g, i, font) {
+    const u = this.d.ui, X = (x) => x * 2, Y = (y) => y * 1.5, near = (L) => (L && (L[i] || L[i - 1] || L[i - 2])) || null, mid = (r) => [X(r[0] + r[2]) / 2, Y(r[1] + r[3]) / 2];
+    const band = near(u.band); if (band) { const G = g.createLinearGradient(0, Y(180), 0, Y(300)); for (const [q, a] of [[0, 0], [0.5, 0.8 * band[4] / 255], [1, 0]]) G.addColorStop(q, `rgba(255,255,255,${a})`); g.fillStyle = G; g.fillRect(0, Y(180), 1280, Y(120)); }
+    const line = (s, x, y, h, fill, edge, a) => { g.save(); g.globalAlpha = a / 255; g.font = `900 ${h}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.22; g.strokeStyle = edge; g.strokeText(s, x, y); g.fillStyle = fill; g.fillText(s, x, y); g.restore(); };
+    const big = near(u.big); if (big) { const [x, y] = mid(big), h = Y(big[3] - big[1]); line(big[5] === 4 ? '1 vs Rest' : '1 vs 1', x, y - h * 0.16, h * 0.52, '#e8408f', '#fff', big[4]); line('MINIGAME', x, y + h * 0.27, h * 0.25, '#e8408f', '#fff', big[4]); }
+    const C = near(u.card) || [], pick = C.length === 2 && C[0][5] === C[1][5]; for (const c of C) {        // (two of one colour: the crates or the barrels)
+      const x = X(c[0]), y = Y(c[1]), w = X(c[2]) - x, h = Y(c[3]) - y, col = pick ? '#ff7fb6' : c[5] >= 0 ? PLAYER_COLORS[c[5]].hex : '#8a8f96', G = g.createLinearGradient(0, y, 0, y + h); g.save(); g.globalAlpha = c[4] / 255; G.addColorStop(0, '#fff'); G.addColorStop(0.25, col); G.addColorStop(1, col);
+      g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 10; g.shadowOffsetY = 4; g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w, h, w * 0.17); g.fill(); g.shadowColor = 'transparent'; g.globalAlpha *= 0.55; g.fillStyle = G; g.beginPath(); g.roundRect(x + 5, y + 5, w - 10, h - 10, w * 0.14); g.fill(); g.globalAlpha = c[4] / 255; g.lineWidth = 5; g.strokeStyle = '#fff'; g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, h - 4, w * 0.16); g.stroke();
+      if (pick) { this.floater(g, x + w / 2, y + h / 2, w * 0.27, c === C[1]); g.restore(); continue; }
+      const place = (near(u.place) || []).find((q) => q[0] > c[0] && q[2] < c[2]), f = c[5] >= 0 && this.faceOf(c[5]), k = w * (place ? 0.6 : 0.72); if (f) g.drawImage(f, x + (w - k) / 2, y + h * (place ? 0.12 : 0.5) - (place ? 0 : k / 2), k, k);
+      if (c[5] < 0) { line('?', x + w / 2, y + h * 0.42, h * 0.55, '#fff', 'rgba(0,0,0,0.25)', c[4]); line('Random', x + w / 2, y + h * 0.83, h * 0.15, '#fff', 'rgba(0,0,0,0.45)', c[4]); }
+      if (place) line(['1st', '2nd', '3rd', '4th'][place[5] - 1] || '', x + w / 2, y + h * 0.83, h * 0.19, '#fff', 'rgba(0,0,0,0.5)', place[4]);
+      g.restore();
+    }
+    const vs = near(u.vs); if (vs) { const [x, y] = mid(vs); line('VS', x, y, Y(vs[3] - vs[1]) * 0.8, '#f0762a', '#fff', vs[4]); }
+  }
+
+  /** A little crate or barrel, ours. */
+  floater(g, x, y, r, barrel) {
+    g.lineJoin = 'round'; g.lineWidth = r * 0.12; g.strokeStyle = '#4a2f17';
+    if (barrel) {
+      const G = g.createLinearGradient(x - r, 0, x + r, 0); G.addColorStop(0, '#6d4526'); G.addColorStop(0.45, '#c08a54'); G.addColorStop(1, '#6d4526'); g.fillStyle = G;
+      g.beginPath(); g.moveTo(x - r * 0.7, y - r); g.quadraticCurveTo(x - r * 1.15, y, x - r * 0.7, y + r); g.quadraticCurveTo(x, y + r * 1.25, x + r * 0.7, y + r); g.quadraticCurveTo(x + r * 1.15, y, x + r * 0.7, y - r); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.ellipse(x, y - r, r * 0.7, r * 0.22, 0, 0, 7); g.fillStyle = '#a87442'; g.fill(); g.stroke(); for (const q of [-0.45, 0.45]) { g.beginPath(); g.moveTo(x - r * 0.9, y + r * q); g.quadraticCurveTo(x, y + r * (q + 0.25), x + r * 0.9, y + r * q); g.stroke(); }
+    } else {
+      const side = (c, L) => { g.fillStyle = c; g.beginPath(); L.forEach(([a, b], k) => (k ? g.lineTo(x + a * r, y + b * r) : g.moveTo(x + a * r, y + b * r))); g.closePath(); g.fill(); g.stroke(); };
+      side('#f0cf82', [[0, -1.05], [1, -0.6], [0, -0.15], [-1, -0.6]]); side('#d9ab55', [[-1, -0.6], [0, -0.15], [0, 1.05], [-1, 0.55]]); side('#b98435', [[1, -0.6], [0, -0.15], [0, 1.05], [1, 0.55]]); g.beginPath(); g.moveTo(x - r, y - r * 0.6); g.lineTo(x, y + r * 1.05); g.moveTo(x + r, y - r * 0.6); g.lineTo(x, y + r * 1.05); g.stroke();
+    }
+  }
+
   /** What is written on the picture: the game's places, sizes, times and see-through; our lettering. (640 x 480 there, 1280 x 720 here.) */
   drawOver(i, old = null, howMuch = 0) {
     const g = this.canvas.getContext('2d'), X = (x) => x * 2, Y = (y) => y * 1.5, u = this.d.ui, font = '"M PLUS Rounded 1c","Arial Rounded MT Bold","Trebuchet MS",sans-serif'; g.clearRect(0, 0, 1280, 720); if (old) { g.globalAlpha = howMuch; g.drawImage(old, 0, 0, 1280, 720); g.globalAlpha = 1; }
@@ -214,7 +258,7 @@ export class RealTurn {
     if (u.left[i] || u.order[i] || u.map[i]) this.panels(g, { left: u.left[i], order: u.order[i], map: u.map[i] }, i, font);
     const whose = (at) => (this.d.turnOf.filter(([f]) => f <= at).at(-1) || [0, 0])[1];
     const nm = u.name[i]; if (nm) { const slot = nm[5] ?? whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
-    this.boxes(g, i, font, whose);
+    this.cards(g, i, font); this.boxes(g, i, font, whose);
     const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
     const N = u.num[i]; if (N) for (const r of N) text(String(r[5]), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9');
     // the tick: ours, uncovered as far as the game had drawn its own
@@ -239,6 +283,16 @@ export class RealTurn {
       g.fillStyle = '#fff'; for (const x of [502, 533.5, 565]) { g.beginPath(); g.moveTo(X(x) - 3, -6); g.lineTo(X(x) + 4, 0); g.lineTo(X(x) - 3, 6); g.fill(); }
     });
     if (P.map) this.map(g, P.map);
+  }
+  crossTex() {
+    if (this.crossT) return this.crossT; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.strokeStyle = '#77777a'; g.lineJoin = 'round';
+    g.beginPath(); g.roundRect(6, 6, 244, 244, 46); g.clip(); g.lineWidth = 60; g.beginPath(); g.roundRect(6, 6, 244, 244, 46); g.stroke(); g.lineWidth = 34; g.beginPath(); g.moveTo(236, 20); g.lineTo(20, 236); g.stroke();
+    const t = this.crossT = new this.T.CanvasTexture(c); t.flipY = false; t.colorSpace = this.T.SRGBColorSpace; return t;
+  }
+  /** A space's picture with rock behind its round corners (in the volcano nothing lies under a space). */
+  onRock(t) {
+    const c = document.createElement('canvas'), i = t.image; if (!i) return t; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.fillStyle = '#5b4640'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0);
+    const k = t.clone(); k.image = c; k.source = new this.T.Source(c); k.needsUpdate = true; (this.rocks ||= []).push(k); return k;
   }
   faceOf(slot) { return (this.s.miiFaceImg || {})[slot]; }
   map(g, r) {

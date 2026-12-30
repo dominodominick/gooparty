@@ -35,6 +35,8 @@ def take(path, first=0, last=1 << 30):
         if not flat and t0 == (0x08F8AF, 0x0F2F0) and n == 2 and 'sea' not in cur and bp[0] >> 16 & 7: m = xf[0x1050] & 63; cur['sea'] = -fl(xf[0x507 + m * 4]) / 0.012       # (the river's waves: the water's place in its loop of 6000 frames)
         if not flat and 'fov' not in cur and xf[0x1022]: cur['fov'] = round(2 * float(np.degrees(np.arctan(1 / fl(xf[0x1022])))), 3)       # (how wide the camera really looked)
         if not flat and t0 == (0xF8AF, 0xFFD0) and n == 3 and xf[0x100C] >> 8 == 0xFFFFFF: cur['lava'] = max(cur.get('lava', 0), 255 - (xf[0x100C] & 255))          # (the spaces' own pictures give way to the -4 underneath: how far)
+        if not flat and t0 == (0xF8AF, 0xFFD0) and n == 3 and c <= 16 and s.get('konst') and s['konst'][0] >> 12 & 255:      # (a space crossed out: somebody was carried there; see crossed.py)
+            m = (b[at] & 63 if s['lo'] & 1 else xf[0x1018] & 63) * 4; cur.setdefault('cross', set()).add((s['konst'][0] >> 12 & 255, *(round(fl(xf[m + k_]), 1) for k_ in (3, 7, 11))))
         if not flat and bp[0xF1] and 'fog' not in cur: cur['fog'] = bp[0xF2] & 0xFFFFFF                   # (the colour of the haze)
         if not flat and t0 == (0x8248F, 0x8F2F0) and bp[0x41] == 0x34A9 and bp[0x88] >> 20 & 15 == 1 and 'smoke' not in cur: cur['smoke'] = round(fl(xf[0x507 + (xf[0x1050] & 63) * 4]), 5)       # (the volcano's smoke: how far its picture has moved)
         if not flat and xf[0x100E] >> 1 & 1 and xf[0x100A] in (0xA4897400, 0x73645500): m = xf[0x1018] & 63; cur.setdefault('miis', {}).setdefault(bp[0x4B], set()).add(tuple(round(fl(xf[m * 4 + k])) for k in (3, 7, 11)))      # (where Miis are drawn, before and after the picture is set aside)

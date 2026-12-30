@@ -17,9 +17,11 @@ REC = []
 if '--rec' in A: k = A.index('--rec'); REC = A[k + 1:]; del A[k:]
 out, first, last, models = A[0], int(A[1]), int(A[2]), json.load(open(A[3]))
 F, D, TX, PIC = [], {}, {}, {}; prev = None; LOOK = {}; PANEL = {}
+CROSS = {}
 for p in A[4:]:
     q = pickle.loads(zlib.decompress(open(p, 'rb').read())); TX.update(q['tex']); LOOK.update(pickle.load(open(p[:-2] + '.h', 'rb')) if os.path.exists(p[:-2] + '.h') else {})
     PANEL.update(pickle.load(open(p[:-2] + '.p', 'rb')) if os.path.exists(p[:-2] + '.p') else {})
+    CROSS.update(pickle.loads(zlib.decompress(open(p[:-2] + '.t', 'rb').read())) if os.path.exists(p[:-2] + '.t') else {f_: sorted(d_.get('cross', ())) for f_, d_ in q['draw'].items()})
     for f in q['frames']:
         if not first <= f[0] <= last: continue
         key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items())) + (f[2].get(0, ())[:9], tuple(m[4] for m in f[4] if m[3]))      # (the same Miis, the same camera, every animation at the same place: the same moment, recorded twice)
@@ -74,6 +76,8 @@ for k, w in who.items():
         if runs and i - runs[-1][1] <= 2: runs[-1][1] = i + 1
         else: runs.append([i, i + 1])
     runs = [r for r in runs if r[1] - r[0] >= 6]
+    cut_ = lambda i: i < 3 or i > n - 4 or max(np.abs(np.array(cam[j][:3]) - np.array(cam[j - 1][:3])).max() for j in range(i - 2, i + 3)) > 100
+    runs = [r for r in runs if r[1] - r[0] >= 30 or cut_(r[0]) or cut_(r[1])]      # (a few frames with no cut on either side: the camera was read a moment late, nobody left)
     if runs: w['away'] = runs
 # (players who stand in the way are see-through: drawn last, then the picture without them laid over at so much strength)
 ghosts = {}; amount = {}
@@ -205,6 +209,18 @@ if REC:
             for f, _ in ui.flat_draws(p, S[i0], S[i1 - 1], hook):
                 if len(side) == 6: break
         J['sides'].append(dict(on=[i0, i1], who=[side.get(k, 0) for k in range(6)])); say.append((t['m'], 'sides', side))
+    # the spring takes the colour of what it is for (blue: a space's; green: a 1 vs 1's)
+    for t in [t for t in things if t['m'] == 'op001_jump1' and any(c_[0] for c_ in t.get('c', []))]:
+        import ui
+        i0 = next(a for a, b in t['on'] if b - a > 8); C_ = []
+        def hook(s, b, at_, c_, z_, o, ram, out_):
+            q = s.get('creg')
+            if s['xf'][0x1026] != 1 and s['xf'][0x100A] == 0x60606000 and q and q[2] >> 12 == 0xFF: C_.append((q[2] & 0x7FF, q[3] >> 12, q[3] & 0x7FF))
+        for p in REC:
+            for f, _ in ui.flat_draws(p, S[min(i0 + 45, n - 1)], S[min(i0 + 49, n - 1)], hook):
+                if C_: break
+            if C_: break
+        if C_ and C_[0] != (90, 186, 231): t['color'] = C_[0]; say.append(('spring coloured', C_[0]))
     if got:
         still = got[min(got)]; moves = [i for i in sorted(got) if np.abs(got[i] - still).max() > 0.01]
         if moves: a, b = max(0, min(moves) - 1), max(moves) + 1; J['rig'] = dict(m='m001_20', on=[a, b], bones=[b_[0] for b_ in models['models']['m001_20']['bones']], m12=b64(np.array([got[min(got, key=lambda q: abs(q - i))] for i in range(a, b)]))); say.append(('the vine moves on frames', a, b))
@@ -259,13 +275,15 @@ for i, f in enumerate(F):
         if m[0] == 'np001_01' and m[3]: C.setdefault(m[1], {})[i] = (m[2], m[4], m[3])
 J['crowd'] = []
 for a, d in sorted(C.items(), key=lambda x_: min(x_[1])):
-    k0, k1 = min(d), max(d); M, fr = [], []
-    for i in range(k0, k1 + 1):
-        j = i
-        while j not in d: j -= 1
-        M.append(d[j][0]); fr.append(d[j][1] + (i - j))
-    J['crowd'].append(dict(on=[k0, k1 + 1], m=b64(M), f=b64(fr)))
-    if {v[2] for v in d.values()} != {'np001_01_1'}: say.append(('another cheer', {v[2] for v in d.values()}))
+    K = sorted(d); runs = [[K[0]]]
+    for u, v in zip(K, K[1:]): runs[-1].append(v) if v - u <= 30 and d[u][2] == d[v][2] else runs.append([v])      # (they come up more than once)
+    for R_ in runs:
+        k0, k1 = R_[0], R_[-1]; M, fr = [], []
+        for i in range(k0, k1 + 1):
+            j = i
+            while j not in d: j -= 1
+            M.append(d[j][0]); fr.append(d[j][1] + (i - j))
+        J['crowd'].append(dict(on=[k0, k1 + 1], m=b64(M), f=b64(fr), **({} if d[k0][2] == 'np001_01_1' else {'c': d[k0][2]})))
 
 # --- the clouds, every 60 frames (they turn evenly)
 c = [(i, D[i]['cloud']) for i in range(n) if 'cloud' in D[i]]; J['clouds'] = []
@@ -292,6 +310,14 @@ def fillin(d, get, put):
         for i in range(a + 1, b):
             if b - a <= 3: d[i] = put(get(d[a]) + (get(d[b]) - get(d[a])) * (i - a) / (b - a), d[a])
 fillin(mix, lambda v: v, lambda v, _: v); fillin(black, lambda v: v[0], lambda v, o: (v, o[1]))
+dark = [i for i in sorted(black) if black[i][0] > 0.97]                        # (all black: nothing else is drawn until it opens again, so nothing says so either)
+if dark and dark[0] < 40 and dark[0] == min(black):
+    for i in range(dark[0]): black[i] = black[dark[0]]
+if dark and dark[-1] > n - 40 and dark[-1] == max(black):
+    for i in range(dark[-1], n): black[i] = black[dark[-1]]
+for a, b in zip(dark, dark[1:]):
+    if 3 < b - a < 60 and not any(i in black for i in range(a + 1, b)):
+        for i in range(a + 1, b): black[i] = black[a]
 def steps(get):                                                              # (only where it changes; a picture that could not be read is as the one before)
     out = []
     for i in range(n):
@@ -309,6 +335,25 @@ lav = [t for t in things if t['m'] == 'm001_41']
 for i in range(1, n - 1):
     if D[i].get('lava') and not D[i - 1].get('lava') and not D[i + 1].get('lava'): D[i].pop('lava')      # (another thing drawn the same way)
 if lav: J['lava'] = steps(lambda i: D[i].get('lava') if any(a <= i < b for a, b in lav[0]['on']) else 0); say.append(('the -4 spaces come up', J['lava'][:3], J['lava'][-1]))
+# (spaces crossed out: whoever is carried to a space does nothing there. Which one: by where it lies)
+SP = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../js15/game/boardMap.js')).read(); SP = json.loads(SP[SP.index('{'):SP.rindex('}') + 1]); cr = {}
+for i, f in enumerate(F):
+    inside = any(t['m'] == 'm001_10' and any(a <= i < b for a, b in t['on']) for t in things); P_ = np.array(SP['volcano' if inside else 'island'])
+    for a, *q in CROSS.get(f[0], []):
+        w = (np.linalg.inv(view_of(cam[i])) @ np.array([*q, 1]))[:3]; k = np.abs(P_ - w).max(1)
+        if k.min() < 40: cr.setdefault(('volcano' if inside else 'island', int(k.argmin())), {})[i] = max(a, cr.get(('volcano' if inside else 'island', int(k.argmin())), {}).get(i, 0))
+J['crossed'] = []
+for (tr, k), d in cr.items():
+    K = sorted(d); on = []
+    for i in K:
+        if on and i - on[-1][-1][0] <= 40:
+            a0, v0 = on[-1][-1]
+            on[-1].append([i, d[i]])
+        else: on.append([[i, d[i]]])
+    for L_ in on:                                                               # (first and last frame, and where its strength starts and stops growing)
+        if len(L_) < 6: continue
+        full = next((i for i, v in L_ if v == 255), L_[-1][0]); J['crossed'].append([tr, k, L_[0][0], L_[0][1], full, L_[-1][0] + 1])
+if J['crossed']: say.append(('spaces crossed out (track, space, from, strength, full, to)', J['crossed']))
 J['mix'] = {}; run = None
 for i in sorted(mix):
     if i - 1 not in mix or mix[i] > mix[i - 1] + 0.2: run = max(0, i - 1)
@@ -316,7 +361,7 @@ for i in sorted(mix):
 J['black'] = {i: [round(v, 4), *c_] for i, (v, c_) in black.items()}
 
 # --- what is written on the screen: [x0, y0, x1, y1, see-through ...]
-U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box', 'ok', 'prompt')}; other = collections.defaultdict(list)
+U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box', 'ok', 'prompt', 'band', 'big', 'card', 'glow', 'place', 'vs')}; other = collections.defaultdict(list)
 turnof = []; orders = []; left = []; titles = collections.OrderedDict(); used = -1
 for i in range(n):
     L = [u for u in D[i].get('ui', []) if u[5] > 0]
@@ -331,11 +376,17 @@ for i in range(n):
         elif (w, h_) == (48, 480) and u[6] and r[0] < 204 and r[1] < 110: U['left'].setdefault(i, [0, 0, 204, 0, 255, {}])[5][r[0]] = int(round(u[6][1] * 10)) % 10
         elif (w, h_) == (320, 64) and r[0] < 1: a = U['left'].setdefault(i, [0, 0, 204, 0, 255, {}]); a[1], a[3], a[4] = r[1], r[3], u[5]; a[5]['dark'] = u[10] == 0x3C3C3C80
         elif (w, h_) == (320, 64): U['name'][i] = [*X, slot_of(u[10])]
-        elif (w, h_) == (256, 256) and abs(r[2] - r[0] - 153.6) < 2 and u[6]: U['map'][i] = X
+        elif (w, h_) == (256, 256) and 100 < r[2] - r[0] < 156 and r[0] > 440 and u[6]: U['map'][i] = X
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] > 240 and u[6] and 5 < r[2] - r[0] < 18: U['marks'].setdefault(i, []).append([round((r[0] + r[2]) / 2, 1), round((r[1] + r[3]) / 2, 1), slot_of(u[10])])
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] < 110 and u[6] and u[5] == 255 and u[9] == 561146: dots.append((r[0], r[2] - r[0], slot_of(u[10])))
         elif (w, h_) == (32, 32) and r[0] > 440 and r[1] < 110: a = U['order'].setdefault(i, [r[0], r[1], r[2], r[3]]); U['order'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3])]
         elif w >= 400 and h_ < 128 and u[6]: U['title'][i] = [*X, u[4]]; titles.setdefault(u[4], [i, w, h_])
+        elif (w, h_) == (464, 960) and u[6]: U['big'][i] = [*X, int(round(u[6][1] * 10))]                       # (1 vs 1, 1 vs Rest: the name of the minigame to come)
+        elif (w, h_) == (4, 4) and r[0] < 1 and r[2] > 638 and r[3] - r[1] < 80: a = U['band'].get(i, X); U['band'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3]), max(a[4], u[5])]
+        elif (w, h_) == (114, 114): U['card'].setdefault(i, []).append([*X, slot_of(u[10]) if len({u[10] >> 24, u[10] >> 16 & 255, u[10] >> 8 & 255}) > 1 else -1])
+        elif (w, h_) == (24, 24) and r[1] > 150 and r[3] < 320: a = U['glow'].setdefault(i, []); a.append(X)
+        elif (w, h_) == (64, 160) and u[6]: U['place'].setdefault(i, []).append([*X, int(round(u[6][1] * 5)) + 1])
+        elif (w, h_) == (96, 48): U['vs'][i] = X
         elif (w, h_) == (22, 22): a = U['sign'].setdefault(i, []); a.append([*[round(v, 1) for v in r], u[5], u[6] is None])
         elif (w, h_) == (36, 360) and u[6] and r[3] - r[1] > 2:                   # (a button's picture: in the corner of a text box, or beside what it does)
             if r[0] > 480 and r[1] > 380: U['ok'][i] = X
@@ -351,6 +402,21 @@ for i in range(n):
         if v >= 0 and (not left or left[-1][1] != v): left.append([i, v])
     if i in U['sign']: # one box round it, and whether it is a tick or a cross
         a = U['sign'][i]; b_ = [min(q[0] for q in a), min(q[1] for q in a), max(q[2] for q in a), max(q[3] for q in a)]; U['sign'][i] = [*b_, max(q[4] for q in a), len(a)]
+words = {}                                                                     # (which sentence is in the text box: only where one gives way to the next, never what it says)
+for i in range(n):
+    if i in U['box']:
+        b_ = U['box'][i]; q = {(round(u[0]), round(u[1]), round(u[6][0], 3), round(u[6][1], 3)) for u in D[i].get('ui', []) if u[8] == (1024, 128) and u[5] > 0 and u[6] and b_[0] < u[0] and u[2] < b_[2] and b_[1] < u[1] and u[3] < b_[3]}
+        if q: words[i] = q
+J['next'] = []; ago = None
+for i in sorted(words):
+    if ago is not None and i - ago[0] <= 40 and len(words[i] & ago[1]) < 0.5 * min(len(words[i]), len(ago[1])): J['next'].append(i)       # (inside one box)
+    ago = (i, words[i])
+if J['next']: say.append(('the words change on', J['next']))
+for k in ('card', 'place'):                                                    # (one picture's drawing read in two parts)
+    for i in sorted(U[k]):
+        now = {round(q[0] + q[2]) // 40 for q in U[k][i]}; soon = {round(q[0] + q[2]) // 40 for j in range(i + 1, i + 4) for q in U[k].get(j, [])}
+        U[k][i] += [q for q in U[k].get(i - 1, []) if round(q[0] + q[2]) // 40 not in now and round(q[0] + q[2]) // 40 in soon]; U[k][i].sort()
+for i, L in U['glow'].items(): U['glow'][i] = [min(q[0] for q in L), min(q[1] for q in L), max(q[2] for q in L), max(q[3] for q in L), max(q[4] for q in L)]
 for i, L in U['prompt'].items():                                               # (the button, then the bar with the word on it)
     bars = [u for u in D[i].get('ui', []) if u[8] == (16, 16) and u[5] > 0]
     for q in L:

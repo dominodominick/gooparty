@@ -16,5 +16,13 @@
   {"id": "barrels", "title": "Barrels: one breaks", "ask": ["Roll", "Choose"]},
   {"id": "spike", "title": "Doubles and the spike ball (past it)", "say": ["Roll *5 or 6* to smash the statue,\nor the *spike ball* comes rolling!"]},
   {"id": "spike-back", "title": "Chased back by the spike ball", "say": ["Roll *5 or 6* to smash the statue,\nor the *spike ball* comes rolling!", "Whoever tries next only needs\n*4, 5 or 6* to get past."]},
-  {"id": "summit", "title": "The final challenge, won", "say": ["Roll *6 or more* to break the gate\nand win the game!", "The treasure is found!", "{me} wins\nParty Island!"]}
+  {"id": "summit", "title": "The final challenge, won", "say": ["Roll *6 or more* to break the gate\nand win the game!", "The treasure is found!", "{me} wins\nParty Island!"]},
+  {"id": "duel", "title": "1 vs 1: picking who to face", "say": ["Take on *one other player*\nin a minigame!", "Win, and {me} goes *7 forward*\nwhile the loser goes *7 back*.", "Lose, and *nobody* moves.", "Who will it be?"]},
+  {"id": "duel-won", "title": "1 vs 1 won: 7 forward, 7 back", "me": 0, "say": ["{0} springs *7 forward*!", "{2} is sent *7 back*!"]},
+  {"id": "duel-lost", "title": "1 vs 1 lost: nobody moves", "me": 1, "say": ["No win, so {me} stays *right here*."]},
+  {"id": "rest-lost", "title": "1 vs Rest lost", "me": 3, "say": ["No win, so {me} stays *right here*."]},
+  {"id": "spring-12", "title": "+4 spring from space 12"},
+  {"id": "spring-10", "title": "+6 spring from space 10"},
+  {"id": "vine-1", "title": "Vine, roll of 1"},
+  {"id": "tornado-none", "title": "Tornado with nobody to blow back"}
 ]
