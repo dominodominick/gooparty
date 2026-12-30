@@ -56,7 +56,8 @@ for p in [SRC + '/map.brres.lz'] + sorted(glob.glob(SRC + '/option/*.brres.lz') 
             e = J['models'][n]['mats'][m]
             if L: # the first picture's own size and place, when it has one
                 st = [round(v, 4) for v in be('5f', d, a + 0x1b0)]
-                if st != [1, 1, 0, 0, 0] and xf.get(0x1040, 0) >> 7 & 31 >= 5: e['st'] = st; done.append((n, m, 'st', st))
+                if st != [1, 1, 0, 0, 0] and xf.get(0x1040, 0) >> 7 & 31 >= 5 and not any(bp.get(q, 0) for q in range(0x10, 0x18)):   # (not where another picture bends it back into place: the glowing numbers)
+                    e['st'] = st; done.append((n, m, 'st', st))
             if bp.get(0xc0) == 0x828af and d[sh + 0xc] == 1: e['blendTo'] = 1; done.append((n, m, 'blendTo'))
             if out:
                 e['shine'] = out; done.append((n, m, out))

@@ -119,12 +119,13 @@ def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False, hoo
                 e = r.floats(c + 0x74, 9)
                 if any(e) and all(abs(v) < 1e6 for v in e): many.append((k, e[:3] + e[6:9] + e[3:6] + (r.f32(c + 0xac),))); cam[k] = e[:3] + e[6:9] + e[3:6] + (r.f32(c + 0xac),)
             except Exception: pass
-        P = {}
+        P = {}; who = {}
         for a in pl:
             try:
                 v, cl = mii(r, a, names); s = r.u32(a + 0x5c + 0x18); face = r.u32(a + 0x23c)
                 num = r.u32(a + 0x2dc); body = r.text(r.u32(s + 0xe8) + r.s32(r.u32(s + 0xe8) + 0x48)) if good(s) else ''
                 if num in P and body == 'pl036': continue                      # (the winner gets a second, better body; the old one stands where it was)
+                who[num] = a
                 P[num] = v + (cl, r.u8(face + 0x159) if good(face) else 0, r.u32(s + 0xcc) if good(s) else 0, r.floats(s + 0x3c, 12) if good(s) else (), r.floats(s + 0x6c, 12) if good(s) else ())
                 nd = v[8]
                 if nd not in out['nodes'] and good(nd): out['nodes'][nd] = (r.u32(nd), r.u32(nd + 4), r.u32(nd + 8)) + r.floats(nd + 0x44, 3)
@@ -163,7 +164,7 @@ def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False, hoo
             except Exception: pass
         out['frames'].append((f.number, f.time, cam, P, M, draws))
         if each: each(f, r)
-        if with_bones: out.setdefault('bones', []).append({r.u32(a + 0x2dc): bones(r, a) for a in pl if good(r.u32(a + 0x74))})
+        if with_bones: out.setdefault('bones', []).append({k: bones(r, a) for k, a in who.items() if good(r.u32(a + 0x74))})
     return out
 
 
