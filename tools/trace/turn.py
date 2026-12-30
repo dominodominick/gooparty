@@ -16,9 +16,9 @@ if '--ref' in A: k = A.index('--ref'); REF = A[k + 1]; del A[k:k + 2]
 REC = []
 if '--rec' in A: k = A.index('--rec'); REC = A[k + 1:]; del A[k:]
 out, first, last, models = A[0], int(A[1]), int(A[2]), json.load(open(A[3]))
-F, D, TX, PIC = [], {}, {}, {}; prev = None
+F, D, TX, PIC = [], {}, {}, {}; prev = None; LOOK = {}
 for p in A[4:]:
-    q = pickle.loads(zlib.decompress(open(p, 'rb').read())); TX.update(q['tex'])
+    q = pickle.loads(zlib.decompress(open(p, 'rb').read())); TX.update(q['tex']); LOOK.update(pickle.load(open(p[:-2] + '.h', 'rb')) if os.path.exists(p[:-2] + '.h') else {})
     for f in q['frames']:
         if not first <= f[0] <= last: continue
         key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items())) + (f[2].get(0, ())[:9], tuple(m[4] for m in f[4] if m[3]))      # (the same Miis, the same camera, every animation at the same place: the same moment, recorded twice)
@@ -50,6 +50,11 @@ for k in sorted({k for f in F for k in f[3]}):
     for i, v in enumerate(V):
         if v is None: V[i] = V[i - 1] if i else next(w for w in V if w)
     who[k] = dict(m=b64([v[15] for v in V]), face=[int(v[13]) for v in V], c=[[[names.index(c[0]), c[1], c[2]] for c in v[12]] for v in V], state=[v[7] for v in V], steps=[v[10] for v in V])
+if LOOK:                                                                       # (where each head is turned to, on top of the animation: heads.py)
+    for k, w in who.items():
+        L = [LOOK.get(f[0], {}).get(k) for f in F]; L = [v or next((L[j] for j in [*range(i, -1, -1), *range(i, n)] if L[j]), (0, 0, 0)) for i, v in enumerate(L)]
+        if any(abs(q) > 0.5 for v in L for q in v): w['look'] = b64(np.radians(L))
+    say.append(('heads turned', [k for k, w in who.items() if 'look' in w]))
 cam = []; nocam = 0
 for f in F:
     if 0 in f[2]: cam.append(f[2][0][:10])

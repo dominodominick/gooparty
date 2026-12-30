@@ -72,7 +72,7 @@ export class RealTurn {
 
   dispose() {
     const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; c.o.renderOrder = c.order; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
-    for (const w of this.who) { w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
+    for (const w of this.who) { if (w.head0) { w.pawn.head.position.copy(w.head0.p); w.pawn.head.quaternion.identity(); w.pawn.head.scale.copy(w.head0.s); } w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
 
@@ -94,7 +94,7 @@ export class RealTurn {
       this.m4.set(a[o] * U, a[o + 1] * U, a[o + 2] * U, a[o + 3] * U, a[o + 4] * U, a[o + 5] * U, a[o + 6] * U, a[o + 7] * U, a[o + 8] * U, a[o + 9] * U, a[o + 10] * U, a[o + 11] * U, 0, 0, 0, 1);
       this.m4.decompose(this.p, this.q, this.z); g.position.copy(this.p); g.quaternion.copy(this.q); g.scale.copy(this.z).multiplyScalar(WP_NECK / MII_NECK);
       Object.assign(w.pawn, { x: this.p.x, y: this.p.y, z: this.p.z });
-      w.pose(w.w.c[i].map((c) => [this.d.clips[c[0]], c[1], c[2]])); if (w.pawn.head) w.pawn.head.rotation.set(0, 0, 0);
+      w.pose(w.w.c[i].map((c) => [this.d.clips[c[0]], c[1], c[2]])); this.look(w, i);
       this.face(w.pawn, w.w.face[i]); g.visible = !(w.w.away || []).some(([a, b]) => i >= a && i < b);          // (off the picture, or not where the island is)
     }
     for (const t of this.things) {
@@ -137,6 +137,17 @@ export class RealTurn {
     const K = this.d.clouds; if (K.length < 2) return; let k = 0; while (k < K.length - 2 && K[k + 1][0] <= i) k++;
     const a = (K[k][1] + (K[k + 1][1] - K[k][1]) * (i - K[k][0]) / (K[k + 1][0] - K[k][0])) * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
     for (const { map } of this.clouds) map.matrix.set(c, -n, 0.5 - 0.5 * (c - n), n, c, 0.5 - 0.5 * (n + c), 0, 0, 1);
+  }
+
+  /** Where the head is turned to on top of the animation (at the camera, at whoever's turn it is): about the head's own bone, as recorded. */
+  look(w, i) {
+    const h = w.pawn.head; if (!h) return; const T = this.T;
+    if (!w.head0) w.head0 = { p: h.position.clone(), s: h.scale.clone(), hook: h.parent, a: w.w.look ? f32(w.w.look) : null, ax: new T.Vector3(), q: new T.Quaternion(), R: new T.Matrix4(), M: new T.Matrix4(), L: new T.Matrix4() };
+    const o = w.head0, x = o.a ? o.a[i * 3] : 0, y = o.a ? o.a[i * 3 + 1] : 0, z = o.a ? o.a[i * 3 + 2] : 0, ang = Math.hypot(x, y, z);
+    h.position.copy(o.p); h.quaternion.identity(); h.scale.copy(o.s); if (ang < 0.005) return;
+    o.q.setFromAxisAngle(o.ax.set(x / ang, y / ang, z / ang), ang); o.R.makeRotationFromQuaternion(o.q);
+    if (o.hook.name === 'head') o.M.identity(); else { o.hook.updateMatrix(); o.M.copy(o.hook.matrix); }     // (from the hook the head hangs on to its bone)
+    o.L.compose(o.p, h.quaternion, o.s); o.L.premultiply(o.M).premultiply(o.R).premultiply(o.M.clone().invert()); o.L.decompose(h.position, h.quaternion, h.scale);
   }
 
   face(p, n) { const cm = p.fflHead && p.fflHead.userData && p.fflHead.userData.charModel; if (!cm || (p.face || 0) === n) return; try { cm.setExpression(n); p.face = n; } catch (e) { /* a head without that face */ } }
