@@ -15,7 +15,7 @@ const THINGS = {
   spring: /^op001_jump|^op001_dice/, statue: /^m001_3[01]$/, dino: /^mr001_0[12]$|^op001_(dice1|cloud)/, tornado: /^op001_(tornado|dice2)/, tornado0: /^op001_tornado/,
   ufo: /^mr001_03$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/,
   dragon: /^m001_35|^op001_dice0/, vine: /^m001_20$|^op001_dice0/, von: /^m001_36$|^op001_dice0/, crates: /^m001_2[3-9]$/, spike: /^m001_5[0-2]$|^op001_dice0/, final: /^m001_6[0-2]$|^m001_43$|^op001_dice0/,
-  duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, spikeBreak: /^m001_5[0-2]$/,
+  duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, start: /^$/, spikeBreak: /^m001_5[0-2]$/,
 };
 const nm = (track, idx) => `${track === 'volcano' ? 'V' : 'I'}${idx}`;
 
@@ -25,7 +25,7 @@ export class Stage {
   /** The island is in: dress it as the game does, then fetch the turns one after another, the ones nearest first. */
   async begin(base = 'assets/board-game-island/') {
     this.base = base; const s = this.s, S = await loadShared(base); if (s.left) return; this.shared = true;
-    s.look = new GameLook(s, S.ground); s.look.dress();
+    s.look = new GameLook(s, S.ground); s.look.dress(); if (s.eruptionCount) s.look.erupt(true);
     const ids = [...new Set(TRACE_CLIPS.map((c) => c.id))]; for (const id of ids) { if (s.left) return; await this.fetch(id); }
   }
   fetch(id) { if (!this.turns.has(id)) this.turns.set(id, { data: null, p: loadRealTurn(id, this.base).then((d) => { this.turns.get(id).data = d; return d; }).catch(() => null) }); return this.turns.get(id).p; }
@@ -43,6 +43,7 @@ export class Stage {
       return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; this.settle(ev); }, traced: c.id };
     }
     this.failed = false;
+    if (ev.t === 'turnStart') { this.close(); this.card(ev); return null; }
     if (ev.t === 'diceStart') return this.askRoll(ev);
     if (ev.t === 'choiceStart') { // (straight to the choice, with no landing before it)
       const k = ev.slots ? 'duel' : 'crates', p = s.pawns[ev.slot], here = p && nm(p.track, p.idx), c = TRACE_CLIPS[pickClip(k, 'wait', here)];
@@ -61,6 +62,11 @@ export class Stage {
     const s = this.s; s.control = null; s.stopSent = false; s.clearDice(); s.clearBanner(); s.recHold = null; s.camHold = null; s.camPreset = null; s.setCounter(null); if (s.fx) s.fx.release(); s.camSlot = ev.clip ? ev.clip.me : ev.slot; s.refreshHud();
   }
 
+  /** Someone's turn starts: out of the black, their name on its strip, as the game shows it (over the board's own turn shot). */
+  card(ev) {
+    const c = TRACE_CLIPS[pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) return;
+    const f = document.querySelector('#fade'); if (f) f.style.opacity = '0'; this.s.blackIn = false; this.over = 0; this.wait = false; this.at = c.parts.all[0];
+  }
   /** The dice come out and spin until Stop: at a challenge as it was there, on any other space one of the game's own rolls. */
   askRoll(ev) {
     const s = this.s, kind = { vine: 'vine', dragon: 'dragon', volcanoOrNot: 'von', spike: 'spike', final: 'final', tornado: 'tornado', ufo: 'ufo' }[ev.purpose];
@@ -99,8 +105,8 @@ export class Stage {
     const me = clip.me, other = clip.other ?? null, map = part === 'back' ? { [c.other]: me } : { [c.me]: me }; if (other != null && c.other != null) map[c.other] = other;
     const all = Object.keys(s.pawns).map(Number), others = clip.others && clip.others.length ? clip.others : other != null ? [other] : all.filter((q) => q !== me);
     const o = {
-      map, me, others, use: THINGS[c.k], hud: false, flat: c.k === 'roll', noCards: false, inside: (i) => { let v = 0; for (const [f, on] of c.inside || []) if (f <= i) v = on; return !!v; },
-      at: (i) => this.where(i), num: (v, k, n, i) => this.number(v, k, n, i), die: (x, n) => this.dieShows(x, n), join: (i) => c.k === 'roll' && !!c.sum && i >= c.sum, crossAt: null, panel: c.k === 'spike',
+      map, me, others, use: THINGS[c.k], hud: false, flat: c.k === 'roll' || c.k === 'start', title: c.k === 'start', noCards: false, inside: (i) => { let v = 0; for (const [f, on] of c.inside || []) if (f <= i) v = on; return !!v; },
+      at: (i) => this.where(i), num: (v, k, n, i) => this.number(v, k, n, i), die: (x, n) => this.dieShows(x, n), join: (i) => c.k === 'roll' && !!c.sum && i >= c.sum, crossAt: null, sky: /^erupt/.test(c.k), panel: c.k === 'spike',
     };
     this.cur = { c, o, me, other, part, part0: c.k === 'roll' }; this.tell(clip); this.places(c, clip);
     if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
@@ -158,13 +164,16 @@ export class Stage {
     const k = this.cur; if (!k) return; const rt = k.rt, busy = !!this.s.anim; k.idle = busy ? 0 : (k.idle || 0) + dt * 60;
     if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
     else { this.waitKey = null; rt.stay = k.idle; }
+    if (k.c.k === 'start') { const [a, b] = k.c.parts.all; this.over += dt * 60; this.at = Math.min(b - 1, a + this.over); rt.stay = 0; }
     rt.show(this.at); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat) w.pawn.traced = true;
   }
   /** The strip, the map and the count of spaces left: there when the game has them there. */
   hud(k, i) {
     const u = k.rt.d.ui, ui = this.ui ||= ['#left', '#order', '.wp-map'].map((q) => document.querySelector('#ui ' + q) || document.querySelector(q)), on = [u.left, u.order, u.map].map((L) => !!(L && (L[i] || L[i - 1] || L[i - 2] || L[i - 3])));
-    ui.forEach((el, j) => { if (el) el.style.visibility = k.o.flat || on[j] ? '' : 'hidden'; });
+    ui.forEach((el, j) => { if (el) el.style.visibility = (k.o.flat && k.c.k !== 'start') || on[j] ? '' : 'hidden'; });
   }
+  /** Already all black (a copied turn ends that way). */
+  get black() { const k = this.cur, v = k && !k.o.flat && k.rt.d.black && k.rt.d.black[Math.floor(this.at)]; return !!(v && v[0] > 0.9); }
   get camera() { return !!(this.cur && !this.cur.o.flat); }
   draw(renderer) { this.cur.rt.render(renderer); }
 

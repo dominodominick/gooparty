@@ -563,7 +563,7 @@ export class BoardScene {
     switch (ev.t) {
       case 'intro': this.anim = this.beginIntro(ev); break;
       case 'roundStart': this.anim = this.beginRoundIntro(ev); break;
-      case 'turnStart': for (const p of Object.values(this.pawns || {})) p.wonder = false; this.arrangeForTurn(ev.slot); this.anim = this.beginTurnStart(ev); break;
+      case 'turnStart': this.shownRound = this.s.board && this.s.board.round; for (const p of Object.values(this.pawns || {})) p.wonder = false; this.arrangeForTurn(ev.slot); this.anim = this.beginTurnStart(ev); break;
       case 'eruption': {
         if (ev.dur && ev.stretches && this.board) { this.anim = this.eruptionCutscene(ev); break; }
         this.setEruption(ev.active);
@@ -659,6 +659,12 @@ export class BoardScene {
   /** Stop looking around (something is happening to them now). */
   stopWondering(slot) { const p = this.pawns && this.pawns[slot]; if (p) p.wonder = false; }
 
+  /** The turn is over: a moment on the last space, then to black, as the game goes from one player to the next (17 frames, then 18). */
+  turnEnds(dt) {
+    const b = this.s.board, over = this.idle && b && !b.over && !this.control && !this.queue.length && !this.anim && this.camSlot != null && this.shownTurn != null && b.phase === 'waiting' && (b.current !== this.camSlot || this.shownRound !== b.round);
+    this.endFor = over ? (this.endFor || 0) + dt * 60 : 0; if (!over || this.endFor < 17 || (this.stage && this.stage.black)) return;
+    const f = app.ui.querySelector('#fade'); if (f) f.style.opacity = String(clamp01((this.endFor - 17) / 18)); this.blackIn = true;
+  }
   /** Between turns: fade to black, show whose turn it is, fade back in. The camera cuts while it's black. */
   /**
    * While the dice spin: the roller as the real game recorded them rolling on that space (pm011_07; eager at the dragon
@@ -883,7 +889,7 @@ export class BoardScene {
 
   /** Volcano eruptions: every non-blank space on the island turns into a red lava -4 (-8, -12... when they stack). */
   setEruption(n) {
-    this.eruptionCount = n;
+    this.eruptionCount = n; if (this.look && !!this.look.angry !== n > 0) this.look.erupt(n > 0);
     this.paintTiles();
   }
 
@@ -1406,10 +1412,10 @@ export class BoardScene {
     this.drawMinimap();
     this.updateHudLive();
     if (this.devOpen || this.devPending) this.devTick();
-    if (this.look) this.look.update(dt);
+    if (this.look) { this.look.update(dt); this.turnEnds(dt); }
     if (this.stage) this.stage.show(dt);
     this.lightMiis();
-    if (this.stage && this.stage.cur) this.stage.draw(this.renderer); else this.renderer.render(this.scene3d, this.camera);
+    if (this.stage && this.stage.cur) this.stage.draw(this.renderer); else { this.renderer.render(this.scene3d, this.camera); if (this.look) this.look.wash(this.renderer); }
   }
 
   tickAnim(dt) {

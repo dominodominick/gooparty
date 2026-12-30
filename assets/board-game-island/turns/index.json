@@ -23,6 +23,16 @@
   {"id": "rest-lost", "title": "1 vs Rest lost", "me": 3, "say": ["No win, so {me} stays *right here*."]},
   {"id": "spring-12", "title": "+4 spring from space 12"},
   {"id": "spring-10", "title": "+6 spring from space 10"},
-  {"id": "vine-1", "title": "Vine, roll of 1"},
-  {"id": "tornado-none", "title": "Tornado with nobody to blow back"}
+  {"id": "vine-1", "title": "Vine, roll of 1", "say": ["Grab the vine, then *roll*\nto see how far you fly."]},
+  {"id": "tornado-none", "title": "Tornado with nobody to blow back", "say": ["There is *nobody* here\nfor the tornado to pick up."]},
+  {"id": "rest", "title": "1 vs Rest: landing", "say": ["Take on *everyone else* at once!", "Win, and {me} goes *10 forward*."]},
+  {"id": "rest-won", "title": "1 vs Rest won: 10 forward", "me": 0, "say": ["{me} beat them all!\nThat is *10 forward*."]},
+  {"id": "spring-22", "title": "-4 spring from space 22"},
+  {"id": "erupted", "title": "Landing on an erupted space"},
+  {"id": "surprise", "title": "The ! space: shot out of the volcano"},
+  {"id": "crate", "title": "Crate 3 breaks"},
+  {"id": "volcano-fall", "title": "Volcano or not: pushed in", "say": ["Roll *3 or more* to dodge the *volcano*!"]},
+  {"id": "summit-miss", "title": "The final challenge, missed", "say": ["Roll *6 or more* to break the gate\nand win the game!", "A good minigame earns a *bonus die*\nfor the next try."]},
+  {"id": "leave", "title": "Out of the volcano"},
+  {"id": "vine-4", "title": "Vine, roll of 4"}
 ]

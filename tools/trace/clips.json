@@ -15,5 +15,11 @@
 ["spring","roll",{"dice":2,"tier":2,"me":3,"sum":262,"L":11,"parts":{"dice":[12,55],"go":[55,321]}}],
 ["dragon-wall","roll",{"dice":2,"tier":3,"me":3,"sum":414,"L":151,"parts":{"dice":[152,195],"go":[195,473]}}],
 ["spike","roll",{"dice":22,"me":0,"L":101,"parts":{"dice":[102,184],"go":[184,532]}}],
-["spike","roll",{"dice":3,"me":0,"sum":726,"L":532,"parts":{"dice":[533,549],"go":[549,787]}}]
+["spike","roll",{"dice":3,"me":0,"sum":726,"L":532,"parts":{"dice":[533,549],"go":[549,787]}}],
+["spring-22","spring",{"by":-4,"red":1}],["erupted","erupted",{"L":101,"parts":{"all":[101,362]}}],
+["rest","rest",{"L":6,"parts":{"land":[7,250]}}],["rest-won","restWon",{"me":0,"L":20,"parts":{"all":[0,540]}}],
+["surprise","shout",{"L":235}],["crate","crates",{"me":0,"win":0,"which":"C3","L":600,"parts":{"land":[600,722],"wait":[722,760],"go":[772,1318]}}],
+["volcano-fall","von",{"win":0,"roll":1,"last":1,"me":3,"L":101}],["summit-miss","final",{"win":0,"roll":1,"last":1,"me":1,"L":155}],
+["vine-4","vine",{"counts":414,"roll":4,"L":13}],
+["trex","start",{"me":3,"L":1,"parts":{"all":[1,91]}}]
 ]

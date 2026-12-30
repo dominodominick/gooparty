@@ -306,6 +306,7 @@ for i in range(n):
         if q[0] == 18426432 or q[6][1] == 0x08FF90: continue                                   # (the soft copy the game lays over every frame)
         if dc == 8 and k[0] & 0x7FF == 0 and k[1] & 0x7FFFFF == 0: mix[i] = strength
         elif strength and q[6] == (0x8FFFE, 0x8FFE0): tint[i] = [k[0] & 255, k[1] >> 12 & 255, k[1] & 255, round(strength, 3)]      # (one colour over the island, under what is written: the red of an eruption)
+        elif strength and q[6] == (0xFFFC, 0xFFE0): black[i] = strength, (255, 255, 255)                     # (the white flash on the way out of the volcano)
         elif strength and q[6] == (0xFFFF, 0xFFE0): black[i] = max(black.get(i, (0,))[0], strength), (k[0] & 255, k[1] >> 12 & 255, k[1] & 255)
 def fillin(d, get, put):
     k = sorted(d)
@@ -313,7 +314,7 @@ def fillin(d, get, put):
         for i in range(a + 1, b):
             if b - a <= 3: d[i] = put(get(d[a]) + (get(d[b]) - get(d[a])) * (i - a) / (b - a), d[a])
 fillin(mix, lambda v: v, lambda v, _: v); fillin(black, lambda v: v[0], lambda v, o: (v, o[1]))
-dark = [i for i in sorted(black) if black[i][0] > 0.97]                        # (all black: nothing else is drawn until it opens again, so nothing says so either)
+dark = [i for i in sorted(black) if black[i][0] > 0.97 and not any(black[i][1])]                        # (all black: nothing else is drawn until it opens again, so nothing says so either)
 if dark and dark[0] < 40 and dark[0] == min(black):
     for i in range(dark[0]): black[i] = black[dark[0]]
 if dark and dark[-1] > n - 40 and dark[-1] == max(black):

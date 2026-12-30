@@ -214,7 +214,7 @@ export function makeModel(T, name, opts = {}) {
       if (api.clip !== clip) { bones.forEach((_, i) => rest(i)); for (const m of meshes) m.visible = !!D.bones[m.userData.bone][12]; }
       api.clip = clip; api.frame = f;
       for (const n in C.bones) {
-        const o = bones[byName[n]], t = C.bones[n];
+        const o = bones[byName[n]], t = C.bones[n]; if (!o) continue;
         o.position.set(track(t[0], f), track(t[1], f), track(t[2], f));
         o.rotation.set(track(t[3], f) * RAD, track(t[4], f) * RAD, track(t[5], f) * RAD);
         o.scale.set(track(t[6], f), track(t[7], f), track(t[8], f));

@@ -21,10 +21,20 @@ export class GameLook {
   }
   /** The Miis whose heads are in by now (they load a moment later than the island). */
   dress() { for (const d of this.miis) d.dispose(); this.miis = [gameMiis(this.s.T, Object.values(this.s.pawns || {}).filter((p) => p && p.group))]; }
+  /** While the volcano has erupted: its grey sky, brown haze and a little red over everything, as the game keeps them till the spaces cool down. */
+  erupt(on) {
+    this.angry = on; this.tint = on ? [255, 0, 0, 0.125] : null; this.s.board.sky.traverse((o) => { if (o.name === 'm001_42') o.visible = on; if (o.name === 'm001_05') o.visible = !on; }); this.place(this.s.ambience);
+  }
+  /** That red, over the finished picture. */
+  wash(renderer) {
+    if (!this.tint || this.s.ambience === 'volcano') return; const T = this.s.T;
+    this.film ||= (() => { const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { c: { value: new T.Vector4() } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform vec4 c; void main() { gl_FragColor = c; }', transparent: true, depthTest: false, depthWrite: false })); m.frustumCulled = false; const q = new T.Scene(); q.add(m); q.m = m; return q; })();
+    const [r, g, b, a] = this.tint; this.film.m.material.uniforms.c.value.set(r / 255, g / 255, b / 255, a); renderer.autoClear = false; renderer.render(this.film, this.s.camera); renderer.autoClear = true;
+  }
   /** On the island, or inside the volcano. */
   place(where) {
     const s = this.s; setLamps(where === 'volcano' ? 'volcano' : 'island'); s.sun.position.set(...SUN[where === 'volcano' ? 'volcano' : 'island']);
-    Object.assign(s.scene3d.fog, { near: 80, far: 960 }); s.scene3d.fog.color.set(where === 'volcano' ? 0x96cdff : 0x96cdff);
+    Object.assign(s.scene3d.fog, { near: 80, far: 960 }); s.scene3d.fog.color.set(this.angry && where !== 'volcano' ? 0xe6c3be : 0x96cdff);
   }
   update(dt) {
     this.f += dt * 60; for (const w of this.waters) w.at(this.f);

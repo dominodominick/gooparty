@@ -15,7 +15,7 @@ f32 = lambda s: np.frombuffer(base64.b64decode(s), '<f4')
 class Turn:
     def __init__(s, id):
         s.id = id; s.J = J = json.loads(gzip.open(T + id + '.json.gz.bin').read()); s.n = J['n']; s.st = {k: w['state'] for k, w in J['who'].items()}
-        s.black = {int(i): v[0] for i, v in J['black'].items()}; s.at = {k: f32(w['m']).reshape(-1, 12)[:, [3, 7, 11]] for k, w in J['who'].items()}
+        s.black = {int(i): v[0] for i, v in J['black'].items() if not any(v[1:])}; s.at = {k: f32(w['m']).reshape(-1, 12)[:, [3, 7, 11]] for k, w in J['who'].items()}
         s.volcano = [any(t['m'] == 'm001_10' and any(a <= i < b for a, b in t['on']) for t in J['things']) for i in range(s.n)]
         s.up = []                                                              # (every throw: when the die is there, when it leaves its place)
         for t in J['things']:

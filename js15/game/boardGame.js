@@ -351,7 +351,7 @@ export class BoardGame {
     const events = [];
     this.phaseAt = now;
     if (!this.step) { // a brand-new turn: black fade, the player's name, then the dice
-      const intro = recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
+      const card = TRACE_CLIPS[pickClip('start', 'all', null)], intro = card ? scaledMs((card.parts.all[1] - card.parts.all[0]) * 1000 / 60) : recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
       events.push({ t: 'turnStart', slot, dur: intro });
       this.phaseAt = now + intro; // CPU / auto-stop timers count from when the dice appear
     }
