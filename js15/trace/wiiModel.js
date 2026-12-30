@@ -19,6 +19,8 @@ export const modelsReady = () => !!DATA;
 export const hasClip = (c) => !!(DATA && DATA.clips[c]);
 export const clipFrames = (c) => (DATA && DATA.clips[c] ? DATA.clips[c].frames : 0);
 export function useModels(d) { DATA = d; } // (tests)
+/** More models (a recorded turn brings its own small ones). */
+export function addModels(d) { for (const k of ['models', 'clips', 'textures']) Object.assign(DATA[k], d[k]); }
 
 const bytes = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 const f32 = (b) => new Float32Array(bytes(b).buffer);

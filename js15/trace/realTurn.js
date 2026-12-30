@@ -9,13 +9,16 @@ import { app } from '../app.js';
 import { PLAYER_COLORS } from '../config.js';
 import { MII_NECK } from '../world/miis.js';
 import { WP_NECK } from '../world/wpMii.js';
+import { FxDraw } from './fxDraw.js';
+import { Crowd } from './crowd.js';
+import { gameGround } from './ground.js';
 
 const U = 0.016;                                        // the game's units -> the scene's
 const f32 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
 let loading = null;
 export function loadRealTurn(base = 'assets/board-game-island/') {
   const get = (n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return r.json(); });
-  loading ||= Promise.all([get('real-turn.json'), get('mii-clips.json'), loadModels(base).then(warmPictures)]).then(([turn, clips]) => { useMiiClips(clips); return turn; });
+  loading ||= Promise.all([get('real-turn.json'), get('mii-clips.json'), get('ground.json'), loadModels(base).then(warmPictures)]).then(([turn, clips, ground]) => { useMiiClips(clips); turn.ground = ground; return turn; });
   return loading;
 }
 
@@ -23,7 +26,7 @@ export class RealTurn {
   constructor(scene, data) {
     const T = scene.T; this.s = scene; this.T = T; this.d = data; this.i = 0; this.n = data.n; this.cam = f32(data.cam);
     this.m4 = new T.Matrix4(); this.k = new T.Matrix4().makeScale(U, U, U); this.p = new T.Vector3(); this.q = new T.Quaternion(); this.z = new T.Vector3();
-    this.who = Object.entries(data.who).map(([slot, w]) => { const pawn = scene.pawns[slot]; return { pawn, w, m: f32(w.m), pose: miiPoser(T, pawn.group.userData.wp.bones) }; });
+    this.who = Object.entries(data.who).map(([slot, w]) => { const pawn = scene.pawns[slot]; return { slot: Number(slot), pawn, w, m: f32(w.m), pose: miiPoser(T, pawn.group.userData.wp.bones) }; });
     // the board's own moving pieces step aside for the game's
     this.hidden = []; const hide = (o) => { if (o.visible) { o.visible = false; this.hidden.push(o); } };
     const keep = new Set([scene.board.island, scene.board.sky, scene.camera, ...this.who.map((w) => w.pawn.group)]);
@@ -34,7 +37,7 @@ export class RealTurn {
     this.things = []; const own = new Set();
     const inMap = new Set(); scene.board.island.traverse((o) => { if (/^m001_/.test(o.name)) inMap.add(o.name); });
     for (const t of data.things) {
-      if (/tornado|m001_52|^glow|dice20/.test(t.m)) continue;                          // (kept in memory, not on the picture; the glow behind the bonus die is an effect: not in yet)
+      if (/tornado|m001_52|^glow|dice20/.test(t.m)) continue;                  // (kept in memory, not on the picture; the glow behind the bonus die comes with the effects)
       if (inMap.has(t.m) && !t.c && !/m001_36/.test(t.m)) continue;                    // (part of the island already)
       const m = makeModel(T, t.m); if (!m) continue;
       if (/^op001_dice0/.test(t.m)) diceLook(T, m, (n) => rawTexture(T, n, /[^b]a$/.test(n) ? [2, 2] : [1, 1]));
@@ -42,6 +45,10 @@ export class RealTurn {
       this.things.push({ ...t, model: m, mats: f32(t.m12), at: 0, seen: -1 });
     }
     scene.board.island.traverse((o) => { if (own.has(o.name) || (o.isMesh && o.parent && own.has(o.parent.name))) hide(o); });
+    this.ground = data.ground ? gameGround(T, scene.board.island, data.ground) : null;
+    this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
+    this.crowd = data.crowd ? new Crowd(scene, data.crowd) : null;
+    this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map }); });
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
     this.sunWas = scene.sun.position.clone(); scene.sun.position.set(-250, 1000, 750); // (the game's first lamp, scene s001_00: the shadows measured in four places of the recording fall exactly along it)
@@ -51,7 +58,7 @@ export class RealTurn {
   }
 
   dispose() {
-    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); for (const t of this.things) t.model.dispose(); this.canvas.remove();
+    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
@@ -87,15 +94,25 @@ export class RealTurn {
     }
     const c = this.cam, o = i * 9, v = s.camera; v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); v.lookAt(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); v.updateMatrixWorld();
     for (const t of this.things) if (!t.flat) t.model.face(v);
+    if (this.fx) this.fx.show(i, v, this.flatCam, U);
+    if (this.crowd) this.crowd.show(i);
+    if (this.clouds.length) this.turnClouds(i);
     void T;
+  }
+
+  /** The clouds: two layers of one picture, both turning slowly about its middle (a straight line between the angles read here and there). */
+  turnClouds(i) {
+    const K = this.d.clouds; let k = 0; while (k < K.length - 2 && K[k + 1][0] <= i) k++;
+    const a = (K[k][1] + (K[k + 1][1] - K[k][1]) * (i - K[k][0]) / (K[k + 1][0] - K[k][0])) * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
+    for (const { map } of this.clouds) map.matrix.set(c, -n, 0.5 - 0.5 * (c - n), n, c, 0.5 - 0.5 * (n + c), 0, 0, 1);
   }
 
   face(p, n) { const cm = p.fflHead && p.fflHead.userData && p.fflHead.userData.charModel; if (!cm || (p.face || 0) === n) return; try { cm.setExpression(n); p.face = n; } catch (e) { /* a head without that face */ } }
 
   render(renderer) {
     const s = this.s;
-    for (const w of this.who) { const g = w.pawn.group; g.updateMatrixWorld(true); if (g.userData.badge) g.userData.badge.visible = false; if (g.userData.shadow) s.placeShadow(w.pawn, g.userData.shadow, false); }
-    renderer.autoClear = true; renderer.render(s.scene3d, s.camera); renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.flat, this.flatCam); renderer.autoClear = true;
+    for (const w of this.who) { const g = w.pawn.group; g.updateMatrixWorld(true); if (g.userData.badge) g.userData.badge.visible = false; if (g.userData.shadow) { s.placeShadow(w.pawn, g.userData.shadow, false); if (g.userData.caster) g.userData.caster.material.opacity = 0.445; } } // (as dark as in the recording: 0.555 of the grass)
+    renderer.autoClear = true; renderer.render(s.scene3d, s.camera); renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.flat, this.flatCam); if (this.crowd && this.crowd.on) { renderer.clearDepth(); renderer.render(this.crowd.scene, this.crowd.cam); } renderer.autoClear = true;
   }
 
   /** What is written on the picture: the game's places, sizes, times and see-through; our lettering. (640 x 480 there, 1280 x 720 here.) */
@@ -103,10 +120,39 @@ export class RealTurn {
     const g = this.canvas.getContext('2d'), X = (x) => x * 2, Y = (y) => y * 1.5, u = this.d.ui, font = '"M PLUS Rounded 1c","Arial Rounded MT Bold","Trebuchet MS",sans-serif'; g.clearRect(0, 0, 1280, 720); if (old) { g.globalAlpha = howMuch; g.drawImage(old, 0, 0, 1280, 720); g.globalAlpha = 1; }
     const black = this.d.black && this.d.black[i]; 
     const text = (s, x0, y0, x1, y1, a, edge, fill = '#fff', size = 1) => { const h = (Y(y1) - Y(y0)) * size; g.save(); g.globalAlpha = a / 255; g.font = `900 ${h}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.translate((X(x0) + X(x1)) / 2, (Y(y0) + Y(y1)) / 2 + h * 0.05); g.lineWidth = h * 0.24; g.strokeStyle = edge; g.strokeText(s, 0, 0); g.fillStyle = fill; g.fillText(s, 0, 0); g.restore(); };
+    if (u.panels && u.panels[i]) this.panels(g, u.panels[i], i, font);
     const nm = u.name[i]; if (nm) { const slot = this.d.turnOf.filter(([f]) => f <= i).at(-1)[1], y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
     const t = u.title[i]; if (t) text('Challenge!', ...t, '#2b63c9', '#fff', 0.8);
     const N = u.num[i]; if (N) { const say = this.d.says.filter(([f]) => f <= i).at(-1); const seen = []; for (const r of N) if (!seen.some((q) => Math.abs(q[0] + q[2] - r[0] - r[2]) < 8)) seen.push(r); seen.forEach((r, k) => { const v = Array.isArray(say[1]) ? (seen.length > 1 ? say[1][k] : say[1].at(-1)) : say[1]; text(String(v), ...r, say[2] === 'go' ? '#2f9a3c' : '#2b63c9'); }); }
     const S = u.sign[i]; if (S) { const f0 = this.d.signAt, k = Math.min(1, (i - f0) / 14); g.save(); g.globalAlpha = S / 255; g.lineCap = g.lineJoin = 'round'; const P = [[566, 356], [628, 414], [768, 280]], L = [Math.hypot(62, 58), Math.hypot(140, 134)]; let left = (L[0] + L[1]) * k; const Q = [P[0]]; for (let j = 0; j < 2 && left > 0; j++) { const z = Math.min(1, left / L[j]); Q.push([P[j][0] + (P[j + 1][0] - P[j][0]) * z, P[j][1] + (P[j + 1][1] - P[j][1]) * z]); left -= L[j]; } for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); Q.forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
     if (black) { g.fillStyle = `rgba(0,0,0,${black})`; g.fillRect(0, 0, 1280, 720); }
   }
+
+  /** Round the edge: spaces left, whose turn, the map. The game's places, sizes and moments (each opens from a line and closes to one); our drawing. */
+  panels(g, P, i, font) {
+    const X = (x) => x * 2, Y = (y) => y * 1.5, open = (r, full, draw) => { const k = (r[3] - r[1]) / full; if (k < 0.01) return; g.save(); g.translate(0, Y(63.2)); g.scale(1, k); draw(); g.restore(); };
+    if (P.left) open(P.left, 54.4, () => {
+      const G = g.createLinearGradient(0, 0, X(204), 0); G.addColorStop(0, '#f98f0c'); G.addColorStop(0.55, '#ffb52e'); G.addColorStop(1, 'rgba(255,200,90,0)');
+      g.fillStyle = G; g.fillRect(0, Y(-20), X(204), Y(40)); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(0, Y(-20), X(160), 3); g.fillRect(0, Y(20) - 3, X(160), 3);
+      const n = this.d.left.filter(([f]) => f <= i).at(-1)[1], w = (s, x, h, wide) => { g.font = `900 ${h}px ${font}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.24; g.strokeStyle = '#fff'; g.strokeText(s, X(x), h * 0.05, wide); g.fillStyle = '#9a5406'; g.fillText(s, X(x), h * 0.05, wide); };
+      w('Left', 80, 38, 84); w(String(n), 131, 74, 100);
+    });
+    if (P.order) open(P.order, 64, () => {
+      const r = Y(26), pill = () => { g.beginPath(); g.roundRect(X(463), -r, X(140), 2 * r, r); };
+      g.fillStyle = 'rgba(30,30,34,0.45)'; pill(); g.fill(); g.lineWidth = 6; g.strokeStyle = '#f2f4f6'; g.stroke();
+      const now = this.d.turnOf.filter(([f]) => f <= i).at(-1)[1], at = [486.2, 517.7, 549.25, 580.7];
+      this.d.order.forEach((slot, k) => { const on = slot === now, c = PLAYER_COLORS[slot].hex, R = on ? 31.5 : 21; g.fillStyle = c; g.beginPath(); g.ellipse(X(at[k]), 0, R, R, 0, 0, 7); g.fill(); if (!on) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill(); } else { const f = this.faceOf(slot); if (f) g.drawImage(f, X(at[k]) - 25, -25, 50, 50); } });
+      g.fillStyle = '#fff'; for (const x of [502, 533.5, 565]) { g.beginPath(); g.moveTo(X(x) - 3, -6); g.lineTo(X(x) + 4, 0); g.lineTo(X(x) - 3, 6); g.fill(); }
+    });
+    if (P.map) this.map(g, P.map);
+  }
+  faceOf(slot) { return (this.s.miiFaceImg || {})[slot]; }
+  map(g, r) {
+    const geo = this.s.mapShape('island'), k = X2(r) / 360; g.save(); g.globalAlpha = r[4] / 255; g.translate(r[0] * 2, r[1] * 1.5); g.scale(k, (r[3] - r[1]) * 1.5 / 360); g.lineJoin = g.lineCap = 'round';
+    for (const [w, c] of [[11, 'rgba(255,255,255,0.75)']]) { g.beginPath(); geo.line.forEach((q, j) => (j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+    const share = this.d.sharedDot.filter(([f]) => f <= this.i).at(-1), hid = share && this.d.shares.filter((q) => q !== share[1]); // (two at the start share a dot, which takes turns)
+    for (const w of this.who) { if (hid && hid.includes(w.slot)) continue; const p = geo.to(w.pawn); if (!Number.isFinite(p.x + p.y)) continue; g.fillStyle = PLAYER_COLORS[w.slot].hex; g.beginPath(); g.arc(p.x, p.y, 13, 0, 7); g.fill(); }
+    g.restore();
+  }
 }
+const X2 = (r) => (r[2] - r[0]) * 2;

@@ -38,15 +38,15 @@ export function head(bytes, renderer, expressions = null) {
 }
 
 let iconRenderer = null;
-/** A picture of the Mii's face (the Mii Maker's icon view), as a PNG data URL on a see-through background. */
-export function faceIcon(bytes, size = 256) {
+/** A picture of the Mii's face (the Mii Maker's icon view), as a PNG data URL on a see-through background. `view`: another face (as in head()) or framing. */
+export function faceIcon(bytes, size = 256, { face = 0, fov = 7.9, y = 33 } = {}) {
   if (!mod) throw new Error('FFL not started');
   iconRenderer ||= new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-  const cm = createCharModel(bytes, null, FFLShaderMaterial, mod);
+  const cm = createCharModel(bytes, face ? [face] : null, FFLShaderMaterial, mod);
   try {
-    initCharModelTextures(cm, iconRenderer);
-    const camera = new THREE.PerspectiveCamera(7.9, 1, 500, 1000); // (the Mii Maker's icon camera, a little closer: the face fills a round frame)
-    camera.position.set(0, 33, 600); camera.lookAt(0, 33, 0);
+    initCharModelTextures(cm, iconRenderer); if (face) cm.setExpression(face);
+    const camera = new THREE.PerspectiveCamera(fov, 1, 500, 1000); // (the Mii Maker's icon camera, a little closer: the face fills a round frame)
+    camera.position.set(0, y, 600); camera.lookAt(0, y, 0);
     return makeIconFromCharModel(cm, iconRenderer, { width: size, height: size, camera }).toDataURL('image/png');
   } finally { cm.dispose(); }
 }

@@ -26,7 +26,7 @@ def layout(lo, hi, vat, f):
     return at, pos, col
 
 
-def flat_draws(path, first, last):
+def flat_draws(path, first, last, hook=None):
     regs = {r.frame: r.data() for r in wft.records(path) if r.kind == wft.REGISTERS}
     s = None; buf = b''
     begin = max([f for f in regs if f < first], default=min(regs))
@@ -35,7 +35,7 @@ def flat_draws(path, first, last):
         if s is None:
             if f.number == begin:
                 x = struct.unpack('<4675I', regs[f.number][:18700])
-                s = dict(bp=list(x[:256]), mask=x[256], lo=x[265], hi=x[266], vat=[list(x[267 + 8 * j:275 + 8 * j]) for j in range(3)], base=list(x[291:307]), stride=list(x[307:323]), xf=list(x[323:]))
+                s = dict(bp=list(x[:256]), mask=x[256], lo=x[265], hi=x[266], vat=[list(x[267 + 8 * j:275 + 8 * j]) for j in range(3)], base=list(x[291:307]), stride=list(x[307:323]), xf=list(x[323:]), hook=hook)
                 buf = regs[f.number][18700:]
             continue
         out = []
@@ -62,6 +62,7 @@ def _run(s, b, ram, out):
         elif o == 0x61:
             v = struct.unpack_from('>I', b, i + 1)[0]; r = v >> 24; m = s['mask']
             s['bp'][r] = s['bp'][r] & ~m & 0xFFFFFF | v & m; s['mask'] = v & 0xFFFFFF if r == 0xFE else 0xFFFFFF
+            if 0xE0 <= r < 0xE8: s.setdefault('konst' if v >> 23 & 1 else 'creg', [0] * 8)[r - 0xE0] = v & 0x7FFFFF   # (two sets of colours share these numbers)
         elif o == 0x10:
             c, a = struct.unpack_from('>HH', b, i + 1); c = (c & 15) + 1; need += 4 * c
             if i + need > n: break
@@ -71,12 +72,15 @@ def _run(s, b, ram, out):
             s['xf'][a:a + c] = struct.unpack('>%dI' % c, ram.bytes(s['base'][arr] + k * s['stride'][arr], 4 * c))
         elif o == 0x40:
             a, z = struct.unpack_from('>II', b, i + 1)
+            s['deep'] = s.get('deep', 0) + 1
             try: _run(s, ram.bytes(a, z), ram, out)
             except AssertionError: pass                # (a stored list the game had already reused by the end of the frame)
+            finally: s['deep'] -= 1
         else:
             c = struct.unpack_from('>H', b, i + 1)[0]; z, pos, col = layout(s['lo'], s['hi'], s['vat'], o & 7); need += c * z
             if i + need > n: break
             if out is not None and s['xf'][0x1026] == 1 and c: _flat(s, b, i + 3, c, z, pos, col, o & 7, ram, out)
+            if out is not None and c and s.get('hook'): s['hook'](s, b, i + 3, c, z, o, ram, out)      # (every draw: see fx.py)
         i += need
     return i
 
