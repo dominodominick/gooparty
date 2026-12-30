@@ -18,7 +18,7 @@ def mdl0(d,m):
         S=f32s(d,b+0x20,3); R=f32s(d,b+0x2C,3); T=f32s(d,b+0x38,3)
         par,child,nxt,prv,ud=[i32(d,b+0x5C+4*k) for k in range(5)]
         W=np.array(f32s(d,b+0x70,12)).reshape(3,4); IW=np.array(f32s(d,b+0xA0,12)).reshape(3,4)
-        bones.append(dict(name=nm,addr=b,index=idx,mtx=mtx,flags=flags,S=S,R=R,T=T,bb=bb,parent_addr=(b+par) if par else None,W=W,IW=IW))
+        bones.append(dict(name=nm,addr=b,index=idx,mtx=mtx,flags=flags,S=S,R=R,T=T,parent_addr=(b+par) if par else None,W=W,IW=IW))
     by_addr={b['addr']:i for i,b in enumerate(bones)}
     for b in bones: b['parent']=by_addr.get(b['parent_addr'],-1)
     M['bones']=bones

@@ -351,25 +351,6 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
-## Build 148: the board plays the real game's recordings
-
-Everything that moved on the board before is gone and was rebuilt from the recordings of the real game (the full trace) and
-its own files. No hand-made animation, camera move or timing for a turn, a space or a challenge is left.
-
-- **One player for everything** (`js15/board/`): `film.js` plays 75 recorded moments (`films.json`: camera, players,
-  creatures, props, frame by frame), and lays a moment out again where it was recorded on a different space. `makeRun` is the
-  game's running camera. `wiiModel.js` plays the game's own models and clips (`models.json`), `dice.js` its dice.
-- **The host's clock** (`js15/game/boardGame.js`): `TURN`, `ROLL` and `filmIndex.js`, all in the game's frames.
-- **In from the game:** the T-Rex, the pterodactyl, the dragon wall and its fireball, the spike ball, the gate and the gold
-  room, the UFO, the tornado, springs, statues, crates and barrels, the swaying rope bridge, the red sky, light and lava of
-  an eruption.
-- **Rules that changed:** eruption spaces are always -4, and one can't erupt during an eruption: it is another -4.
-- **Ours, on purpose:** the start line-up, the guide (Pip), all words, the boxes, numbers and titles, players 5 to 8.
-- **Not in yet:** the cheering Miis at the sides, particle effects (dust, sparks, explosions), minigames, sound.
-- **Gone:** the sequence studio and its saved sequences. The viewer plays the recorded moments, with a free camera.
-- Made with `tools/trace/scene.py` (recording to scene) and `tools/extract_models.py`. Tests: `tests/recorded.test.js`
-  (every moment, and whole games of 2 to 8 players), `tests/game.browser.test.mjs`.
-
 ## Build 147: crates that keep breaking, the real bob, and the lost landing cameras
 
 - A wrong pick breaks a crate or barrel every time. After a swim the Mii stayed marked as already across the pool, so in the viewer every later run skipped the pool and nothing broke. A swim now always starts from the near side.

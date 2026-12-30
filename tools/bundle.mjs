@@ -48,7 +48,7 @@ const css = fs.readFileSync(path.join(root, 'style15.css'), 'utf8');
 // the map's files, packed into the page so that one double-clicked file is the whole game
 const A = path.join(root, 'assets', 'board-game-island'), assets = {};
 for (const f of ['island.glb', 'volcano.glb', 'sky.glb', 'props.glb']) assets[f] = fs.readFileSync(path.join(A, f)).toString('base64');
-for (const f of ['board.json', 'models.json', 'films.json', 'runs.json', 'throws.json', 'statics.json']) assets[f] = fs.readFileSync(path.join(A, f), 'utf8'); // (the last five: the real game's models and recordings, see js15/board)
+assets['board.json'] = fs.readFileSync(path.join(A, 'board.json'), 'utf8');
 const assetScript = `<script>window.__BOARD_ASSETS = ${JSON.stringify(assets).replace(/<\/script/gi, '<\\/script')};</script>`;
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 html = html
@@ -60,6 +60,4 @@ console.log(`party-island.html written (${(html.length / 1024 / 1024).toFixed(1)
 // the same page without the <html>/<head>/<body> wrapper, for hosts that add their own
 const head = html.match(/<head>([\s\S]*?)<\/head>/)[1].replace(/<meta[^>]*>/g, ''), body = html.match(/<body>([\s\S]*)<\/body>/)[1];
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
-// (hosted pages load the models and recordings as files beside the page: smaller, and under the host's size limit)
-const light = { ...assets }; for (const f of ['models.json', 'films.json', 'runs.json', 'throws.json', 'statics.json']) delete light[f];
-fs.writeFileSync(path.join(root, 'dist', 'page.html'), (head + body).replace(assetScript, () => `<script>window.__BOARD_ASSETS = ${JSON.stringify(light).replace(/<\/script/gi, '<\\/script')};</script>`));
+fs.writeFileSync(path.join(root, 'dist', 'page.html'), head + body);

@@ -4,7 +4,13 @@
 // A turn is a little state machine:
 //   waiting  -> (animations finish) -> rolling | choosing -> (player presses Stop / picks) -> resolve -> waiting ...
 // One turn can contain several rolls: the main roll, then e.g. a challenge roll, then a final-challenge roll.
-import { FILMS, EDGES } from '../board/filmIndex.js';
+import { momentKey, sequenceFrames } from './moments.js';
+import { springSecs, STATUE, FIREBALL, SMASH_REAL } from './realTimings.js';
+import { recordingMs, pickRecording, walkMs, scaledMs } from './recPick.js';
+import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
+import { REC_INDEX } from './recIndex.js';
+import { INTRO_MS, ROUND_MS } from './startTimings.js';
+import { SEQUENCES } from './sequences.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
   EXIT_POS, isChallenge, nodeAt, trackNodes, gapBetween, CROSSING_KINDS,
@@ -34,32 +40,62 @@ export const ERUPTION_STRETCHES = [[50, 60], [8, 17], [17, 27], [27, 35], [36, 4
 const LAVA_SAFE = new Set(['blank', 'start', 'volcano', 'vine', 'dragon', 'crates', 'volcanoOrNot', 'spike', 'final', 'finish']);
 // moveTail: after the last step the counter sits at its final number for a moment.
 // turnIntro: black fade out, the player's name on black, fade back in (then the dice start).
-/** The game's frames (60 a second) as milliseconds. */
-export const ms = (frames) => Math.round(frames * 1000 / 60);
 /**
- * A turn, in frames, as the real game plays it (measured on the recordings, tools/trace; the same every time):
- * the turn before ends, 3 frames; black in 18; the camera is on the next player; light in 18; the name opens; it closes; the dice.
+ * The challenges' set pieces, in frames (60 a second) of the Mii clips and the game's own wall animations, so the host's
+ * timing and the scene's agree. Each punch (pm301_03) and kick (pm301_05) is 31 frames with the fist / foot out at
+ * frame 4 (the glint, and the wall's jolt); a wall's jolt is 31 frames and its break 101; pm301_01 (stance) 75,
+ * pm001_06 (cheer) 71, pm001_07 (let down) 76, pm001_03 (shock) 41; the spike ball shatters over 61.
  */
-export const TURN = { out: 3, black: 21, light: 23, lit: 41, name: 42, nameOpen: 48, nameClose: 102, nameGone: 108, dice: 113 };
-/** The dice: from the last one lying still to the numbers, and from the numbers to the run (one die, or two or more, whose numbers join first). */
-export const ROLL = { still: 28, run: 61, runSum: 112, join: 50 };
-/** How long the dice take to lie still, for each recorded throw (throws.json: one die, two dice). */
-export const THROWS = { one: [101, 119, 108], two: [139, 138, 127, 113] };
-export const RUN_SPEED = 27.5; // (the map's units a frame; a Mii always runs this fast)
-export const LAND = 15;        // from arriving on a space to the end of the turn
-export const HOP = 'lava.35';  // one throw back by a meteor
-export const VINE_SWING = 123; // one swing on the vine, there and back
-export const DUR = {
-  intro: 9000,          // the start line-up (ours: the real game's rules talk has its host character)
-  roundTitle: ms(167),  // (as recorded: black, the whole island, the band with the round's number, black)
-  minigame: 2600,       // (minigames are not built yet: a card says so)
+export const SMASH = {
+  swing: 31, impact: 4, punches: 4, kicks: 6, stance: 75, jolt: 31, breakUp: 101, cheer: 71, idle: 48, letdown: 76, shock: 41, shatter: 61,
+  beat: 12,     // a short pause around a cut
+  rumble: 60,   // the spike statue rumbles before its ball shatters
 };
+const F = (n) => Math.round(n * 1000 / 60);
+/** The dragon wall: 4 punches, the stance (the wall blows apart meanwhile), a cut to the way on, a moment standing, a cheer. */
+export const DRAGON_SMASH = { punches: SMASH.punches * SMASH.swing, stance: SMASH.stance, idle: SMASH.idle, cheer: SMASH.cheer };
+/** The summit gate: 6 kicks; the last one blows it apart (they stand and watch it go), a cut to the opening, a cheer. */
+export const GATE_SMASH = { kicks: SMASH.kicks * SMASH.swing, watch: (SMASH.kicks - 1) * SMASH.swing + SMASH.impact + SMASH.breakUp - SMASH.kicks * SMASH.swing, beat: SMASH.beat, cheer: SMASH.cheer };
+const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+
+// The vine, as the real game plays it (a trace of Board Game Island; seconds from the leap for the vine): the leap
+// (pm405_01), hanging on (pm001_13), the swings (pm434_01 forward, from `swing`; pm434_02 back, from each turn of the
+// swing), letting go near the bottom of a forward swing (pm405_02), landing (pm001_09), a cheer (pm001_10), on at a run.
+// `back`: when the vine is at the back of its swing (its swings take a second each way).
+export const VINE = { hang: 0.2, swing: 0.52, turns: [1.16, 2.16, 3.16, 4.16], letGo: 4.69, land: 4.97, cheer: 5.4, end: 6.7, back: 0.16 };
+
+export const DUR = {
+  diceStop: 3600, wonder: 2000, walkStep: 270, fastStep: 140, moveTail: 350, fly: 2600, drop: 0, banner: 1100, round: 2600, turnIntro: 2000, intro: INTRO_MS, roundTitle: ROUND_MS, eruption: 10000, meteorHit: 2200, minigame: 2200,
+  cross: 1500,   // extra time for a step that crosses a gap (a jump over the pit, over the creek...)
+  swing: 3200,   // the vine roll: swinging on until the let-go (up to two seconds), and the flight to the far side
+  vinePause: 1300, // landed from the vine roll: the cheer (pm001_10), before walking the rest
+  vineCross: 6900, // crossing the gorge on the vine without stopping, as the real game does (see VINE)
+  cratesCross: 3200, // hopping across the pool on the crates or barrels (a hop and a landing on each, then the far side)
+  wall: Math.round(SMASH_REAL.dragon.end * 1000), // kicking and punching the dragon wall to pieces, then a cheer (the real game's: realTimings.js)
+  gate: Math.round(SMASH_REAL.final.end * 1000), // kicking and punching the summit gate to pieces (the real game's)
+  finalFail: F(SMASH.beat + SMASH.letdown + SMASH.beat), // the gate stays shut: they turn to the camera, let down
+  shock: F(SMASH.beat + SMASH.shock + SMASH.beat),       // everyone on the spike ball's stretch jumps as it is spat out
+  spikeBreak: F(SMASH.beat * 2 + SMASH.rumble + SMASH.shatter + SMASH.beat * 3), // later: the statue rumbles and its ball shatters
+  fire: 1393,    // the dragon spits the fireball in its mouth at the player (the real game: it hits them 1.39 s after they look round)
+  knock: 4438,   // ...and they are blown back onto the space behind them in one arc, land, and sit there dazed (the real game's 0.6 + 0.52 + 3.32 s)
+  pit: 1800,     // the statue opens its jaws and spits the spike ball out at a player who failed
+  spikeCount: 2600, // then the camera pans to the number beside the statue and it fades to the next one down
+  swim: 3000,    // a crate breaks and the player swims across
+  statueThrow: 16116, // a statue's hands wake up, it throws the player high over the island, they walk off its platform (blue; red is 14830: realTimings.js)
+  tornado: 7000, // the tornado forms round the player, carries them back along the path, dies away and drops them
+  ufo: 2600,     // one beam-up or drop-off of the UFO swap (there are four)
+  spring: 60000, // a big spring pops up and bounces the player forward or back in one jump (the real length, realTimings.js springSecs, up to this)
+};
+// Falling into / climbing out of the volcano: shrink, the camera STAYS for a few seconds, black fade,
+// reappear at the destination, then hold so you can see where you are. These add up to DUR.drop.
+export const DROP = { shrink: 600, hold: 2500, fadeOut: 450, black: 250, fadeIn: 450, tail: 1650 };
+DUR.drop = Object.values(DROP).reduce((a, b) => a + b, 0);
 export const TIMING = {
   npcRoll: 1300,     // a CPU lets the dice spin this long before stopping them
   npcChoose: 1000,
   npcDuel: 2400,     // a CPU picking a 1v1 opponent: long enough to watch its pointer go to a card and click it
   autoStop: 20000,   // if a human never presses Stop, the dice stop themselves
-  gap: 60,
+  gap: 600,
 };
 
 // ---- dice ------------------------------------------------------------------------------
@@ -119,37 +155,32 @@ export function spacesToGo(pos, returnTo = null) {
 }
 
 // count = { total, dir }: the number shown at the top while the player travels ("9", then 8, 7...).
-/** The recordings name the points inside the volcano by where they are; the far bank of the crates and the way past the volcano-or-not too. */
-export const VOLCANO_POINTS = {'~v78': 'V8', '~-999,67': 'V0', '~-800,-599': 'V1', '~829,-559': 'V4', '~739,673': 'V5', '~-542,840': 'V9', '~-360,-933': 'V3', '~263,965': 'V7', '~-603,-798': 'V2', '~521,853': 'V6'};
-export const PAST = { '~2690,47': '42+', '~559,1976': '49+' };
-/** The steps between two stops: the recorded pieces of the path they are made of ('42+' is the far bank after stop 42). */
-export const LEGS = (() => {
-  const out = {}, next = {}, name = (q) => VOLCANO_POINTS[q] || PAST[q] || q, stop = (q) => /^V?\d+$/.test(name(q));
-  for (const e of Object.keys(EDGES)) { const [a, b] = e.split('>'); (next[a] ||= []).push([b, e]); }
-  for (const a of Object.keys(next)) {
-    if (!stop(a) && !PAST[a]) continue;
-    const go = (at, legs, seen) => { for (const [b, e] of next[at] || []) {
-      if (seen.has(b)) continue;
-      if (stop(b)) { const k = `${name(a)}>${name(b)}`; if (!out[k] || out[k].length > legs.length + 1) out[k] = [...legs, e]; } else if (legs.length < 5) go(b, [...legs, e], new Set([...seen, b]));
-    } };
-    go(a, [], new Set([a]));
-  }
-  return out;
-})();
-/** A stop's name in the recordings: '12', '42+' (past the crates), 'V3' (in the volcano). */
-export const stopName = (p) => (p.track === 'volcano' ? `V${p.idx}` : `${p.idx}${p.across ? '+' : ''}`);
-/** Frames to run from one stop to the next: its recorded pieces, else (never recorded on foot) an ordinary space's worth. */
-export function stepFrames(a, b) { const L = LEGS[`${stopName(a)}>${stopName(b)}`]; return L ? L.reduce((n, e) => n + EDGES[e], 0) : 10; }
-
+/** The extra time a step across a gap takes (ms): the vine, the pool, or a plain gap (a bridge, a gorge, a tunnel, stairs). */
+export const crossMs = (kind) => (kind === 'swing' ? DUR.vineCross : kind === 'crates' ? DUR.cratesCross : DUR.cross);
+const crossings = (start, path) => { // the extra time of the steps that cross a gap
+  let n = 0, prev = start && start.across ? null : start; // (from a spot past a challenge the gap is already crossed)
+  for (const p of path) { if (prev && prev.track === 'island' && p.track === 'island') { const g = gapBetween(prev.idx, p.idx); if (g) n += crossMs(g.kind); } prev = p; }
+  return n;
+};
+const move = (slot, mode, path, count, follow = false, start = null) => {
+  const dur = mode === 'walk' ? walkMs(start, path, (k, a, b) => { // (each step as long as the real game's run of it: its recording)
+      const g = a && !a.across && a.track === 'island' && b.track === 'island' ? gapBetween(a.idx, b.idx) : null;
+      if (g && g.kind === 'bridge') return scaledMs(((BRIDGE_RUN.length - 1) / BRIDGE_FPS) * 1000); // (the real game's walk over the rope bridge: bridgeRun.js)
+      return g && (g.kind === 'swing' || g.kind === 'crates') ? DUR.walkStep + crossMs(g.kind) : null; // (the rest are run like any other step: realWalk.js)
+    }) + DUR.moveTail
+    : mode === 'fast' ? path.length * DUR.fastStep + DUR.moveTail + crossings(start, path)
+    : mode === 'fly' ? DUR.fly : mode === 'spring' ? DUR.spring : mode === 'knock' ? DUR.knock : DUR.drop;
+  const ev = { t: 'move', slot, mode, path, dur };
+  if (count && mode !== 'drop') ev.count = count;
+  if (follow) ev.follow = true; // the camera pans to this player (it is someone else's pawn moving)
+  return ev;
+};
+const spotType = (at) => (at ? ((at.track === 'volcano' ? VOLCANO : ISLAND)[at.idx] || {}).type : null); // (a note's moment is the kind of space: where they are when the turn is over, a close guess)
 const FWD = (total) => ({ total, dir: 'fwd' });
-const note = (slot, text, extra = {}) => ({ t: 'space', slot, text, dur: 0, ...extra });
-/** Frames inside some recordings: the final gate's roll is over (a try with the turn's own dice); the box after landing on a minigame space is read; the shot of the ball breaking. */
-const FINAL_DONE = 528, FINAL_WON = 511, PICKED = 187, SHATTER_CUT = 14;
-/** Where the first swing starts in each vine recording. */
-const VINE_AT = { 'vine.1': 133 - 162, 'vine.2': 108 - 61, 'vine.3': 31 - 59, 'vine.4': 105 - 60, 'vine.5': 105 - 58, 'vine.6': 0 - 58 };
-/** The recording that arrives at each challenge (up to its dice). */
-const ARRIVE = { vine: 'vine.1', dragon: 'dragon.smash', volcanoOrNot: 'volcano.dodge', spike: 'spike.pass' };
-const partOf = (name) => FILMS[name] || { n: 60 };
+const BACK = (total) => ({ total, dir: 'back' });
+// extra.wonder: the players who look around ("what is about to happen?", Wii Party's pm001_02) while the banner shows,
+// until something happens to them (the UFO, a blue spring, the dragon's fireball, the skull, the ! space, a tornado)
+const note = (slot, text, extra = {}) => ({ t: 'space', slot, text, dur: extra.wonder ? DUR.wonder : DUR.banner, ...extra }); // (a look around takes a little longer than a banner)
 
 export class BoardGame {
   constructor({ slots, rng, isNpc = () => false }) {
@@ -205,8 +236,7 @@ export class BoardGame {
   _diceKinds() {
     const slot = this.current();
     if (this.step?.kind === 'extra') return [{ kind: 'extra' }]; // doubles: the 3rd die spins by itself
-    if (this.step?.kind === 'wheel') return this.step.purpose === 'tornado' ? [{ kind: 'who' }, { kind: 'back' }] : [{ kind: 'who' }]; // the die with the others' faces, and the tornado's red number die
-    if (this.step?.kind === 'dino') return [{ kind: 'dino' }];
+    if (this.step?.kind === 'wheel') return this.step.purpose === 'tornado' ? [{ kind: 'tornado' }] : []; // the tornado's red number die; the UFO has only its wheel
     const kinds = [{ kind: 'base' }];
     if (this.step?.kind !== 'single' && this.tiers[slot]) kinds.push({ kind: 'bonus', tier: this.tiers[slot] });
     return kinds;
@@ -215,8 +245,7 @@ export class BoardGame {
   _label() {
     const s = this.step;
     if (s?.kind === 'extra') return 'Doubles! Stop the bonus die';
-    if (s?.kind === 'wheel') return s.purpose === 'tornado' ? 'Tornado! Stop the dice' : 'UFO! Stop the die';
-    if (s?.kind === 'dino') return 'A dinosaur! Stop the die';
+    if (s?.kind === 'wheel') return s.purpose === 'tornado' ? 'Tornado! Stop the wheel and the die' : 'UFO! Stop the wheel';
     if (!s) return this._atFinal(this.current()) ? `Final challenge! Roll ${WIN_ROLL} or more to win` : '';
     switch (s.purpose) {
       case 'final': return `Final challenge! Roll a ${WIN_ROLL} to win`;
@@ -302,7 +331,6 @@ export class BoardGame {
     if (this.phase === 'waiting') return now >= this.readyAt ? this._begin(now) : null;
     if (this.phase === 'rolling') {
       if (this.stopRequested || (npc && now >= this.phaseAt + TIMING.npcRoll) || now >= this.phaseAt + TIMING.autoStop) {
-        this.rolledAt = now;
         return this._resolveRoll(now);
       }
     } else if (this.phase === 'choosing') {
@@ -321,7 +349,7 @@ export class BoardGame {
     const events = [];
     this.phaseAt = now;
     if (!this.step) { // a brand-new turn: black fade, the player's name, then the dice
-      const intro = ms(TURN.dice);
+      const intro = recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
       events.push({ t: 'turnStart', slot, dur: intro });
       this.phaseAt = now + intro; // CPU / auto-stop timers count from when the dice appear
     }
@@ -344,7 +372,6 @@ export class BoardGame {
     this.stopRequested = false;
     const kind = this.step?.kind;
     const endTurn = kind === 'wheel' ? this._resolveWheel(slot, events)
-      : kind === 'dino' ? this._resolveDino(slot, events)
       : kind === 'single' ? this._resolveSingle(slot, events)
       : kind === 'extra' ? this._resolveExtra(slot, events) : this._resolveMove(slot, events);
     return this._commit(now, events, endTurn);
@@ -370,16 +397,14 @@ export class BoardGame {
     events.push({ t: 'choiceStop', slot, picked, dur: 0 }); // screens remove the Crates/Barrels buttons
     let endTurn;
     if (picked === safe) {
-      const made = `${picked ? 'barrels' : 'crates'}.made`;
-      this._film(events, made, slot, { from: FILMS[made].pick, ends: { [slot]: { ...this.positions[slot], across: true } }, text: 'Safe! You hop across.' });
-      this.positions[slot] = { ...this.positions[slot], across: true };
+      events.push(note(slot, 'Safe! You hop across.', { fx: 'crates', picked, safe: true, hit }));
       endTurn = this._pass(slot, step.remaining, events);
     } else {
+      events.push(note(slot, 'Crack! A crate breaks and you swim across.', { fx: 'crates', picked, safe: false, hit }));
       // wiki: leftover spaces become 0. They swim to the far bank and stand there, short of the next space: that spot is
       // not a space and does not count (the next roll's first step is the space after the pool)
-      const at = this.positions[slot];
-      const name = `${picked ? 'barrels' : 'crates'}.break${hit + 1}`;
-      this._film(events, name, slot, { from: FILMS[name].pick, ends: { [slot]: { ...at, across: true } }, text: 'Crack! It breaks, and you swim across.' });
+      const at = this.positions[slot], next = walkForward(at, 1);
+      events.push({ ...move(slot, 'fast', next.path, null, false, { ...at }), dur: recordingMs('move.swim', `${picked ? 'B' : 'C'}${hit + 1}`, null, DUR.swim), swim: true, stopShort: true, to: { ...at, across: true } });
       this.positions[slot] = { ...at, across: true };
       endTurn = true;
     }
@@ -389,7 +414,7 @@ export class BoardGame {
   /** Finish this step: either the turn is over (next player / next round) or the same player continues. */
   _commit(now, events, endTurn) {
     if (endTurn && this.pendingBreak) { // the spike statue: once the turn has played out (a minigame and all), it breaks
-      this._film(events, 'spike.shatter', this.pendingBreak.slot, { broke: 'spike', from: SHATTER_CUT });
+      events.push({ t: 'broken', slot: this.pendingBreak.slot, challenge: this.pendingBreak.challenge, dur: recordingMs('smash.spike', null, null, DUR.spikeBreak), later: true }); // (the real one: its recording)
       this.pendingBreak = null;
     }
     if (!this.over && endTurn) {
@@ -404,7 +429,11 @@ export class BoardGame {
       }
     }
     this.phase = 'waiting';
-    this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0), 0) + TIMING.gap;
+    for (const e of events) { // a moment the sequence editor made longer than the game's own: wait for it (moments.js)
+      const k = momentKey(e, e.t === 'space' && !e.fx ? spotType(this.positions[e.slot]) : null), q = k && SEQUENCES[k];
+      if (q) { const ms = Math.round(sequenceFrames(q, Math.round((e.dur || 0) * 60 / 1000)) * 1000 / 60); e.hold = Math.max(0, ms - (e.dur || 0)); }
+    }
+    this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + TIMING.gap;
     return { events, board: this.snapshot() };
   }
 
@@ -430,64 +459,31 @@ export class BoardGame {
     return this._commit(now, events, endTurn);
   }
 
-  /** The dice are stopped: which recorded throw they take, and how long until the player sets off (or, on a double, the third die). */
-  _land(ev) {
-    const two = ev.dice.length > 1, L = two ? THROWS.two : THROWS.one, pick = Math.floor(this.rng() * L.length) % L.length;
-    const after = ev.partial ? ROLL.still : ROLL.still + (two || ev.add ? ROLL.runSum : ROLL.run);
-    return { t: 'diceStop', ...ev, throw: pick, still: L[pick], dur: ms(L[pick] + after) };
-  }
-
-  /**
-   * One recorded moment (films.json), from frame `from` to its end (or `to`): who is in it, where everyone ends up, what the box says.
-   * `dice`: Stop has just been pressed, so it goes on from there (its dice land by themselves).
-   */
-  _film(events, name, slot, { from = 0, to = null, cast = [], ends = {}, text = '', broke = null, dice = null, wait = 0, ...extra } = {}) {
-    const n = to == null ? partOf(name).n : to;
-    events.push({ t: 'film', name, slot, from, to: n, cast, ends, text, wait, starts: Object.fromEntries([slot, ...cast].map((q) => [q, { ...this.positions[q] }])), ...(broke ? { broke } : {}), ...(dice ? { dice } : {}), dur: ms(n - from + wait), ...extra });
-  }
-
-  /** Arriving somewhere that asks for a roll: its moment up to where the dice appear. It goes on (or stands still) while they spin. */
-  _filmIn(events, name, slot, text) {
-    const d = partOf(name).dice;
-    this._film(events, name, slot, { to: d[0], text, hold: d[1] });
-    this.step.film = name; this.step.on = d[0];
-  }
-
-  /** ...and what happens once Stop is pressed: the moment of what was rolled, from its own press on. */
-  _filmOut(events, name, slot, v, opts = {}) {
-    const d = partOf(name).dice; let wait = 0;
-    if (/^vine/.test(name)) { // the swing goes on until it is where the real one was at that point
-      const held = Math.round(Math.max(0, (this.rolledAt ?? this.phaseAt) - this.phaseAt) * 0.06), phase = VINE_AT['vine.1'] + held, want = VINE_AT[name] - partOf(name).dice[0] + d[1];
-      wait = (((want - phase) % VINE_SWING) + VINE_SWING) % VINE_SWING;
-    }
-    this._film(events, name, slot, { from: d[1], dice: [].concat(v), wait, still: d[2] - d[1], ...opts });
-  }
-
   // ---- the main roll (standard die + the rank die). Doubles: a 3rd fair die spins and is stopped separately ----
   _resolveMove(slot, events) {
     const tier = this.tiers[slot], curve = this.curves[slot];
     if (this.rigNext != null) { // dev tools (offline only): the next roll is set; one plain die (or two for more than 6), no doubles
       const n = this.rigNext; this.rigNext = null;
       const dice = n <= 6 ? [{ v: n, kind: 'base' }] : [{ v: 6, kind: 'base' }, { v: n - 6, kind: 'bonus', tier: tier || 'silver' }];
-      events.push(this._land({ slot, dice, total: n, doubles: false }));
+      events.push({ t: 'diceStop', slot, dice, total: n, doubles: false, dur: DUR.diceStop });
       return this._useTotal(slot, n, events);
     }
     const dice = [{ v: rollDie(this.rng, 0), kind: 'base' }];
     if (tier) dice.push({ v: rollDie(this.rng, curve), kind: 'bonus', tier });
     const sum = dice.reduce((a, d) => a + d.v, 0);
     if (dice.length === 2 && dice[0].v === dice[1].v) {
-      events.push(this._land({ slot, dice, total: sum, doubles: true, partial: true }));
+      events.push({ t: 'diceStop', slot, dice, total: sum, doubles: true, partial: true, dur: DUR.diceStop });
       this.step = { kind: 'extra', carried: sum, dice };
       return false; // same player: the bonus die spins next
     }
-    events.push(this._land({ slot, dice, total: sum, doubles: false }));
+    events.push({ t: 'diceStop', slot, dice, total: sum, doubles: false, dur: DUR.diceStop });
     return this._useTotal(slot, sum, events);
   }
 
   _resolveExtra(slot, events) {
     const carried = this.step.carried, d = rollDie(this.rng, 0);
     const total = carried + d;
-    events.push(this._land({ slot, dice: [{ v: d, kind: 'extra' }], total, doubles: true, add: true }));
+    events.push({ t: 'diceStop', slot, dice: [{ v: d, kind: 'extra' }], total, doubles: true, add: true, dur: DUR.diceStop });
     this.step = null;
     return this._useTotal(slot, total, events);
   }
@@ -495,20 +491,11 @@ export class BoardGame {
   /** The dice are done: spend the total (an attempt at the final challenge, or a walk). */
   _useTotal(slot, total, events) {
     if (this._atFinal(slot)) { // already waiting at the final challenge: these dice are the attempt
-      if (total >= WIN_ROLL) this._win(slot, events, FINAL_WON);
-      else this._film(events, 'final.miss', slot, { from: FINAL_DONE, text: `Needs ${WIN_ROLL} or more. Rolled ${total}.` });
+      if (total >= WIN_ROLL) this._win(slot, events);
+      else events.push(note(slot, `Needs ${WIN_ROLL} or more. Rolled ${total}.`, { fx: 'finalFail', dur: recordingMs('note.finalFail', 'I78', null, DUR.finalFail) }));
       return true;
     }
     return this._after(slot, this._walkMain(slot, total, events), events);
-  }
-
-  /** The dinosaur's die: half its faces show the pterodactyl, half the T-Rex. */
-  _resolveDino(slot, events) {
-    const st = this.step, pos = { ...this.positions[slot] }, good = this.rng() < 0.5; this.step = null;
-    const to = (good ? walkForward(pos, st.good) : walkBack(pos, st.bad)).end;
-    this._filmOut(events, `dino.${good ? 'good' : 'bad'}.${pos.idx}`, slot, [{ kind: 'dino', good }], { ends: { [slot]: to }, text: good ? 'The pterodactyl carries you ahead!' : `A T-Rex! Run back ${st.bad} spaces!` });
-    this.positions[slot] = to;
-    return this._afterEffects(slot);
   }
 
   /** Stop pressed on the tornado / UFO wheel: the wheel (and the tornado's die) land together. */
@@ -517,12 +504,25 @@ export class BoardGame {
     this.step = null;
     const victim = pool[Math.floor(this.rng() * pool.length)];
     if (step.purpose === 'tornado') {
-      const n = TORNADO_BACK[Math.floor(this.rng() * 3) % 3], vp = { ...this.positions[victim] }, to = walkBack(vp, n).end;
-      this._filmOut(events, this._own('tornado', slot), slot, [{ kind: 'who', slot: victim, pool }, { kind: 'back', v: n }], { cast: [victim], ends: { [victim]: to }, text: `{${victim}} is swept back ${n} spaces!`, count: n });
-      this.positions[victim] = to;
+      const v = rollDie(this.rng, 0), n = 4 + (v - 1) % 3; // the red die shows 4, 5, 6, 4, 5, 6
+      events.push({ t: 'diceStop', slot, dice: [{ v, kind: 'tornado' }], total: n, doubles: false, wheel: { target: victim }, dur: DUR.diceStop });
+      events.push(note(slot, `{${victim}} is swept back ${n} spaces!`, { wonder: [victim] }));
+      const vp = this.positions[victim], eff = Math.min(n, vp.idx), from = events.length;
+      this._moveTo(victim, walkBack(vp, n), 'fly', events, BACK(eff), true);
+      const ev = events.slice(from).find((e) => e.t === 'move' && e.slot === victim && e.mode === 'fly');
+      if (ev) { ev.tornado = true; ev.dur = recordingMs('move.fly.tornado', spaceName(vp), spaceName(ev.path[ev.path.length - 1]), DUR.tornado); } // the game's tornado carries them back along the path (as long as the real one: its recording)
     } else {
+      events.push({ t: 'diceStop', slot, dice: [], total: 0, doubles: false, wheel: { target: victim }, dur: DUR.diceStop });
       const a = { ...this.positions[slot] }, b = { ...this.positions[victim] };
-      this._filmOut(events, this._own('ufo', slot), slot, [{ kind: 'who', slot: victim, pool }], { cast: [victim], ends: { [slot]: b, [victim]: a }, text: `You swap places with {${victim}}!` });
+      events.push(note(slot, `UFO! You swap places with {${victim}}!`, { wonder: [slot, victim], cast: [victim] }));
+      // the UFO beams up the roller, then the other player, drops the other player on the roller's spot, then the roller
+      // (each as long as its stretch of the real game's recording, if there is one: in it the other is never seen going up)
+      const ri = pickRecording('ufo', spaceName(a), spaceName(b), spaceName(b)), ph = ri >= 0 ? REC_INDEX.ufo[ri][4] : null;
+      const len = (n) => (ph ? Math.round((ph[n + 1] - ph[n]) * 1000) : DUR.ufo);
+      events.push({ t: 'ufo', phase: 'up', slot, with: victim, dur: len(0) });
+      events.push({ t: 'ufo', phase: 'up', slot: victim, with: slot, dur: len(1) });
+      events.push({ t: 'ufo', phase: 'down', slot: victim, with: slot, to: a, dur: len(2) });
+      events.push({ t: 'ufo', phase: 'down', slot, with: victim, to: b, dur: len(3) });
       this.positions[slot] = b; this.positions[victim] = a;
     }
     return this._afterEffects(slot);
@@ -532,45 +532,67 @@ export class BoardGame {
   _resolveSingle(slot, events) {
     const step = this.step, d = this.rigNext != null ? Math.max(1, Math.min(6, this.rigNext)) : rollDie(this.rng, 0);
     this.rigNext = null;
-    const pos = { ...this.positions[slot] }, die = [{ kind: 'base', v: d }];
+    events.push({ t: 'diceStop', slot, dice: [{ v: d, kind: 'base' }], total: d, doubles: false, dur: DUR.diceStop });
+    const pos = this.positions[slot];
+    const pass = (text, wall = null, extra = {}) => {
+      events.push(note(slot, text, extra));
+      if (wall) { // the wall is gone for everyone from now on
+        this.broken[wall] = true;
+        events.push({ t: 'broken', slot, challenge: wall, dur: DUR.wall }); // slot: who smashes it (the scene plays them doing it)
+      }
+      return this._pass(slot, step.remaining, events);
+    };
+
     switch (step.purpose) {
       case 'final':
-        if (d >= WIN_ROLL) this._win(slot, events, null, die);
-        else this._filmOut(events, 'final.miss', slot, die, { text: `Needs a ${WIN_ROLL}. Rolled ${d}. Try again next round!` });
+        if (d >= WIN_ROLL) this._win(slot, events);
+        else events.push(note(slot, `Needs a ${WIN_ROLL}. Rolled ${d}. Try again next round!`, { fx: 'finalFail', dur: recordingMs('note.finalFail', 'I78', null, DUR.finalFail) }));
         return true;
-      case 'vine': { // wiki: no penalty; the roll is extra spaces
-        const w = walkForward(pos, d);
-        this._filmOut(events, `vine.${d}`, slot, die, { ends: { [slot]: w.end }, text: `Vine swing! +${d} spaces` });
-        this.positions[slot] = { ...w.end };
-        return this._pass(slot, step.remaining, events);
-      }
+      case 'vine': // wiki: no penalty; the roll is extra spaces
+        events.push(note(slot, `Vine swing! +${d} spaces`));
+        { const from = events.length, r = this._pass(slot, step.remaining + d, events), mv = events.slice(from).find((e) => e.t === 'move');
+          if (mv) { // swinging on until the let-go, the flight to the far side and a cheer take the gorge's place; then a run
+            mv.swing = Math.min(d, mv.path.length);
+            mv.dur += DUR.swing + DUR.vinePause - DUR.vineCross;
+          }
+          return r; }
       case 'dragon':
-        if (d >= DRAGON_NEEDS) {
-          this.broken.dragon = true; // (gone for everyone from now on)
-          this._filmOut(events, 'dragon.smash', slot, die, { broke: 'dragon', text: 'The dragon wall breaks!' });
-          return this._pass(slot, step.remaining, events);
-        }
-        { const to = walkBack(pos, 1).end; this._filmOut(events, 'dragon.fire', slot, die, { ends: { [slot]: to }, text: 'Fireball! Back one space.' }); this.positions[slot] = to; }
+        if (d >= DRAGON_NEEDS) return pass('The dragon wall breaks!', 'dragon', { recKey: 'pass.dragon', dur: recordingMs('pass.dragon', spaceName(pos), null, DUR.banner) }); // (until the first blow: the real game's recording)
+        events.push(note(slot, 'Fireball! Back one space.', { fx: 'fireball', dur: DUR.fire, wonder: [slot] }));
+        this._moveTo(slot, walkBack(pos, 1), 'knock', events, BACK(1));
         return true;
       case 'volcanoOrNot':
-        if (d >= VOLCANO_NEEDS) { this._filmOut(events, 'volcano.dodge', slot, die, { text: 'You dodge the volcano!' }); return this._pass(slot, step.remaining, events); }
-        this._filmOut(events, 'volcano.fall', slot, die, { ends: { [slot]: { track: 'volcano', idx: 0 } }, text: 'Into the volcano!' });
-        this.volcanoReturn[slot] = { track: 'island', idx: VOLCANO_CHALLENGE_IDX, across: true }; // they come back out past the pit, short of the next space (not a space)
-        this.positions[slot] = { track: 'volcano', idx: 0 };
+        if (d >= VOLCANO_NEEDS) return pass('You dodge the volcano!', null, { moment: 'pass.volcanoOrNot', dur: recordingMs('pass.volcanoOrNot', spaceName(pos), null, DUR.banner) });
+        events.push(note(slot, 'Into the volcano!', { recKey: 'fail.volcanoOrNot', dur: recordingMs('fail.volcanoOrNot', spaceName(pos), null, DUR.banner) })); // (until the block shoves them in: the real game's recording)
+        this._intoVolcano(slot, { track: 'island', idx: VOLCANO_CHALLENGE_IDX, across: true }, events); // they come back out past the pit, short of the next space (not a space)
         return true;
       case 'spike': {
-        if (d >= this.spikeNeeds) { // they go on at once; the ball breaks once everything this turn has played out
-          this._filmOut(events, 'spike.pass', slot, die, { text: 'You get past the spike ball!' });
+        if (d >= this.spikeNeeds) { // they go on at once; the statue breaks once everything this turn has played out
+          events.push(note(slot, 'You get past the spike ball!', { moment: 'pass.spike', dur: recordingMs('pass.spike', spaceName(pos), null, DUR.banner) }));
           this.broken.spike = true; this.pendingBreak = { challenge: 'spike', slot };
           return this._pass(slot, step.remaining, events);
         }
         const was = this.spikeNeeds;
         this.spikeNeeds = Math.max(SPIKE_MIN, this.spikeNeeds - 1); // easier for the next attempt
-        // everyone who runs from it ends past the space after the volcano challenge, on the spot just short of it (not a space)
-        const bank = { track: 'island', idx: VOLCANO_CHALLENGE_IDX, across: true }, safe = VOLCANO_CHALLENGE_IDX + 1;
-        const on = this.players.filter((o) => { const p = this.positions[o]; return o !== slot && p.track === 'island' && p.idx > safe && p.idx < SPIKE_IDX; });
-        this._filmOut(events, 'spike.chase', slot, die, { cast: on, ends: Object.fromEntries([slot, ...on].map((o) => [o, { ...bank }])), text: 'The spike ball chases you back!', needs: this.spikeNeeds, was });
-        for (const o of [slot, ...on]) this.positions[o] = { ...bank };
+        events.push(note(slot, 'The spike ball chases you back!', { fx: 'pit', dur: recordingMs('note.pit', spaceName(pos), null, DUR.pit) }));
+        { const safe = VOLCANO_CHALLENGE_IDX + 1, on = this.players.filter((o) => o === slot || (this.positions[o].track === 'island' && this.positions[o].idx > safe && this.positions[o].idx < SPIKE_IDX));
+          events.push({ t: 'spikeShock', slot, slots: on, dur: recordingMs('spike.shock', spaceName(pos), spaceName(pos), DUR.shock) }); } // (all of them at once, in one shot of the whole stretch)
+        // everyone who runs from it ends past the space after the volcano challenge, on the spot just short of it (not a
+        // space: the way on counts that space first)
+        const bank = { track: 'island', idx: VOLCANO_CHALLENGE_IDX, across: true };
+        this._moveTo(slot, walkBack(pos, SPIKE_RUNBACK), 'fast', events, BACK(SPIKE_RUNBACK));
+        { const mv = events[events.length - 1]; if (mv.t === 'move' && mv.slot === slot && this.positions[slot].idx === VOLCANO_CHALLENGE_IDX + 1) { mv.stopShort = true; mv.to = { ...bank }; this.positions[slot] = { ...bank }; }
+          if (mv.t === 'move' && mv.slot === slot) { mv.spike = true; mv.dur = Math.max(mv.dur, recordingMs('move.fast.spike', spaceName(pos), null, mv.dur)); } } // (the real chase: its recording)
+        const safeIdx = VOLCANO_CHALLENGE_IDX + 1; // the space right after the volcano challenge
+        for (const other of this.players) { // everyone on the stretch below the spike ball runs from it too, at the same time
+          const p = this.positions[other];
+          if (other === slot || p.track !== 'island' || p.idx <= safeIdx || p.idx >= SPIKE_IDX) continue;
+          const path = [];
+          for (let i = p.idx - 1; i >= safeIdx; i--) path.push({ track: 'island', idx: i });
+          events.push({ ...move(other, 'fast', path, BACK(path.length)), with: true, stopShort: true, to: { ...bank } });
+          this.positions[other] = { ...bank };
+        }
+        if (this.spikeNeeds !== was) events.push(note(slot, `Now roll ${this.spikeNeeds} or more`, { fx: 'spikeCount', from: was, to: this.spikeNeeds, dur: recordingMs('note.spikeCount', null, null, DUR.spikeCount) }));
         return true;
       }
       default: return true;
@@ -578,14 +600,11 @@ export class BoardGame {
   }
 
   // ---- shared helpers ----
-  /** The recording made on the very space someone is on, or the one that can be set down anywhere. */
-  _own(kind, slot) { const n = `${kind}.${this.positions[slot].idx}`; return kind === 'ufo' ? (n !== 'ufo.57' && FILMS[n] ? n : 'ufo.16') : 'tornado.36.5'; }
-
-  _win(slot, events, from = null, die = null) {
-    const ends = { [slot]: { track: 'island', idx: FINISH_IDX } };
-    if (die) this._filmOut(events, 'final.win', slot, die, { broke: 'final', ends }); else this._film(events, 'final.win', slot, { from, broke: 'final', ends });
+  _win(slot, events) {
+    events.push({ t: 'broken', slot, challenge: 'final', dur: DUR.gate }); // they kick the summit gate to pieces first
     this.positions[slot] = { track: 'island', idx: FINISH_IDX };
-    events.push({ t: 'win', slot, dur: 0 });
+    if (!recordingMs('win', 'I78', null, 0)) events.push(move(slot, 'walk', [{ track: 'island', idx: FINISH_IDX }])); // (the real ending walks them in itself: its recording)
+    events.push({ t: 'win', slot, dur: recordingMs('win', 'I78', null, DUR.round) }); // (the real ending: its recording)
     this.over = true; this.winner = slot;
   }
 
@@ -598,8 +617,8 @@ export class BoardGame {
       this.step = w.challenge === 'crates'
         ? { kind: 'choice', purpose: 'crates', remaining: w.remaining }
         : { kind: 'single', purpose: w.challenge, remaining: w.remaining };
-      if (w.challenge === 'crates') this._film(events, 'crates.made', slot, { to: FILMS['crates.made'].pick, text: this._label(), hold: FILMS['crates.made'].pick });
-      else this._filmIn(events, ARRIVE[w.challenge], slot, this._label());
+      const at = spaceName(this.positions[slot]), ms = recordingMs(`land.${w.challenge}`, at, null, 0);
+      if (ms) events.push(note(slot, this._label(), { land: w.challenge, dur: ms })); // (arriving at it, as the real game, before the roll)
       return 'challenge';
     }
     return w.exited ? 'exited' : 'landed';
@@ -618,29 +637,44 @@ export class BoardGame {
     if (outcome === 'landed' && this._landing(slot, { ...this.positions[slot] }, events)) return false; // a choice (1v1 opponent) is pending
     if (!this.over && this._atFinal(slot)) { // arrived: one immediate roll of a single die
       this.step = { kind: 'single', purpose: 'final' };
-      this._filmIn(events, 'final.miss', slot, this._label());
       return false;
     }
     return true;
   }
 
-  /** Record a finished run, and handle leaving the volcano. */
+  /** Record a finished walk, and handle leaving the volcano. */
   _moveTo(slot, w, mode, events, count, follow = false, dice = false) {
-    const start = { ...this.positions[slot] };
-    if (w.path.length) {
-      let at = start, n = 0; const steps = w.path.map((p) => { const f = stepFrames(at, p); at = p; n += f; return f; });
-      events.push({ t: 'move', slot, mode: 'walk', path: w.path, start, steps, dur: ms(n + (w.challenge ? 0 : LAND)), ...(count ? { count } : {}) });
-    }
+    if (w.path.length) events.push(move(slot, mode, w.path, count, follow, { ...this.positions[slot] }));
     this.positions[slot] = { ...w.end };
-    if (w.exited) this._outOfVolcano(slot, events); // (spaces left over, the way out counts as one, are walked on the island by the caller)
+    if (w.exited) {
+      events.push(note(slot, 'Back to the island!', { land: 'exit', dur: recordingMs('land.exit', spaceName(w.end), null, DUR.banner) })); // (arriving at the way out: the real game's recording)
+      this._outOfVolcano(slot, events);
+      // spaces left over (the way out counts as one): a die roll walks them on (the caller does that, stopping at challenges); a space effect's
+      // move (a +4 inside the volcano) carries on past challenges like any effect move, without a new landing
+      if (!dice && w.remaining > 1) this._moveTo(slot, walkForward(this.positions[slot], w.remaining - 1), mode, events, FWD(w.remaining - 1), follow);
+    }
+  }
+
+  /** Down into the volcano; `back` is the island spot they will come back out at. */
+  _intoVolcano(slot, back, events) {
+    this.volcanoReturn[slot] = { track: 'island', idx: back.idx, ...(back.across ? { across: true } : {}) };
+    const from = { ...this.positions[slot] }, type = nodeAt(from).type;
+    this._teleport(slot, { track: 'volcano', idx: 0 }, 'drop', events);
+    const key = type === 'skull' ? 'move.drop.skull' : type === 'volcanoOrNot' ? 'move.drop.von' : null; // (as long as the real one: its recording)
+    if (key) events[events.length - 1].dur = recordingMs(key, spaceName(from), null, DUR.drop);
   }
 
   /** Out of the volcano, at the spot they went in (past the pit for the volcano-or-not star). */
-  _outOfVolcano(slot, events, name = 'inside.exit') {
+  _outOfVolcano(slot, events) {
     const back = this.volcanoReturn[slot] || EXIT_POS;
     delete this.volcanoReturn[slot];
-    this._film(events, name, slot, { ends: { [slot]: { ...back } }, text: 'Back to the island!' });
-    this.positions[slot] = { ...back };
+    this._teleport(slot, back, 'drop', events);
+    events[events.length - 1].dur = recordingMs('move.drop.exit', null, spaceName(back), DUR.drop); // (shot back out, as long as the real one)
+  }
+
+  _teleport(slot, dest, mode, events) {
+    this.positions[slot] = { ...dest };
+    events.push(move(slot, mode, [{ ...dest }]));
   }
 
   /** The turn's follow-up after an effect that does not need a die: the final challenge may be next. Returns true if the turn is over. */
@@ -649,87 +683,121 @@ export class BoardGame {
     return true;
   }
 
-  /** Placeholder for the 1v1 minigame (none are built yet): 45% win, 45% lose, 10% tie. */
-  _duel(slot, opp, events) {
-    events.push({ t: 'minigame', kind: 'duel', slot, opp, dur: DUR.minigame });
-    const r = this.rng();
-    if (r < 0.45) {
-      this._jump(events, 'rest.win', slot, walkForward(this.positions[slot], DUEL_MOVE).end, `{${slot}} wins! +${DUEL_MOVE}, and {${opp}} goes back ${DUEL_MOVE}`);
-      this._jump(events, 'spring.22', opp, walkBack(this.positions[opp], DUEL_MOVE).end, '', { swap: { op001_jump2: 'op001_jump1' } });
-    } else this._film(events, 'duel.back', slot, { text: r < 0.9 ? `{${opp}} wins. Nothing happens.` : 'A tie! Nothing happens.' });
+  /** A statue throws the player: its hands wake up, it launches them high over the island onto its platform. */
+  _statueThrow(slot, w, color, events, count) {
+    const from = events.length;
+    this._moveTo(slot, w, 'fly', events, count);
+    const ev = events.slice(from).find((e) => e.t === 'move' && e.slot === slot && e.mode === 'fly');
+    if (ev) { ev.statue = color; ev.dur = Math.min(DUR.statueThrow, Math.round(STATUE[color].end * 1000)); } // (the real game's length: realTimings.js)
   }
 
-  /** A moment that ends with the player somewhere else. */
-  _jump(events, name, slot, to, text, opts = {}) {
-    this._film(events, name, slot, { ends: { [slot]: { ...to } }, text, ...opts });
-    this.positions[slot] = { ...to };
+  /** The dinosaur's move just made: which one it was, and as long as the real game's recording of it. */
+  _dino(slot, pos, events, which) {
+    const mv = events[events.length - 1];
+    if (!mv || mv.t !== 'move' || mv.slot !== slot) return;
+    mv.dino = which;
+    mv.dur = recordingMs(`move.fly.${which}`, spaceName(pos), spaceName(mv.path[mv.path.length - 1]), mv.dur);
+  }
+
+  /** A move made by a big spring (blue: + space, red: - space, green: after a minigame, drawn as the blue one, as the real game's). */
+  _spring(slot, w, color, events, count, follow = false) {
+    const from = events.length, at = { ...this.positions[slot] };
+    this._moveTo(slot, w, 'spring', events, count, follow);
+    const ev = events.slice(from).find((e) => e.t === 'move' && e.slot === slot && e.mode === 'spring');
+    if (ev) { // its length is the real game's, for this many spaces (realTimings.js)
+      ev.spring = color;
+      const kind = count && count.dir === 'back' ? 'back' : 'fwd'; // (the -4 spring is timed as the other back ones: the trace)
+      const key = `move.spring.${color}${color === 'green' && kind === 'back' ? '.back' : ''}`; // (the real game's recording of it, if there is one: its length)
+      ev.dur = Math.min(DUR.spring, recordingMs(key, spaceName(at), spaceName(ev.path[ev.path.length - 1]), Math.round(springSecs(kind, ev.path.length) * 1000)));
+    }
+  }
+
+  /** Placeholder for the 1v1 minigame (none are built yet): 45% win, 45% lose, 10% tie. */
+  _duel(slot, opp, events) {
+    events.push(note(slot, `1 vs 1! {${slot}} challenges {${opp}}`, { cast: [opp], moment: 'duel.challenge' }));
+    events.push({ t: 'minigame', kind: 'duel', slot, opp, dur: DUR.minigame });
+    const r = this.rng(), at = spaceName(this.positions[slot]);
+    const result = (won) => ({ recKey: won ? 'mg.won' : 'mg.lost', recSlot: slot, dur: recordingMs(won ? 'mg.won' : 'mg.lost', at, null, DUR.banner) }); // (as the real game: the challenger reacts, back on the board)
+    if (r < 0.45) {
+      events.push(note(slot, `{${slot}} wins! +${DUEL_MOVE}, and {${opp}} goes back ${DUEL_MOVE}`, { cast: [opp], moment: 'duel.result', ...result(true) }));
+      this._spring(slot, walkForward(this.positions[slot], DUEL_MOVE), 'green', events, FWD(DUEL_MOVE));
+      this._spring(opp, walkBack(this.positions[opp], DUEL_MOVE), 'green', events, BACK(DUEL_MOVE), true);
+    } else if (r < 0.9) events.push(note(opp, `{${opp}} wins. Nothing happens.`, { cast: [slot], moment: 'duel.result', ...result(false) })); // (the winner first: Mii 1)
+    else events.push(note(slot, 'A tie! Nothing happens.'));
   }
 
   /** What happens when a die roll ends on a space. Effects never chain (wiki: "not cumulative").
    *  Returns true when the space needs the player to choose something first (1v1 opponent). */
   _landing(slot, end, events) {
-    const node = nodeAt(end), pos = { ...end }, V = end.track === 'volcano';
-    const say = (text) => events.push(note(slot, text));
+    const node = nodeAt(end), pos = { ...end };
+    const landed = () => ({ land: node.type, dur: recordingMs(`land.${node.type}`, spaceName(pos), null, DUR.banner) }); // (what the real game does on arriving here, until the space does its thing: its recording)
+    const say = (text) => events.push(note(slot, text, landed()));
+    const fwd = (n, mode) => this._moveTo(slot, walkForward(pos, n), mode, events, FWD(n)); // effect moves pass challenges freely
+    const back = (n, mode) => this._moveTo(slot, walkBack(pos, n), mode, events, BACK(n));
     const onIsland = (s) => this.positions[s].track === 'island';
 
-    if (!V && this.eruptions.length && !LAVA_SAFE.has(node.type)) {
-      // a meteor knocks them back 4; landing on another space the eruption changed, another one does, until they land somewhere
-      // safe. (The volcano space is one more of them, and cannot erupt again meanwhile.)
+    if (end.track === 'island' && node.type !== 'volcano' && this.eruptions.length && !LAVA_SAFE.has(node.type)) {
+      // a meteor knocks them back; landing on another lava space, another one does, until they land somewhere safe
+      const n = LAVA_BACK * this.eruptions.length; // every active eruption adds another -4
+      let at = pos;
       for (let k = 0; k < 40; k++) {
-        const at = this.positions[slot];
-        this._jump(events, HOP, slot, walkBack(at, LAVA_BACK).end, `-${LAVA_BACK}`, { count: -LAVA_BACK });
-        const p = this.positions[slot];
-        if (p.idx === 0 || LAVA_SAFE.has(nodeAt(p).type)) break;
+        say(k ? `Lava again! -${n}` : `Lava! -${n}`);
+        this._moveTo(slot, walkBack(at, n), 'fly', events, BACK(n));
+        const mv = events[events.length - 1]; if (mv && mv.t === 'move' && mv.slot === slot) { mv.meteor = true; mv.dur = recordingMs('move.fly.meteor', spaceName(at), null, DUR.meteorHit); }
+        at = this.positions[slot];
+        const nd = nodeAt(at);
+        if (at.track !== 'island' || at.idx === pos.idx || nd.type === 'volcano' || LAVA_SAFE.has(nd.type)) break;
       }
       return false;
     }
 
     switch (node.type) {
-      case 'plus4': case 'plus5': case 'plus6': {
-        const n = Number(node.type.slice(4)), w = walkForward(pos, n);
-        this._jump(events, V ? `inside.${pos.idx}` : `spring.${pos.idx}`, slot, w.end, `+${n}!`, { count: n });
-        if (w.exited) this._outOfVolcano(slot, events);
+      case 'plus4': case 'plus5': case 'plus6': { const n = Number(node.type.slice(4)); events.push(note(slot, `+${n}!`, landed())); this._spring(slot, walkForward(pos, n), 'blue', events, FWD(n)); break; }
+      case 'minus4': say('-4...'); this._spring(slot, walkBack(pos, 4), 'red', events, BACK(4)); break;
+      case 'statueBlue': say('The blue statue throws you ahead!'); this._statueThrow(slot, walkForward(pos, node.arg), 'blue', events, FWD(node.arg)); break;
+      case 'statueRed': say('The red statue throws you back!'); this._statueThrow(slot, walkBack(pos, node.arg), 'red', events, BACK(node.arg)); break;
+      case 'dino':
+        // Assumption: the dino die is 50/50 pterodactyl (+10) or T-Rex (back).
+        if (this.rng() < 0.5) { say('Pterodactyl! +10'); fwd(10, 'fly'); this._dino(slot, pos, events, 'ptero'); }
+        else { say(`T-Rex! Back ${node.arg}`); back(node.arg, 'fly'); this._dino(slot, pos, events, 'trex'); }
         break;
-      }
-      case 'minus4': this._jump(events, `spring.${pos.idx}`, slot, walkBack(pos, 4).end, '-4', { count: -4 }); break;
-      case 'statueBlue': this._jump(events, `statue.${pos.idx}`, slot, walkForward(pos, node.arg).end, 'The blue statue throws you ahead!'); break;
-      case 'statueRed': this._jump(events, `statue.${pos.idx}`, slot, walkBack(pos, node.arg).end, 'The red statue throws you back!'); break;
-      case 'dino': // the die shows a pterodactyl (+10) or a T-Rex (back)
-        this.step = { kind: 'dino', good: 10, bad: node.arg, purpose: 'dino' };
-        this._filmIn(events, `dino.good.${pos.idx}`, slot, 'A dinosaur! Stop the die');
-        return true;
-      case 'skull': this.volcanoReturn[slot] = { ...pos }; this._jump(events, `skull.${pos.idx}`, slot, { track: 'volcano', idx: 0 }, 'Skull! Down into the volcano...'); break; // they come back out on this skull
-      case 'shout': this._outOfVolcano(slot, events, 'inside.shout'); break;
+      case 'skull': events.push(note(slot, 'Skull! Down into the volcano...', landed())); this._intoVolcano(slot, pos, events); break; // they come back out on this skull
+      case 'shout': events.push(note(slot, 'Shout! Back to the island!', landed())); this._outOfVolcano(slot, events); break;
       case 'tornado': { // wiki: a player die and a -4/-5/-6 die. Nobody in the volcano or on the start space is touched.
         const pool = this.players.filter((s) => s !== slot && onIsland(s) && this.positions[s].idx > 0); // never yourself
-        if (!pool.length) { this._film(events, 'tornado.21.0', slot, { text: 'The tornado has nobody to blow back.' }); break; }
+        if (!pool.length) { say('Tornado! Nobody to blow back.'); break; }
+        say('Tornado!');
         this.step = { kind: 'wheel', purpose: 'tornado', pool };
-        this._filmIn(events, this._own('tornado', slot), slot, 'Tornado! Stop the dice');
-        return true; // the player stops the two dice
+        return true; // the player stops the wheel and the die
       }
       case 'ufo': { // wiki: swap with a random other player. Not the volcano, not the same space.
         const pool = this.players.filter((s) => s !== slot && onIsland(s) && this.positions[s].idx !== end.idx);
         if (!pool.length) { say('UFO! Nobody to swap with.'); break; }
+        say('UFO!');
         this.step = { kind: 'wheel', purpose: 'ufo', pool };
-        this._filmIn(events, this._own('ufo', slot), slot, 'UFO! Stop the die');
         return true;
       }
-      case 'volcano': // every special space outside the volcano becomes -4 for three turns
-        this.eruptions = [{ left: ERUPTION_TURNS, fresh: true }];
-        this._film(events, 'eruption.35', slot, { text: 'The volcano erupts!', erupts: true });
+      case 'volcano': { // wiki: every non-blank space outside the volcano becomes -4 for three turns; eruptions stack
+        this.eruptions.push({ left: ERUPTION_TURNS, fresh: true });
+        say('The volcano erupts!');
+        const others = ERUPTION_STRETCHES.map((_, i) => i).slice(1), hit = [0];
+        while (hit.length < 3) hit.push(others.splice(Math.floor(this.rng() * others.length) % others.length, 1)[0]);
+        events.push({ t: 'eruption', slot, active: this.eruptions.length, dur: recordingMs('eruption', spaceName(pos), null, DUR.eruption), stretches: hit }); // (as long as the real one: its recording)
         break;
+      }
       case 'mgRest': { // placeholder minigame: the solo player wins with probability 1 / players
-        this._film(events, 'duel.pick', slot, { to: PICKED, text: `1 vs Rest! {${slot}} plays alone against everyone else` });
+        events.push(note(slot, '1 vs Rest! {' + slot + '} plays alone against everyone else', { land: 'mgRest', dur: recordingMs('land.mgRest', spaceName(pos), null, DUR.banner) })); // (Anger, as the real game: its recording)
         events.push({ t: 'minigame', kind: 'rest', slot, dur: DUR.minigame });
-        if (this.rng() < 1 / this.players.length) this._jump(events, 'rest.win', slot, walkForward(pos, REST_WIN_MOVE).end, `{${slot}} wins! +${REST_WIN_MOVE}`);
-        else this._film(events, 'rest.lose', slot, { text: 'The rest win. Nothing happens.' });
+        const res = (won) => ({ recKey: won ? 'mg.won' : 'mg.lost', recSlot: slot, dur: recordingMs(won ? 'mg.won' : 'mg.lost', spaceName(pos), null, DUR.banner) });
+        if (this.rng() < 1 / this.players.length) { events.push(note(slot, `{${slot}} wins! +${REST_WIN_MOVE}`, { moment: 'rest.win', ...res(true) })); this._spring(slot, walkForward(pos, REST_WIN_MOVE), 'green', events, FWD(REST_WIN_MOVE)); }
+        else events.push(note(slot, 'The rest win. Nothing happens.', { moment: 'rest.lose', ...res(false) }));
         break;
       }
       case 'mg11': { // the roller picks an opponent who is not in the volcano
         const pool = this.players.filter((s) => s !== slot && onIsland(s));
         if (!pool.length) { say('1 vs 1! Nobody to challenge.'); break; }
         const pl = this._places();
-        this._film(events, 'duel.pick', slot, { to: PICKED, text: '1 vs 1! Pick who to challenge', hold: PICKED });
+        events.push(note(slot, '1 vs 1!', { land: 'mg11', dur: recordingMs('land.mg11', spaceName(pos), null, DUR.banner) })); // (Anger, as the real game: its recording)
         this.step = { kind: 'choice', purpose: 'duel', options: [...pool].sort((x, y) => pl[x] - pl[y] || x - y) };
         return true;
       }

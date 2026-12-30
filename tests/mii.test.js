@@ -150,6 +150,9 @@ for (const hw of [{ height: 0, build: 0 }, { height: 127, build: 127 }, { height
 { // v92: standing on a spring as it winds up plays pm001_08, all the way through, until it fires
   const { WP_MII } = await import('../js15/world/wpMiiData.js');
   assert.equal(WP_MII.source.springWind, 'pm001_08');
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'js15', 'scenes', 'boardScene.js'), 'utf8');
+  const m = /const WIND_FRAMES = (\d+)/.exec(src); assert.ok(m && Number(m[1]) === WP_MII.clips.springWind.frames, 'WIND_FRAMES is the clip\'s length');
+  assert.ok(/clip: 'pm001_15', clipF: t \* 60/.test(src) && /clip: 'pm001_08', clipF: \(t - S\.rise\) \* 60/.test(src), 'v103: pm001_15 as it pops up, then pm001_08 winding up, at the real game\'s times (realTimings.js)');
 }
 { // v93: knocked down (pm001_04), dazed (pm001_05) and back up (pm206_03); the gallery can load every other clip
   const { WP_MII } = await import('../js15/world/wpMiiData.js');
@@ -158,6 +161,8 @@ for (const hw of [{ height: 0, build: 0 }, { height: 127, build: 127 }, { height
   assert.ok(rootY('knock', 0) > 55 && rootY('knock', -1) < 20, 'knock: from standing onto their bottom');
   assert.ok(Math.abs(rootY('sitStunned', 0) - rootY('knock', -1)) < 0.5 && Math.abs(rootY('getUp', 0) - rootY('knock', -1)) < 0.5, 'dazed and getting up start where the fall ends');
   assert.ok(Math.abs(rootY('getUp', -1) - rootY('idle', 0)) < 0.5, 'getting up ends standing');
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'js15', 'scenes', 'boardScene.js'), 'utf8');
+  const m = /const KNOCK_FRAMES = (\d+), GETUP_FRAMES = (\d+)/.exec(src); assert.ok(m && +m[1] === C.knock.frames && +m[2] === C.getUp.frames, 'the frame counts are the clips\'');
   const more = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'mii', 'clips', 'more-clips.json'), 'utf8'));
   const names = Object.keys(more.clips);
   assert.ok(names.length > 400 && names.every((n) => !/^pm00[01]_/.test(n)) && more.clips.pm206_03, 'the other boards\' and minigames\' clips, for the gallery');
