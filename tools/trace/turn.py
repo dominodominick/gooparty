@@ -2,9 +2,10 @@
 """One stretch of a recording, copied whole, for js15/trace/realTurn.js: places, bones' animations, camera, dice, effects, cheering, clouds,
 fades, and when and where each thing written on the screen comes and goes.   (files of take.py in, one turn out)
 
-  python3 turn.py out.json first last models.json a.z b.z ... [--ref folder]      --ref: the recorded pictures too, numbered like the frames
+  python3 turn.py out.json first last models.json a.z b.z ... [--ref folder] [--rec seg.wft ...]
+--ref: the recorded pictures too, numbered like the frames.   --rec: the recording itself, for the vine's bones
 """
-import base64, collections, json, os, pickle, sys, zlib
+import base64, bisect, collections, json, os, pickle, sys, zlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -12,6 +13,8 @@ b64 = lambda a, t='<f4': base64.b64encode(np.asarray(a, t).tobytes()).decode()
 f32 = lambda s: np.frombuffer(base64.b64decode(s), '<f4')
 A = sys.argv[1:]; REF = None
 if '--ref' in A: k = A.index('--ref'); REF = A[k + 1]; del A[k:k + 2]
+REC = []
+if '--rec' in A: k = A.index('--rec'); REC = A[k + 1:]; del A[k:]
 out, first, last, models = A[0], int(A[1]), int(A[2]), json.load(open(A[3]))
 F, D, TX, PIC = [], {}, {}, {}; prev = None
 for p in A[4:]:
@@ -97,6 +100,37 @@ for key, d in T.items():
     if any(clips): e_['c'] = [[q, round(d[k][4], 3)] for q, k in zip(clips, ks)]
     things.append(e_)
 J['things'] = things
+
+# --- the water's place in its loop of 6000 frames: [from this frame, its frame there] (it starts again now and then)
+J['sea'] = []
+for i in range(n):
+    v = D[i].get('sea')
+    if v is not None and (not J['sea'] or abs(J['sea'][-1][1] + (i - J['sea'][-1][0]) - v) > 3): J['sea'].append([i, round(v, 1)])
+
+# --- straight from the recording: the bones of what the game bends itself (the vine, while someone hangs on it)
+if REC:
+    import wft
+    from scene import BASE
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'wii')); from mdl0 import mdl0
+    hang = dict(ix)
+    addr = {}
+    for (nm, a, c_), d in T.items():
+        if nm == 'm001_20': addr[a] = 1
+    got = {}
+    for p in REC:
+        if hang:
+            for f in wft.frames(p):
+                if f.number in hang:
+                    r = f.ram
+                    for a in addr:
+                        M_ = r.u32(a + 0xe8); w = r.u32(a + 0xec); q_ = 0 if M_ < 0x90000000 else 1; o_ = M_ - BASE[q_][1]
+                        B = getattr(sys, '_vine', None) or mdl0(bytes(r.mem[q_][o_:o_ + 0x60000]), 0)['bones']; sys._vine = B
+                        got[hang[f.number]] = np.array([r.floats(w + 48 * b['mtx'], 12) for b in B], '<f4')
+                if f.number > last: break
+    if got:
+        still = got[min(got)]; moves = [i for i in sorted(got) if np.abs(got[i] - still).max() > 0.01]
+        if moves: a, b = max(0, min(moves) - 1), max(moves) + 1; J['rig'] = dict(m='m001_20', on=[a, b], bones=[b_['name'] for b_ in sys._vine], m12=b64(np.array([got[min(got, key=lambda q: abs(q - i))] for i in range(a, b)]))); say.append(('the vine moves on frames', a, b))
+
 
 # --- effects, and the glow behind a bonus die
 reg = lambda r, i: [(r[2 * i] & 0x7FF), (r[2 * i + 1] >> 12 & 0x7FF), (r[2 * i + 1] & 0x7FF), (r[2 * i] >> 12 & 0x7FF)]
@@ -227,7 +261,7 @@ text = json.dumps(J, separators=(',', ':')).encode()
 if '.gz' in out: import gzip; text = gzip.compress(text, 9, mtime=0)
 open(out, 'wb').write(text)
 print(n, 'frames of', S[-1] - S[0] + 1, os.path.getsize(out) // 1024, 'KB; without a camera', nocam, '; holes', len(hole)); [print('  ', *s) for s in say]
-print('   turns', turnof, 'orders', orders, 'left', left[:3], '...', left[-2:], 'titles', J['titles'], '\n   fades', len(J['mix']), len(J['black']), 'things', collections.Counter(t['m'] for t in things if not t['m'].startswith('m001')))
+print('   water', J['sea']); print('   turns', turnof, 'orders', orders, 'left', left[:3], '...', left[-2:], 'titles', J['titles'], '\n   fades', len(J['mix']), len(J['black']), 'things', collections.Counter(t['m'] for t in things if not t['m'].startswith('m001')))
 print('   not used:', [(k[0], k[1:], len(v), 'frames', v[0][0], v[-1][0], [round(q) for q in v[len(v) // 2][1]]) for k, v in other.items() if len(v) > 5])
 if REF:
     os.makedirs(REF, exist_ok=True)

@@ -30,4 +30,9 @@ for n in R['3DModels(NW4R)']:
             if x not in pics:
                 k = R['Textures(NW4R)'][x]; im = tex0(d, k); im = im[0] if isinstance(im, tuple) else im
                 im = im if isinstance(im, Image.Image) else Image.fromarray(im); b = io.BytesIO(); im.convert('L').save(b, 'PNG', optimize=True); pics[x] = base64.b64encode(b.getvalue()).decode()
-json.dump(dict(mats=mats, pics=pics), open(OUT, 'w'), separators=(',', ':')); print(len(mats), 'materials', {k: len(v) // 1024 for k, v in pics.items()})
+# the water: its pictures, and how the foam breathes (the rest slides evenly: see ground.js)
+w = {}
+for x in ('mr001_t004l', 'mr001_t004i', 'mr001_t004', 'mr001_t008', 'mr001_t009', 'mr001_t051'):
+    im = tex0(d, R['Textures(NW4R)'][x]); im = im[0] if isinstance(im, tuple) else im; im = im if isinstance(im, Image.Image) else Image.fromarray(im); b = io.BytesIO(); im.convert('RGBA').save(b, 'PNG', optimize=True); w[x] = base64.b64encode(b.getvalue()).decode()
+a = rd(SRC + '/map/motion/m001_01.branm.lz'); foam = ns['srt0'](a, brres(a)['AnmTexSrt(NW4R)']['m001_01'], 6000)['mr001m051']
+json.dump(dict(mats=mats, pics=pics, water=dict(pics=w, foam=dict(sv=foam['sv'], u=foam['u']))), open(OUT, 'w'), separators=(',', ':')); print(len(mats), 'materials', {k: len(v) // 1024 for k, v in pics.items()})

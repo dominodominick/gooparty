@@ -15,7 +15,10 @@ PH = 0.00313; PD = 0.00234
 
 def take(path, first=0, last=1 << 30):
     tex = {}; D = {}; cur = {}; was = {}
-    def key(ram, bp, k=0, tl=None):
+    def key(*a):
+        try: return name_of(*a)
+        except IndexError: return '?'                                       # (a picture that is already gone)
+    def name_of(ram, bp, k=0, tl=None):
         """A picture's name: its address and the check number of its bytes (worked out again when its first bytes change)."""
         ad = (bp[0x94 + k] & 0xFFFFFF) << 5; g = bp[0x88 + k]; fm, w, h = g >> 20 & 15, (g & 1023) + 1, (g >> 10 & 1023) + 1; a = 0x80000000 | ad if ad < 0x1800000 else 0x90000000 | ad & 0x3FFFFFF
         bits = {0: 4, 1: 8, 2: 8, 3: 16, 4: 16, 5: 16, 6: 32, 8: 4, 9: 8, 14: 4}.get(fm, 8); n = w * h * bits // 8; n = n if w * h < 200000 else 4096; c = zlib.crc32(ram.bytes(a, n))
@@ -29,6 +32,7 @@ def take(path, first=0, last=1 << 30):
         if flat and out and c == 4:
             r = out[-1]
             if r[0] < 2 and r[1] < 2 and r[2] > 638 and r[3] > 470: cur.setdefault('full', []).append(((bp[0x94] & 0xFFFFFF) << 5, r[8], tuple(s.get('creg', [0] * 8)), tuple(s.get('konst', [0] * 8)), tuple(bp[0xE0:0xE8]), xf[0x100C], t0, bp[0x41], n))
+        if not flat and t0 == (0x08F8AF, 0x0F2F0) and n == 2 and 'sea' not in cur and bp[0] >> 16 & 7: m = xf[0x1050] & 63; cur['sea'] = -fl(xf[0x507 + m * 4]) / 0.012       # (the river's waves: the water's place in its loop of 6000 frames)
         if not flat:
             if (bp[0x94] & 0xFFFFFF) << 5 == CLOUD and 'cloud' not in cur: m = xf[0x1050] & 63; cur['cloud'] = float(np.degrees(np.arctan2(fl(xf[0x504 + m * 4]), fl(xf[0x500 + m * 4]))))
             return

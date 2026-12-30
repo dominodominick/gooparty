@@ -11,7 +11,7 @@ import { MII_NECK } from '../world/miis.js';
 import { WP_NECK } from '../world/wpMii.js';
 import { FxDraw } from './fxDraw.js';
 import { Crowd } from './crowd.js';
-import { gameGround } from './ground.js';
+import { gameGround, gameWater } from './ground.js';
 
 const U = 0.016;                                        // the game's units -> the scene's
 const f32 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
@@ -25,7 +25,8 @@ export async function loadRealTurn(id, base = 'assets/board-game-island/') {
   shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; });
   const [S, turn] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`))]); turn.ground = S.ground; return turn;
 }
-const TITLES = { 'b78c13e8': 'Challenge!' };             // (ours, for the game's picture of that name)
+const PANEL = [['#1f7fe0', '#58b4f7', '#0d4a90'], ['#d92b2e', '#f57a72', '#8c1418'], ['#23a13a', '#6fd47a', '#0f6121'], ['#f98f0c', '#ffb52e', '#9a5406']];   // (the panel and its ink take the colour of whoever's turn it is)
+const TITLES = { 'b78c13e8': 'Challenge!', 'a74fbce9': 'Doubles!' };             // (ours, for the game's picture of that name)
 
 export class RealTurn {
   constructor(scene, data) {
@@ -49,7 +50,7 @@ export class RealTurn {
       this.things.push({ ...t, model: m, mats: f32(t.m12), at: 0, seen: -1 });
     }
     scene.board.island.traverse((o) => { if (own.has(o.name) || (o.isMesh && o.parent && own.has(o.parent.name))) hide(o); });
-    this.ground = data.ground ? gameGround(T, scene.board.island, data.ground) : null;
+    this.ground = data.ground ? gameGround(T, scene.board.island, data.ground) : null; this.water = data.ground ? gameWater(T, scene.board.island, data.ground) : null;
     this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
     this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
     this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map }); });
@@ -62,7 +63,7 @@ export class RealTurn {
   }
 
   dispose() {
-    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
+    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
@@ -95,11 +96,13 @@ export class RealTurn {
       t.seen = i; const a = t.mats, o = a.length > 12 ? k * 12 : 0;
       t.model.root.matrix.set(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8], a[o + 9], a[o + 10], a[o + 11], 0, 0, 0, 1); t.model.root.matrixWorldNeedsUpdate = true;
       if (t.c) t.model.pose(t.c[k][0], t.c[k][1]); else t.model.pose(null, 0);
+      const R = this.d.rig; if (R && R.m === t.m && i >= R.on[0] && i < R.on[1]) t.model.bend(R.bones, this.rig ||= f32(R.m12), (i - R.on[0]) * R.bones.length * 12);   // (bones the game moved itself)
     }
     const c = this.cam, o = i * 9, v = s.camera; v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); v.lookAt(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); v.updateMatrixWorld();
     for (const t of this.things) if (!t.flat) t.model.face(v);
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
+    if (this.water) { const w = (this.d.sea || []).filter(([f]) => f <= i).at(-1) || (this.d.sea || [])[0] || [0, 0]; this.water.at(w[1] + i - w[0]); }
     if (this.clouds.length) this.turnClouds(i);
     void T;
   }
@@ -137,9 +140,9 @@ export class RealTurn {
   panels(g, P, i, font) {
     const X = (x) => x * 2, Y = (y) => y * 1.5, open = (r, full, draw) => { const k = (r[3] - r[1]) / full; if (k < 0.01) return; g.save(); g.translate(0, Y(63.2)); g.scale(1, k); draw(); g.restore(); };
     if (P.left) open(P.left, 54.4, () => {
-      const G = g.createLinearGradient(0, 0, X(204), 0); G.addColorStop(0, '#f98f0c'); G.addColorStop(0.55, '#ffb52e'); G.addColorStop(1, 'rgba(255,200,90,0)');
+      const c = PANEL[(this.d.turnOf.filter(([f]) => f <= i).at(-1) || [0, 0])[1]], G = g.createLinearGradient(0, 0, X(204), 0); G.addColorStop(0, c[0]); G.addColorStop(0.55, c[1]); G.addColorStop(1, c[1] + '00');
       g.fillStyle = G; g.fillRect(0, Y(-20), X(204), Y(40)); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(0, Y(-20), X(160), 3); g.fillRect(0, Y(20) - 3, X(160), 3);
-      const n = (this.d.left.filter(([f]) => f <= i).at(-1) || [0, ''])[1], w = (s, x, h, wide) => { g.font = `900 ${h}px ${font}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.24; g.strokeStyle = '#fff'; g.strokeText(s, X(x), h * 0.05, wide); g.fillStyle = '#9a5406'; g.fillText(s, X(x), h * 0.05, wide); };
+      const n = (this.d.left.filter(([f]) => f <= i).at(-1) || [0, ''])[1], w = (s, x, h, wide) => { g.font = `900 ${h}px ${font}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.24; g.strokeStyle = '#fff'; g.strokeText(s, X(x), h * 0.05, wide); g.fillStyle = c[2]; g.fillText(s, X(x), h * 0.05, wide); };
       w('Left', 80, 38, 84); w(String(n), 131, 74, 100);
     });
     if (P.order) open(P.order, 64, () => {
@@ -153,10 +156,14 @@ export class RealTurn {
   }
   faceOf(slot) { return (this.s.miiFaceImg || {})[slot]; }
   map(g, r) {
-    const geo = this.s.mapShape('island'), k = X2(r) / 360; g.save(); g.globalAlpha = r[4] / 255; g.translate(r[0] * 2, r[1] * 1.5); g.scale(k, (r[3] - r[1]) * 1.5 / 360); g.lineJoin = g.lineCap = 'round';
-    for (const [w, c] of [[11, 'rgba(255,255,255,0.75)']]) { g.beginPath(); geo.line.forEach((q, j) => (j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+    const geo = this.s.mapShape('island'), k = X2(r) / 360; g.save(); g.globalAlpha = r[4] / 255; g.translate(r[0] * 2, r[1] * 1.5); g.scale(k, (r[3] - r[1]) * 1.5 / 360); g.translate(19.6, 19.4); g.scale(0.831, 0.831); g.lineJoin = g.lineCap = 'round';
+    for (const [w, c] of [[13, 'rgba(255,255,255,0.75)']]) { g.beginPath(); geo.line.forEach((q, j) => (j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
     g.restore(); g.save();
-    for (const [x, y, slot] of this.d.ui.marks[this.i] || []) { g.fillStyle = PLAYER_COLORS[slot].hex; g.beginPath(); g.arc(x * 2, y * 1.5, 11, 0, 7); g.fill(); }   // (where the game puts its own)
+    const w = X2(r) / 360, h = (r[3] - r[1]) * 1.5 / 360;
+    for (const [x, y, slot] of this.d.ui.marks[this.i] || []) { // (which dots are there, as recorded; each on our line, unless the game shows it somewhere else)
+      const q = geo.to(this.s.pawns[slot]), a = [r[0] * 2 + (q.x * 0.831 + 19.6) * w, r[1] * 1.5 + (q.y * 0.831 + 19.4) * h], on = Math.hypot(a[0] - x * 2, a[1] - y * 1.5) < 30 ? a : [x * 2, y * 1.5];
+      g.fillStyle = PLAYER_COLORS[slot].hex; g.beginPath(); g.arc(...on, 11, 0, 7); g.fill();
+    }
     g.restore();
   }
 }

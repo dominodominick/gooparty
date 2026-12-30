@@ -169,6 +169,13 @@ export function makeModel(T, name, opts = {}) {
       root.updateWorldMatrix(true, true); camera.getWorldQuaternion(q);
       for (const i of billboards) { const o = bones[i]; o.parent.getWorldQuaternion(qp); o.quaternion.copy(qp.invert().multiply(q)); }
     },
+    /** Every bone where the recording has it: `m` holds 12 numbers a bone (its place in the world), from `at`. */
+    bend(names, m, at) {
+      const w = {}, inv = new T.Matrix4();
+      names.forEach((n, k) => { const o = at + k * 12; (w[n] = new T.Matrix4()).set(m[o], m[o + 1], m[o + 2], m[o + 3], m[o + 4], m[o + 5], m[o + 6], m[o + 7], m[o + 8], m[o + 9], m[o + 10], m[o + 11], 0, 0, 0, 1); });
+      D.bones.forEach((b, i) => { const p = b[1] < 0 ? root.matrix : w[D.bones[b[1]][0]]; if (!w[b[0]] || !p) return; inv.copy(p).invert().multiply(w[b[0]]).decompose(bones[i].position, bones[i].quaternion, bones[i].scale); });
+      api.clip = undefined; // (the next pose starts from rest)
+    },
     show(on) { root.visible = on; },
     dispose() { if (root.parent) root.parent.remove(root); for (const k in mats) { if (slides.has(k.replace('+', '')) && mats[k].map) mats[k].map.dispose(); mats[k].dispose(); } },
   };
