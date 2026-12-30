@@ -4,7 +4,7 @@ import { replay } from './replay.js';
 import { recordingMs } from '../game/recPick.js';
 import { direct } from './director.js';
 import { app } from '../app.js';
-import { RealTurn, loadRealTurn } from '../trace/realTurn.js';
+import { RealTurn, loadRealTurn, listRealTurns } from '../trace/realTurn.js';
 import { BoardScene } from './boardScene.js';
 import { rootTravels } from '../world/clipTable.js';
 import { INTRO_MS, ROUND_MS } from '../game/startTimings.js';
@@ -323,9 +323,9 @@ export class ViewerScene extends BoardScene {
   }
 
   // ---------------------------------------------------------------- a whole turn, copied from the real game (js15/trace)
-  async playRealTurn() {
+  async playRealTurn(id = 'dragon-wall') {
     if (this.real || this.anim || !this.board) return;
-    this.realNote('Loading the turn\u2026'); const data = await loadRealTurn();
+    this.realNote('Loading the turn\u2026'); const data = await loadRealTurn(id);
     this.real = new RealTurn(this, data); this.realAt = 0; this.realPlaying = true; this.realNote('');
     const panel = app.ui.querySelector('.viewer-panel'); if (panel) panel.style.display = 'none';
     const bar = this.realBar = document.createElement('div'); bar.style.cssText = 'position:absolute;left:16px;right:16px;bottom:12px;z-index:20;display:flex;gap:12px;align-items:center;background:#0009;color:#fff;padding:8px 14px;border-radius:10px;font:bold 18px sans-serif';
@@ -402,7 +402,8 @@ export class ViewerScene extends BoardScene {
     btn('Animation gallery', () => this.openGallery(), '#8a4a9a');
     btn('Sequence studio', () => this.openSequenceEditor(), '#8a4a9a');
     head('Play');
-    btn('Real turn (copied from the trace)', () => { if (!this.anim && !this.gallery) this.playRealTurn(); }, '#b0562a');
+    const real = document.createElement('div'); real.style.cssText = 'display:contents'; panel.appendChild(real);
+    listRealTurns().then((L) => { const h = document.createElement('div'); h.textContent = 'Copied from the real game'; h.style.cssText = 'font-weight:bold;margin-top:6px;opacity:.8'; real.appendChild(h); for (const t of L) real.appendChild(btn(t.title, () => { if (!this.anim && !this.gallery) this.playRealTurn(t.id); }, '#b0562a')); }).catch(() => {});
     for (const [label, fn] of this.demos()) btn(label, () => { if (!this.anim && !this.gallery) fn(); }, '#3c7a4a');
     const second = btn('Second player on the spike stretch: off', () => { this.secondPlayer = !this.secondPlayer; second.textContent = `Second player on the spike stretch: ${this.secondPlayer ? 'on' : 'off'}`; }, '#4a4a7a');
     this.gameCam = typeof window !== 'undefined' && !!window.__VIEW_GAMECAM;

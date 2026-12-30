@@ -62,6 +62,7 @@ def _run(s, b, ram, out):
         elif o == 0x61:
             v = struct.unpack_from('>I', b, i + 1)[0]; r = v >> 24; m = s['mask']
             s['bp'][r] = s['bp'][r] & ~m & 0xFFFFFF | v & m; s['mask'] = v & 0xFFFFFF if r == 0xFE else 0xFFFFFF
+            if r == 0x65: s.setdefault('tlut', {})[v & 0x3FF] = (s['bp'][0x64] & 0xFFFFFF) << 5              # (a palette put in place)
             if 0xE0 <= r < 0xE8: s.setdefault('konst' if v >> 23 & 1 else 'creg', [0] * 8)[r - 0xE0] = v & 0x7FFFFF   # (two sets of colours share these numbers)
         elif o == 0x10:
             c, a = struct.unpack_from('>HH', b, i + 1); c = (c & 15) + 1; need += 4 * c

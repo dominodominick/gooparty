@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""One stretch of a recording, copied whole, for js15/trace/realTurn.js: places, bones' animations, camera, dice, effects, cheering, clouds,
+fades, and when and where each thing written on the screen comes and goes.   (files of take.py in, one turn out)
+
+  python3 turn.py out.json first last models.json a.z b.z ... [--ref folder]      --ref: the recorded pictures too, numbered like the frames
+"""
+import base64, collections, json, os, pickle, sys, zlib
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+b64 = lambda a, t='<f4': base64.b64encode(np.asarray(a, t).tobytes()).decode()
+f32 = lambda s: np.frombuffer(base64.b64decode(s), '<f4')
+A = sys.argv[1:]; REF = None
+if '--ref' in A: k = A.index('--ref'); REF = A[k + 1]; del A[k:k + 2]
+out, first, last, models = A[0], int(A[1]), int(A[2]), json.load(open(A[3]))
+F, D, TX, PIC = [], {}, {}, {}; prev = None
+for p in A[4:]:
+    q = pickle.loads(zlib.decompress(open(p, 'rb').read())); TX.update(q['tex'])
+    for f in q['frames']:
+        if not first <= f[0] <= last: continue
+        key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items()))
+        d = q['draw'].get(f[0], {})
+        if key != prev: F.append(f); D[len(F) - 1] = d
+        elif d and not D[len(F) - 1].get('ui'): D[len(F) - 1] = d            # (the same moment, its drawing read the second time)
+        prev = key
+    for n, j in q['pics'].items(): PIC[n] = j
+n = len(F); S = [f[0] for f in F]; ix = {f: i for i, f in enumerate(S)}; say = []
+J = dict(n=n, first=S[0], src=S)
+
+# --- the Miis, the camera
+names = sorted({c[0] for f in F for v in f[3].values() for c in v[12]}); who = {}
+for k in sorted(F[0][3]):
+    V = []; 
+    for f in F: V.append(f[3].get(k) or V[-1])
+    V = [v if len(v[15]) == 12 else None for v in V]
+    for i, v in enumerate(V):
+        if v is None: V[i] = V[i - 1] if i else next(w for w in V if w)
+    who[k] = dict(m=b64([v[15] for v in V]), face=[int(v[13]) for v in V], c=[[[names.index(c[0]), c[1], c[2]] for c in v[12]] for v in V], state=[v[7] for v in V], steps=[v[10] for v in V])
+cam = []; nocam = 0
+for f in F:
+    if 0 in f[2]: cam.append(f[2][0][:9])
+    else: cam.append(cam[-1] if cam else None); nocam += 1
+cam = [c or next(x for x in cam if x) for c in cam]
+J.update(clips=names, cam=b64(cam), who=who)
+
+# --- everything that moves
+view = np.eye(4); e = np.array([0, 1850., 1000.]); z = e - np.array([0, 100., 0]); z /= np.linalg.norm(z); x = np.cross([0, 1, 0], z); x /= np.linalg.norm(x); view[:3, :3] = [x, np.cross(z, x), z]; view[:3, 3] = -view[:3, :3] @ e
+h = lambda m: np.vstack([np.array(m, 'f8').reshape(3, 4), [0, 0, 0, 1]])
+T = {}
+for i, f in enumerate(F):
+    for m in f[4]:
+        if m[0].startswith(('np', 'pl', 'glow')) or m[6] == 2 or m[0] == '?': continue
+        T.setdefault((m[0], m[1], m[6]), {})[i] = m
+# the dice: seen on the frames they are drawn on; on the few frames the list of models lacks one, read from the drawing itself
+drawn = {i: list(d.get('dice', {}).items()) for i, d in D.items()}; flat = {}
+hole = [i for i in range(n) if not D[i].get('ui') and not D[i].get('fx')]
+for (name, a, c), d in T.items():
+    if c != 1: continue
+    votes = collections.Counter(); 
+    for i, m in d.items():
+        p = (view @ h(m[2]))[:3, 3]
+        for k, M in drawn.get(i, []):
+            if abs(np.array(M).reshape(3, 4)[:, 3] - p).max() < 1.5: votes[k] += 1
+    if not votes: continue
+    k = votes.most_common(1)[0][0]; see = []; L = None
+    for i in range(n):
+        M = dict(drawn.get(i, [])).get(k)
+        if M is None: continue
+        if i in d and L is None: L = np.linalg.inv(h(M)) @ view @ h(d[i][2])
+    fill = 0
+    for i in range(n):
+        M = dict(drawn.get(i, [])).get(k)
+        if M is None: continue
+        W = (np.linalg.inv(view) @ h(M) @ L)[:3]
+        if i in d and abs(W[:, 3] - np.array(d[i][2]).reshape(3, 4)[:, 3]).max() < 2: see.append(i)
+        elif i not in d: d[i] = (name, a, tuple(W.ravel()), None, 0, 0, 1); see.append(i); fill += 1
+    # (a hole in the drawing of up to 4 frames is not the die going away)
+    s = set(see); 
+    for i in sorted(s):
+        for g in range(2, 6):
+            if i + g in s and not any(i + q in s for q in range(1, g)) and all(i + q in d for q in range(1, g)): s |= {i + q for q in range(1, g)}
+    flat[(name, a, c)] = s; say.append((name, len(s), 'drawn', fill, 'filled in'))
+things = []
+for key, d in T.items():
+    name, a, c = key
+    if c == 1:
+        if key not in flat or not flat[key]: continue
+        d = {i: m for i, m in d.items() if i in flat[key]}
+    elif name in ('op001_tornado', 'm001_52') and not any(m[3] for m in d.values()): continue        # (kept in memory, not on the picture)
+    ks = sorted(d); M = np.array([d[k][2] for k in ks], 'f4'); same = np.ptp(M, axis=0).max() < 1e-4; on = []
+    for k in ks:
+        if on and k == on[-1][1]: on[-1][1] = k + 1
+        else: on.append([k, k + 1])
+    clips = [d[k][3] for k in ks]
+    if same and not any(clips) and name[:7] in ('m001_00', 'm001_01'): continue        # (the island itself)
+    e_ = dict(m=name, on=on, m12=b64(M[:1]) if same else b64(M), flat=c == 1)
+    if any(clips): e_['c'] = [[q, round(d[k][4], 3)] for q, k in zip(clips, ks)]
+    things.append(e_)
+J['things'] = things
+
+# --- effects, and the glow behind a bonus die
+reg = lambda r, i: [(r[2 * i] & 0x7FF), (r[2 * i + 1] >> 12 & 0x7FF), (r[2 * i + 1] & 0x7FF), (r[2 * i] >> 12 & 0x7FF)]
+pics, wraps, all_ = [], [], []
+GM = {m: models['models'][m] for m in ('glow_dice01', 'glow_dice02', 'glow_dice03') if m in models['models']}; gk = {}
+def quad_of(p): return f32(p['pos']).reshape(-1, 3)[[0, 3, 1, 2]], f32(p['uv']).reshape(-1, 2)[[0, 3, 1, 2]]
+die_now = lambda i: next((t['m'][-2:] for t in things if t['flat'] and t['m'] in ('op001_dice01', 'op001_dice02', 'op001_dice03') and any(a <= i < b for a, b in t['on'])), '03')
+for i in range(n):
+    L = []
+    g = {k: v for k, v in (D[i].get('glow') or {}).items() if v[0][11] < -1000}      # (the cheering Miis' faces are drawn the same way, nearer)
+    if g:
+        G = GM['glow_dice' + die_now(i)]
+        for M, a, zoom in g.values():
+            k = 1 if zoom > 1.5 else 0; mat = G['pieces'][k]['mat']; tn = 'glow:' + G['mats'][mat]['tex'][0]
+            if tn not in pics: pics.append(tn); wraps.append(10 if k else 5)
+            P, U = quad_of(G['pieces'][k]); q = (np.array(M).reshape(3, 4) @ np.c_[P, np.ones(4)].T).T
+            L.append([*q.ravel(), *(U * zoom).ravel(), 0, 0, 0, a, 255, 255, 255, pics.index(tn) * 16 + 4])
+    for d in D[i].get('fx', []):
+        if d is None: continue
+        kind, P, U, k, wrap, st, cr, blend, depth, fl_ = d
+        if k not in pics: pics.append(k); wraps.append(wrap)
+        c0, c1 = reg(cr, 1), reg(cr, 2); mode = (1 if st[0] == 0x08F28F else 0) + (2 if blend == 0x4A9 else 0) + (4 if fl_ else 0) + (0 if depth else 8)
+        for w in ([(0, 1, 2, 3)] if kind == 0x80 else [(j, j + 1, j + 3, j + 2) for j in range(0, len(P) - 2, 2)]):
+            L.append([*P[list(w)].ravel(), *U[list(w)].ravel(), *[min(255, v) for v in c0], *[min(255, v) for v in c1[:3]], pics.index(k) * 16 + mode])
+    all_.append(L)
+i = 0; lost = 0
+while i < n:
+    if not all_[i] and i and all_[i - 1]:
+        j = i
+        while j < n and not all_[j]: j += 1
+        if j < n and j - i <= 4:
+            for k in range(i, j): all_[k] = all_[i - 1]; lost += 1
+        i = j
+    else: i += 1
+import io; from PIL import Image
+at = [0]; rows = []
+for L in all_: rows += L; at.append(len(rows))
+png = []
+for k in pics:
+    if k.startswith('glow:'): png.append(models['textures'][k[5:]]); continue
+    w, h_, d = TX[k]; b = io.BytesIO(); Image.frombytes('RGBA', (w, h_), d).save(b, 'PNG'); png.append(base64.b64encode(b.getvalue()).decode())
+assert len(pics) <= 60; J['fx'] = dict(at=at, q=b64(np.array(rows, 'f4').reshape(-1, 28)), pics=png, wrap=wraps); say.append((len(rows), 'effects', len(pics), 'pictures', lost, 'frames read from the frame before'))
+
+# --- the Miis who cheer
+C = {}
+for i, f in enumerate(F):
+    for m in f[4]:
+        if m[0] == 'np001_01' and m[3]: C.setdefault(m[1], {})[i] = (m[2], m[4], m[3])
+J['crowd'] = []
+for a, d in sorted(C.items(), key=lambda x_: min(x_[1])):
+    k0, k1 = min(d), max(d); M, fr = [], []
+    for i in range(k0, k1 + 1):
+        j = i
+        while j not in d: j -= 1
+        M.append(d[j][0]); fr.append(d[j][1] + (i - j))
+    J['crowd'].append(dict(on=[k0, k1 + 1], m=b64(M), f=b64(fr)))
+    if {v[2] for v in d.values()} != {'np001_01_1'}: say.append(('another cheer', {v[2] for v in d.values()}))
+
+# --- the clouds, every 60 frames (they turn evenly)
+c = [(i, D[i]['cloud']) for i in range(n) if 'cloud' in D[i]]; J['clouds'] = []
+for i, a in c:
+    if not J['clouds'] or i - J['clouds'][-1][0] >= 60 or i == c[-1][0]:
+        p = J['clouds'][-1][1] if J['clouds'] else a
+        while a < p - 180: a += 360
+        J['clouds'].append([i, round(a, 4)])
+if len(J['clouds']) == 1: J['clouds'].append([J['clouds'][0][0] + 1, J['clouds'][0][1]])
+
+# --- fades: a picture kept from before a cut, or one colour, over everything
+mix, black = {}, {}
+for i in range(n):
+    for q in D[i].get('full', []):
+        if q[8] != 1 or q[7] & 1 == 0: continue
+        k, strength = q[3], (q[3][0] >> 12 & 0xFF) / 255; dc = q[6][0] & 15
+        if q[0] == 18426432 or q[6][1] == 0x08FF90: continue                                   # (the soft copy the game lays over every frame)
+        if dc == 8 and k[0] & 0x7FF == 0 and k[1] & 0x7FFFFF == 0: mix[i] = strength
+        elif strength: black[i] = max(black.get(i, (0,))[0], strength), (k[0] & 255, k[1] >> 12 & 255, k[1] & 255)
+def fillin(d, get, put):
+    k = sorted(d)
+    for a, b in zip(k, k[1:]):
+        for i in range(a + 1, b):
+            if b - a <= 3: d[i] = put(get(d[a]) + (get(d[b]) - get(d[a])) * (i - a) / (b - a), d[a])
+fillin(mix, lambda v: v, lambda v, _: v); fillin(black, lambda v: v[0], lambda v, o: (v, o[1]))
+J['mix'] = {}; run = None
+for i in sorted(mix):
+    if i - 1 not in mix or mix[i] > mix[i - 1] + 0.2: run = max(0, i - 1)
+    if mix[i] > 0: J['mix'][i] = [run, round(mix[i], 4)]
+J['black'] = {i: [round(v, 4), *c_] for i, (v, c_) in black.items()}
+
+# --- what is written on the screen: [x0, y0, x1, y1, see-through ...]
+U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box')}; other = collections.defaultdict(list)
+def slot_of(mat):
+    r, g_, b = mat >> 24 & 255, mat >> 16 & 255, mat >> 8 & 255
+    return min(range(4), key=lambda k: sum((p - q) ** 2 for p, q in zip((r, g_, b), ((0, 140, 255), (255, 56, 60), (16, 189, 13), (255, 155, 8))[k])))
+turnof = []; orders = []; left = []; titles = collections.OrderedDict(); used = -1
+for i in range(n):
+    L = [u for u in D[i].get('ui', []) if u[5] > 0]
+    if not L and i and i - used <= 4:                                          # (a hole in the drawing: as the frame before)
+        for k in U:
+            if i - 1 in U[k]: U[k][i] = U[k][i - 1]
+        continue
+    used = i; dots = []
+    for u in L:
+        r = list(u[:4]); w, h_ = u[8]; X = [*r, u[5]]
+        if (w, h_) == (64, 640) and u[6]: q = [*X, int(round(u[6][1] * 10)) % 10, u[15]]; (q in U['num'].get(i, [])) or U['num'].setdefault(i, []).append(q)
+        elif (w, h_) == (48, 480) and u[6] and r[0] < 204 and r[1] < 110: U['left'].setdefault(i, [0, 0, 204, 0, 255, {}])[5][r[0]] = int(round(u[6][1] * 10)) % 10
+        elif (w, h_) == (320, 64) and r[0] < 1: a = U['left'].setdefault(i, [0, 0, 204, 0, 255, {}]); a[1], a[3], a[4] = r[1], r[3], u[5]
+        elif (w, h_) == (320, 64): U['name'][i] = X
+        elif (w, h_) == (256, 256) and abs(r[2] - r[0] - 153.6) < 2 and u[6]: U['map'][i] = X
+        elif (w, h_) == (64, 64) and r[0] > 440 and r[1] > 240 and u[6] and 5 < r[2] - r[0] < 18: U['marks'].setdefault(i, []).append([round((r[0] + r[2]) / 2, 1), round((r[1] + r[3]) / 2, 1), slot_of(u[10])])
+        elif (w, h_) == (64, 64) and r[0] > 440 and r[1] < 110 and u[6] and u[5] == 255 and u[9] == 561146: dots.append((r[0], r[2] - r[0], slot_of(u[10])))
+        elif (w, h_) == (32, 32) and r[0] > 440 and r[1] < 110: a = U['order'].setdefault(i, [r[0], r[1], r[2], r[3]]); U['order'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3])]
+        elif w >= 400 and h_ < 200: U['title'][i] = [*X, u[4]]; titles.setdefault(u[4], [i, w, h_])
+        elif (w, h_) == (22, 22): a = U['sign'].setdefault(i, []); a.append([*[round(v, 1) for v in r], u[5], u[6] is None])
+        elif (w, h_) == (30, 30): a = U['box'].setdefault(i, [*X]); U['box'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3]), max(a[4], u[5])]
+        elif r[2] - r[0] < 600 and (w, h_) != (640, 480) and u[6] and r[0] < 640 and r[2] > 0 and r[1] < 480: other[(u[4], w, h_)].append((i, r, u[5]))
+    if dots:
+        dots.sort(); o = [q[2] for q in dots]; big = max(dots, key=lambda q: q[1])[2]
+        if len(o) == 4 and len(set(o)) == 4 and (not orders or orders[-1][1] != o): orders.append([i, o])
+        if len(o) == 4 and (not turnof or turnof[-1][1] != big): turnof.append([i, big])
+    if i in U['left']:
+        d = U['left'][i].pop(); v = int(''.join(str(d[k]) for k in sorted(d)) or -1)
+        if v >= 0 and (not left or left[-1][1] != v): left.append([i, v])
+    if i in U['sign']: # one box round it, and whether it is a tick or a cross
+        a = U['sign'][i]; b_ = [min(q[0] for q in a), min(q[1] for q in a), max(q[2] for q in a), max(q[3] for q in a)]; U['sign'][i] = [*b_, max(q[4] for q in a), len(a)]
+if turnof: turnof[0][0] = 0
+J.update(ui={k: v for k, v in U.items()}, turnOf=turnof, orders=orders, left=left, titles=[[k, *v] for k, v in titles.items()])
+text = json.dumps(J, separators=(',', ':')).encode()
+if '.gz' in out: import gzip; text = gzip.compress(text, 9, mtime=0)
+open(out, 'wb').write(text)
+print(n, 'frames of', S[-1] - S[0] + 1, os.path.getsize(out) // 1024, 'KB; without a camera', nocam, '; holes', len(hole)); [print('  ', *s) for s in say]
+print('   turns', turnof, 'orders', orders, 'left', left[:3], '...', left[-2:], 'titles', J['titles'], '\n   fades', len(J['mix']), len(J['black']), 'things', collections.Counter(t['m'] for t in things if not t['m'].startswith('m001')))
+print('   not used:', [(k[0], k[1:], len(v), 'frames', v[0][0], v[-1][0], [round(q) for q in v[len(v) // 2][1]]) for k, v in other.items() if len(v) > 5])
+if REF:
+    os.makedirs(REF, exist_ok=True)
+    for f in PIC:
+        if f in ix: open('%s/%05d.jpg' % (REF, ix[f]), 'wb').write(PIC[f])

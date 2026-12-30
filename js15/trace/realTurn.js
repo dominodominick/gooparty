@@ -1,8 +1,8 @@
-// One whole turn of the real game, copied from its recording frame by frame (assets/board-game-island/real-turn.json, made
-// by tools/trace/replay.py): where every Mii is and how each bone stands, the camera, the dice, the dragon wall, the rope
+// Turns of the real game, copied from their recording frame by frame (assets/board-game-island/turns/, made by
+// tools/trace/take.py and turn.py; turns/index.json lists them): where every Mii is and how each bone stands, the camera, the dice, the dragon wall, the rope
 // bridge, and when each thing on the screen comes and goes. Nothing here works anything out: it shows frame i.
 // Ours: the Miis' faces and colours, the pictures on the spaces, and the look and words of what is written on the screen.
-import { loadModels, makeModel, warmPictures, rawTexture } from './wiiModel.js';
+import { loadModels, makeModel, warmPictures, rawTexture, addModels } from './wiiModel.js';
 import { diceLook } from './diceLook.js';
 import { useMiiClips, miiPoser } from './miiPose.js';
 import { app } from '../app.js';
@@ -15,12 +15,17 @@ import { gameGround } from './ground.js';
 
 const U = 0.016;                                        // the game's units -> the scene's
 const f32 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
-let loading = null;
-export function loadRealTurn(base = 'assets/board-game-island/') {
-  const get = (n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return r.json(); });
-  loading ||= Promise.all([get('real-turn.json'), get('mii-clips.json'), get('ground.json'), loadModels(base).then(warmPictures)]).then(([turn, clips, ground]) => { useMiiClips(clips); turn.ground = ground; return turn; });
-  return loading;
+const zipped = async (r) => (await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
+let shared = null; const turns = {};
+const get = (base, n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? zipped(r) : r.json(); });
+/** The copied turns there are: [{ id, title }]. */
+export const listRealTurns = (base = 'assets/board-game-island/') => get(base, 'turns/index.json');
+/** One turn, and (the first time) what they all share: the Mii's animations, the models, the ground, the Mii who cheers. */
+export async function loadRealTurn(id, base = 'assets/board-game-island/') {
+  shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; });
+  const [S, turn] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`))]); turn.ground = S.ground; return turn;
 }
+const TITLES = { 'b78c13e8': 'Challenge!' };             // (ours, for the game's picture of that name)
 
 export class RealTurn {
   constructor(scene, data) {
@@ -37,7 +42,6 @@ export class RealTurn {
     this.things = []; const own = new Set();
     const inMap = new Set(); scene.board.island.traverse((o) => { if (/^m001_/.test(o.name)) inMap.add(o.name); });
     for (const t of data.things) {
-      if (/tornado|m001_52|^glow|dice20/.test(t.m)) continue;                  // (kept in memory, not on the picture; the glow behind the bonus die comes with the effects)
       if (inMap.has(t.m) && !t.c && !/m001_36/.test(t.m)) continue;                    // (part of the island already)
       const m = makeModel(T, t.m); if (!m) continue;
       if (/^op001_dice0/.test(t.m)) diceLook(T, m, (n) => rawTexture(T, n, /[^b]a$/.test(n) ? [2, 2] : [1, 1]));
@@ -47,7 +51,7 @@ export class RealTurn {
     scene.board.island.traverse((o) => { if (own.has(o.name) || (o.isMesh && o.parent && own.has(o.parent.name))) hide(o); });
     this.ground = data.ground ? gameGround(T, scene.board.island, data.ground) : null;
     this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
-    this.crowd = data.crowd ? new Crowd(scene, data.crowd) : null;
+    this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
     this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map }); });
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
@@ -86,7 +90,7 @@ export class RealTurn {
     }
     for (const t of this.things) {
       let on = false, k = 0; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; k += i - a; break; } k += b - a; }
-      if (t.flat) { on = on && this.d.flatOn.some(([a, b, who]) => i >= a && i < b && who.includes(t.m)); t.model.root.visible = on; } else t.model.root.visible = true; // (off the picture: it stays as it was last seen)
+      if (t.flat) t.model.root.visible = on; else t.model.root.visible = true; // (off the picture: it stays as it was last seen)
       if (!t.flat && !on) { if (/m001_35/.test(t.m)) t.model.root.visible = false; if (t.seen >= 0) continue; k = 0; }
       t.seen = i; const a = t.mats, o = a.length > 12 ? k * 12 : 0;
       t.model.root.matrix.set(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8], a[o + 9], a[o + 10], a[o + 11], 0, 0, 0, 1); t.model.root.matrixWorldNeedsUpdate = true;
@@ -120,12 +124,13 @@ export class RealTurn {
     const g = this.canvas.getContext('2d'), X = (x) => x * 2, Y = (y) => y * 1.5, u = this.d.ui, font = '"M PLUS Rounded 1c","Arial Rounded MT Bold","Trebuchet MS",sans-serif'; g.clearRect(0, 0, 1280, 720); if (old) { g.globalAlpha = howMuch; g.drawImage(old, 0, 0, 1280, 720); g.globalAlpha = 1; }
     const black = this.d.black && this.d.black[i]; 
     const text = (s, x0, y0, x1, y1, a, edge, fill = '#fff', size = 1) => { const h = (Y(y1) - Y(y0)) * size; g.save(); g.globalAlpha = a / 255; g.font = `900 ${h}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.translate((X(x0) + X(x1)) / 2, (Y(y0) + Y(y1)) / 2 + h * 0.05); g.lineWidth = h * 0.24; g.strokeStyle = edge; g.strokeText(s, 0, 0); g.fillStyle = fill; g.fillText(s, 0, 0); g.restore(); };
-    if (u.panels && u.panels[i]) this.panels(g, u.panels[i], i, font);
-    const nm = u.name[i]; if (nm) { const slot = this.d.turnOf.filter(([f]) => f <= i).at(-1)[1], y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
-    const t = u.title[i]; if (t) text('Challenge!', ...t, '#2b63c9', '#fff', 0.8);
-    const N = u.num[i]; if (N) { const say = this.d.says.filter(([f]) => f <= i).at(-1); const seen = []; for (const r of N) if (!seen.some((q) => Math.abs(q[0] + q[2] - r[0] - r[2]) < 8)) seen.push(r); seen.forEach((r, k) => { const v = Array.isArray(say[1]) ? (seen.length > 1 ? say[1][k] : say[1].at(-1)) : say[1]; text(String(v), ...r, say[2] === 'go' ? '#2f9a3c' : '#2b63c9'); }); }
-    const S = u.sign[i]; if (S) { const f0 = this.d.signAt, k = Math.min(1, (i - f0) / 14); g.save(); g.globalAlpha = S / 255; g.lineCap = g.lineJoin = 'round'; const P = [[566, 356], [628, 414], [768, 280]], L = [Math.hypot(62, 58), Math.hypot(140, 134)]; let left = (L[0] + L[1]) * k; const Q = [P[0]]; for (let j = 0; j < 2 && left > 0; j++) { const z = Math.min(1, left / L[j]); Q.push([P[j][0] + (P[j + 1][0] - P[j][0]) * z, P[j][1] + (P[j + 1][1] - P[j][1]) * z]); left -= L[j]; } for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); Q.forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
-    if (black) { g.fillStyle = `rgba(0,0,0,${black})`; g.fillRect(0, 0, 1280, 720); }
+    if (u.left[i] || u.order[i] || u.map[i]) this.panels(g, { left: u.left[i], order: u.order[i], map: u.map[i] }, i, font);
+    const whose = (at) => (this.d.turnOf.filter(([f]) => f <= at).at(-1) || [0, 0])[1];
+    const nm = u.name[i]; if (nm) { const slot = whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
+    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), '#2b63c9', '#fff', 0.55);
+    const N = u.num[i]; if (N) for (const r of N) text(String(r[5]), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : '#2b63c9');
+    const S = u.sign[i]; if (S) { let f0 = i; while (u.sign[f0 - 1]) f0--; const k = Math.min(1, (i - f0) / 14); g.save(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; const P = [[566, 356], [628, 414], [768, 280]], L = [Math.hypot(62, 58), Math.hypot(140, 134)]; let left = (L[0] + L[1]) * k; const Q = [P[0]]; for (let j = 0; j < 2 && left > 0; j++) { const z = Math.min(1, left / L[j]); Q.push([P[j][0] + (P[j + 1][0] - P[j][0]) * z, P[j][1] + (P[j + 1][1] - P[j][1]) * z]); left -= L[j]; } for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); Q.forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
+    if (black) { g.fillStyle = `rgba(${black[1]},${black[2]},${black[3]},${black[0]})`; g.fillRect(0, 0, 1280, 720); }
   }
 
   /** Round the edge: spaces left, whose turn, the map. The game's places, sizes and moments (each opens from a line and closes to one); our drawing. */
@@ -134,14 +139,14 @@ export class RealTurn {
     if (P.left) open(P.left, 54.4, () => {
       const G = g.createLinearGradient(0, 0, X(204), 0); G.addColorStop(0, '#f98f0c'); G.addColorStop(0.55, '#ffb52e'); G.addColorStop(1, 'rgba(255,200,90,0)');
       g.fillStyle = G; g.fillRect(0, Y(-20), X(204), Y(40)); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(0, Y(-20), X(160), 3); g.fillRect(0, Y(20) - 3, X(160), 3);
-      const n = this.d.left.filter(([f]) => f <= i).at(-1)[1], w = (s, x, h, wide) => { g.font = `900 ${h}px ${font}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.24; g.strokeStyle = '#fff'; g.strokeText(s, X(x), h * 0.05, wide); g.fillStyle = '#9a5406'; g.fillText(s, X(x), h * 0.05, wide); };
+      const n = (this.d.left.filter(([f]) => f <= i).at(-1) || [0, ''])[1], w = (s, x, h, wide) => { g.font = `900 ${h}px ${font}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.24; g.strokeStyle = '#fff'; g.strokeText(s, X(x), h * 0.05, wide); g.fillStyle = '#9a5406'; g.fillText(s, X(x), h * 0.05, wide); };
       w('Left', 80, 38, 84); w(String(n), 131, 74, 100);
     });
     if (P.order) open(P.order, 64, () => {
       const r = Y(26), pill = () => { g.beginPath(); g.roundRect(X(463), -r, X(140), 2 * r, r); };
       g.fillStyle = 'rgba(30,30,34,0.45)'; pill(); g.fill(); g.lineWidth = 6; g.strokeStyle = '#f2f4f6'; g.stroke();
       const now = this.d.turnOf.filter(([f]) => f <= i).at(-1)[1], at = [486.2, 517.7, 549.25, 580.7];
-      this.d.order.forEach((slot, k) => { const on = slot === now, c = PLAYER_COLORS[slot].hex, R = on ? 31.5 : 21; g.fillStyle = c; g.beginPath(); g.ellipse(X(at[k]), 0, R, R, 0, 0, 7); g.fill(); if (!on) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill(); } else { const f = this.faceOf(slot); if (f) g.drawImage(f, X(at[k]) - 25, -25, 50, 50); } });
+      (this.d.orders.filter(([f]) => f <= i).at(-1) || this.d.orders[0])[1].forEach((slot, k) => { const on = slot === now, c = PLAYER_COLORS[slot].hex, R = on ? 31.5 : 21; g.fillStyle = c; g.beginPath(); g.ellipse(X(at[k]), 0, R, R, 0, 0, 7); g.fill(); if (!on) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill(); } else { const f = this.faceOf(slot); if (f) g.drawImage(f, X(at[k]) - 25, -25, 50, 50); } });
       g.fillStyle = '#fff'; for (const x of [502, 533.5, 565]) { g.beginPath(); g.moveTo(X(x) - 3, -6); g.lineTo(X(x) + 4, 0); g.lineTo(X(x) - 3, 6); g.fill(); }
     });
     if (P.map) this.map(g, P.map);
@@ -150,8 +155,8 @@ export class RealTurn {
   map(g, r) {
     const geo = this.s.mapShape('island'), k = X2(r) / 360; g.save(); g.globalAlpha = r[4] / 255; g.translate(r[0] * 2, r[1] * 1.5); g.scale(k, (r[3] - r[1]) * 1.5 / 360); g.lineJoin = g.lineCap = 'round';
     for (const [w, c] of [[11, 'rgba(255,255,255,0.75)']]) { g.beginPath(); geo.line.forEach((q, j) => (j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
-    const share = this.d.sharedDot.filter(([f]) => f <= this.i).at(-1), hid = share && this.d.shares.filter((q) => q !== share[1]); // (two at the start share a dot, which takes turns)
-    for (const w of this.who) { if (hid && hid.includes(w.slot)) continue; const p = geo.to(w.pawn); if (!Number.isFinite(p.x + p.y)) continue; g.fillStyle = PLAYER_COLORS[w.slot].hex; g.beginPath(); g.arc(p.x, p.y, 13, 0, 7); g.fill(); }
+    g.restore(); g.save();
+    for (const [x, y, slot] of this.d.ui.marks[this.i] || []) { g.fillStyle = PLAYER_COLORS[slot].hex; g.beginPath(); g.arc(x * 2, y * 1.5, 11, 0, 7); g.fill(); }   // (where the game puts its own)
     g.restore();
   }
 }

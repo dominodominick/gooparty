@@ -1,17 +1,17 @@
 // The twelve Miis who cheer at the sides of the picture: the game's small Mii, its cheer, where each stands and which frame of
 // the cheer it is at, all as recorded. Who they are is ours: the guest Miis, in their favourite colours.
-import { addModels, makeModel } from './wiiModel.js';
+import { makeModel } from './wiiModel.js';
 import { GUEST_MIIS, parseMii, FAVORITE_COLORS, SKIN_COLORS } from '../world/miic.js';
 
 const f32 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
 
 export class Crowd {
-  constructor(scene, d) {
-    const T = scene.T; addModels(d); this.on = false; this.scene = new T.Scene(); const F = scene.miiRenderer;
+  constructor(scene, who) {
+    const T = scene.T; this.on = false; this.scene = new T.Scene(); const F = scene.miiRenderer;
     this.scene.add(new T.HemisphereLight(0xffffff, 0xb0b0b0, 1.0 * scene.LK));
     this.cam = new T.OrthographicCamera(-426.667, 426.667, 240, -240, 1, 2000); this.cam.position.set(0, 0, 500);
     const pics = [];
-    this.who = d.who.map((w, k) => {
+    this.who = who.map((w, k) => {
       const mii = parseMii(GUEST_MIIS[k % GUEST_MIIS.length]), m = makeModel(T, 'np001_01', { lit: true }), hands = ['L', 'R'].map((s) => { const h = makeModel(T, 'np001_hand', { lit: true }); m.bone(`hook_${s}_hand`).add(h.root); return h; });
       const paint = (x) => { for (const o of x.meshes) { const n = o.material.name, c = n === 'wear00' ? FAVORITE_COLORS[mii.favoriteColor] : n === 'skin00' ? SKIN_COLORS[mii.skin] || SKIN_COLORS[0] : null; if (n === 'miiface') continue; if (F && F.bodyMaterial) o.material = F.bodyMaterial(n === 'pants' ? { color: '#181814', pants: true } : { color: c }); else if (c) o.material.color.set(c); } };
       paint(m); hands.forEach(paint);

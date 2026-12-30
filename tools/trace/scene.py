@@ -106,9 +106,9 @@ def bones(r, a):
     return {n: r.floats(w + 48 * k, 12) for n, k in BONES[M]}
 
 
-def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False):
+def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False, hook=None, each=None):
     out = {'frames': [], 'nodes': {}}; names = {}; tex = {}; cams = mdl = pl = (); same = {}
-    src = ui.flat_draws(path, first, last) if flat else ((f, []) for f in wft.frames(path) if f.number >= first)
+    src = ui.flat_draws(path, first, last, hook) if flat else ((f, []) for f in wft.frames(path) if f.number >= first)
     for n, (f, draws) in enumerate(src):
         if f.number > last: break
         r = f.ram
@@ -160,6 +160,7 @@ def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False):
                 M.append(same[a])
             except Exception: pass
         out['frames'].append((f.number, f.time, cam, P, M, draws))
+        if each: each(f, r)
         if with_bones: out.setdefault('bones', []).append({r.u32(a + 0x2dc): bones(r, a) for a in pl if good(r.u32(a + 0x74))})
     return out
 
