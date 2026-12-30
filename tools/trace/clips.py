@@ -1,54 +1,62 @@
 #!/usr/bin/env python3
-"""The Mii animations the board uses, whole, straight out of a recording's memory: every frame of every bone.
-
-  python3 tools/trace/clips.py seg_00020.wft assets/board-game-island/mii-clips.json
-
-A clip: { n: frames, loop, b: { bone: [turns, places] } }; turns: base64 int16 x 4 a frame (/32767), places: base64 float32 x 3
-a frame; one frame only where a bone holds still; sizes: float32 x 3, only for the few bones that change size. Frames 0 to n, both included. Nothing is thinned out.
-"""
-import base64, json, os, sys
-sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'wii')]
+"""Which stretch of which copied turn a moment of our game plays: js15/game/traceIndex.js, for the host (how long it is) and the
+screen (js15/trace/stage.js: what to show).     python3 tools/trace/clips.py
+Everything is found in the turns themselves: when the player lands (state 10), when a die leaves its place, when they run on (state 9;
+18 with the space walker), when the picture is all black."""
+import base64, gzip, json, os, sys
 import numpy as np
-from scene import wft, find, good, CHR, BASE
-from chr0 import chr0, sample
-from mdl0 import mdl0
+R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); T = R + '/assets/board-game-island/turns/'
+B = open(R + '/js15/game/boardMap.js').read(); B = json.loads(B[B.index('{'):B.rindex('}') + 1])
+# (turn, kind, more): what each turn is good for. `me`: whose moment it is, when the game's own states do not say
+SPEC = json.load(open(R + '/tools/trace/clips.json'))
+f32 = lambda s: np.frombuffer(base64.b64decode(s), '<f4')
 
 
-def rot(R):
-    x, y, z = np.radians(R); cx, sx, cy, sy, cz, sz = np.cos(x), np.sin(x), np.cos(y), np.sin(y), np.cos(z), np.sin(z)
-    return np.array([[cy * cz, sx * sy * cz - cx * sz, cx * sy * cz + sx * sz], [cy * sz, sx * sy * sz + cx * cz, cx * sy * sz - sx * cz], [-sy, sx * cy, cx * cy]])
+class Turn:
+    def __init__(s, id):
+        s.id = id; s.J = J = json.loads(gzip.open(T + id + '.json.gz.bin').read()); s.n = J['n']; s.st = {k: w['state'] for k, w in J['who'].items()}
+        s.black = {int(i): v[0] for i, v in J['black'].items()}; s.at = {k: f32(w['m']).reshape(-1, 12)[:, [3, 7, 11]] for k, w in J['who'].items()}
+        s.volcano = [any(t['m'] == 'm001_10' and any(a <= i < b for a, b in t['on']) for t in J['things']) for i in range(s.n)]
+        s.up = []                                                              # (every throw: when the die is there, when it leaves its place)
+        for t in J['things']:
+            if 'dice' not in t['m']: continue
+            m = f32(t['m12']).reshape(-1, 12); F = [i for a, b in t['on'] for i in range(a, b)]; k0 = 0
+            for k in range(1, len(F) + 1):
+                if k < len(F) and F[k] - F[k - 1] <= 15: continue
+                u = k0
+                while u < k and m[u][7] <= m[k0][7] + 1: u += 1
+                if k - k0 > 20: s.up.append((F[k0], F[min(u, k - 1)], F[k - 1] + 1, t['m'][6:]))
+                k0 = k
+        s.up.sort()
+        s.cam = f32(J['cam']).reshape(-1, 9)[:, :3]; d = np.abs(np.diff(s.cam, axis=0)).max(1); s.cuts = [int(i) + 1 for i in np.where(d > 250)[0]]
+    def when(s, me, states, a=0): return next((i for i in range(a, s.n) if s.st[me][i] in states), None)
+    def dark(s, a, b=None): return next((i for i in range(a, b or s.n) if s.black.get(i, 0) > 0.96), None)
+    def space(s, who, i):
+        v = s.volcano[i]; P = np.array(B['volcano' if v else 'island']); d = np.hypot(P[:, 0] - s.at[who][i][0], P[:, 2] - s.at[who][i][2]); k = int(d.argmin()); return ('V' if v else 'I') + str(k), round(float(d[k]))
 
 
-def quat(m):
-    t = np.trace(m)
-    if t > 0: s = np.sqrt(t + 1) * 2; return np.array([(m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, s / 4])
-    i = int(np.argmax(np.diag(m))); j, k = (i + 1) % 3, (i + 2) % 3; s = np.sqrt(1 + m[i, i] - m[j, j] - m[k, k]) * 2; q = np.zeros(4)
-    q[i] = s / 4; q[j] = (m[j, i] + m[i, j]) / s; q[k] = (m[k, i] + m[i, k]) / s; q[3] = (m[k, j] - m[j, k]) / s; return q
-
-
-b64 = lambda a: base64.b64encode(a.tobytes()).decode()
-for f in wft.frames(sys.argv[1]):
-    r = f.ram; _, _, pl = find(r)
-    if len(pl) == 4: break
-a = pl[0]; M = r.u32(r.u32(a + 0x74) + 0xe8); i = 0 if M < 0x90000000 else 1
-skel = {b['name']: b for b in mdl0(bytes(r.mem[i][M - BASE[i][1]:M - BASE[i][1] + 0x60000]), 0)['bones']}
-b = r.u32(a + 0x7c); out = {}; scaled = set()
-for k in range(1, 64):
-    o = r.u32(b + 0x50 + 4 * k)
-    if not good(o) or r.u32(o) not in CHR: continue
-    c = r.u32(o + 0x2c); name = r.text(c + r.s32(c + 0x18)); j = 0 if c < 0x90000000 else 1
-    C = chr0(bytes(r.mem[j][c - BASE[j][1]:c - BASE[j][1] + r.u32(c + 4)]) + bytes(r.mem[j][c - BASE[j][1] + r.u32(c + 4):c - BASE[j][1] + 0x200000]), 0); F = C['frames']; B = {}
-    for bn, e in C['bones'].items():
-        if bn not in skel: continue
-        t, code, s = e['tracks'], e['code'], skel[bn]; ident = code >> 1 & 1; V = {}
-        for key, rest, idv, flag in (('T', s['T'], (0, 0, 0), ident or code >> 2 & 1), ('R', s['R'], (0, 0, 0), ident or code >> 2 & 1), ('S', s['S'], (1, 1, 1), ident or code >> 3 & 1)):
-            V[key] = np.array([[sample(x, f) if not isinstance(x, float) else x for x in t[key]] if key in t else (list(idv) if flag else list(rest)) for f in range(F + 1)], float)
-        if np.abs(V['S'] - 1).max() > 1e-3: scaled.add((name, bn))
-        Q = np.array([quat(rot(x)) for x in V['R']])
-        for n in range(1, len(Q)):
-            if Q[n] @ Q[n - 1] < 0: Q[n] = -Q[n]
-        one = lambda A, eps: A[:1] if np.ptp(A, axis=0).max() < eps else A
-        B[bn] = [b64(np.round(one(Q, 1e-6) * 32767).astype('<i2')), b64(one(V['T'], 1e-4).astype('<f4'))]
-        if (name, bn) in scaled: B[bn].append(b64(V['S'].astype('<f4')))   # (the kicks stretch a leg)
-    out[name] = dict(n=F, loop=int(bool(C['loop'])), b=B)
-json.dump(out, open(sys.argv[2], 'w'), separators=(',', ':')); print(len(out), 'clips', os.path.getsize(sys.argv[2]) // 1024, 'KB; bones that change size:', scaled)
+out = []
+for id, kind, more in SPEC:
+    if not os.path.exists(T + id + '.json.gz.bin'): print('no such turn yet:', id); continue
+    t = Turn(id); me = str(more['me']) if 'me' in more else next((k for k, s in t.st.items() if 10 in s and 11 in s), next(iter(t.st)))
+    L = more.get('L') or t.when(me, (10,)) or 0; e = dict(id=id, k=kind, me=int(me), n=t.n, cuts=t.cuts); e.update({k: v for k, v in more.items() if k not in ('me', 'L', 'parts')})
+    done = t.when(me, (15,), L); E = t.dark((done or L) + 1); E = t.n - 1 if E is None else E
+    th = [q for q in t.up if q[1] >= L]
+    P = {}
+    if more.get('whole', kind in ('spring', 'statue', 'skull', 'tornado0', 'eruption', 'erupted', 'shout')): P['all'] = [L, E]
+    elif th:
+        D0, up, off, _ = th[0]; run = next((i for i in sorted(map(int, t.J['ui']['left'])) if i > off + 20), None); P['land'] = [L, D0]; P['dice'] = [D0, up]
+        P['go'] = [up, run if run and run < E and not more.get('last') else E]
+        if more.get('win') and run:                                              # (the count of what is left to walk comes back)
+            NU = t.J['ui']['num']; e['rest'] = next((i for i in range(off + 100, run) if str(i) in NU and not any(str(i - q) in NU for q in range(1, 30))), run - 2)
+    P.update(more.get('parts', {})); e['parts'] = P
+    e['at'] = t.space(me, L)[0]; e['to'] = t.space(me, max(v[1] for v in P.values()) - 1)[0] if P else None
+    if kind in ('tornado', 'ufo', 'duelWon'):                                   # (the other one in it: who else ends up somewhere else)
+        far = [(float(np.hypot(*(t.at[k][E if E < t.n else -1] - t.at[k][L])[[0, 2]])), k) for k in t.st if k != me]
+        if max(far)[0] > 200: k = max(far)[1]; e['other'] = int(k); e['otherAt'] = t.space(k, L)[0]; e['otherTo'] = t.space(k, t.n - 1)[0]
+    e['inside'] = []; v = False
+    for i in range(t.n):
+        if t.volcano[i] != v: v = t.volcano[i]; e['inside'].append([i, int(v)])
+    out.append(e); print(f"{id:14} {kind:9} me {me} at {e['at']} to {e['to']} n {t.n} parts {P} cuts {t.cuts[:14]} dark {E} throws {[(a, b, c, d) for a, b, c, d in t.up]}")
+if '--write' in sys.argv:
+    open(R + '/js15/game/traceIndex.js', 'w').write('// Generated by tools/trace/clips.py. Do not edit. The moments copied from the real game: which turn, which frames (60 a second).\n// id: the turn; k: what it is; me: whose moment it is there; at, to: from space to space; parts: [first frame, last frame + 1].\nexport const TRACE_CLIPS = [\n' + ''.join('  ' + json.dumps(e, separators=(',', ':')) + ',\n' for e in out) + '];\n')

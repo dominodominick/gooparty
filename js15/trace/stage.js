@@ -1,0 +1,181 @@
+// The moments copied from the real game, played in our own game. The host says which one (ev.clip: js15/game/traceClips.js); here the
+// recorded turn it lies in is shown frame by frame (realTurn.js) with our players in the recorded ones' places, on our board: the
+// Miis, the camera, the game's things and effects, the numbers and titles, all together and unbroken until the moment is over.
+import { TRACE_CLIPS } from '../game/traceIndex.js';
+import { pickClip } from '../game/traceClips.js';
+import { VOLCANO_OFFSET } from '../game/boardLayout.js';
+import { loadRealTurn, RealTurn, loadShared } from './realTurn.js';
+import { GameLook } from './gameLook.js';
+import { boardTurn } from '../scenes/replay.js';
+
+const U = 0.016;
+// which of the game's own things belong to a kind of moment (the rest of the board stays ours)
+const THINGS = {
+  spring: /^op001_jump|^op001_dice/, statue: /^m001_3[01]$/, dino: /^mr001_0[12]$|^op001_(dice1|cloud)/, tornado: /^op001_(tornado|dice2)/, tornado0: /^op001_tornado/,
+  ufo: /^mr001_03$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/,
+  dragon: /^m001_35|^op001_dice0/, vine: /^m001_20$|^op001_dice0/, von: /^m001_36$|^op001_dice0/, crates: /^m001_2[3-9]$/, spike: /^m001_5[0-2]$|^op001_dice0/, final: /^m001_6[0-2]$|^m001_43$|^op001_dice0/,
+  duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, spikeBreak: /^m001_5[0-2]$/,
+};
+const nm = (track, idx) => `${track === 'volcano' ? 'V' : 'I'}${idx}`;
+
+export class Stage {
+  constructor(scene) { this.s = scene; this.turns = new Map(); this.cur = null; this.last = null; this.failed = false; }
+
+  /** The island is in: dress it as the game does, then fetch the turns one after another, the ones nearest first. */
+  async begin(base = 'assets/board-game-island/') {
+    this.base = base; const s = this.s, S = await loadShared(base); if (s.left) return; this.shared = true;
+    s.look = new GameLook(s, S.ground); s.look.dress();
+    const ids = [...new Set(TRACE_CLIPS.map((c) => c.id))]; for (const id of ids) { if (s.left) return; await this.fetch(id); }
+  }
+  fetch(id) { if (!this.turns.has(id)) this.turns.set(id, { data: null, p: loadRealTurn(id, this.base).then((d) => { this.turns.get(id).data = d; return d; }).catch(() => null) }); return this.turns.get(id).p; }
+
+  // ------------------------------------------------------------------------------------------ events
+  /** An event the scene is about to play: a copied moment, or null (the scene plays it itself). */
+  take(ev) {
+    const s = this.s;
+    if (ev.held && !this.failed) return { t: 0, dur: 0, end: () => this.settle(ev) };
+    if (ev.held) { ev.dur = ev.was; return null; }
+    if (ev.clip) {
+      const c = TRACE_CLIPS[ev.clip.i], ok = c && this.open(c, ev.clip.part, ev.clip, ev);
+      if (!ok) { this.failed = true; ev.dur = ev.was; this.close(); return null; }
+      this.failed = false; const P = ev.clip.frames; this.clean(ev); this.span = P; this.at = P[0]; this.wait = false;
+      return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; this.settle(ev); }, traced: c.id };
+    }
+    this.failed = false;
+    if (ev.t === 'diceStart') return this.askRoll(ev);
+    if (ev.t === 'choiceStart' && ev.slots && this.cur && this.cur.c.k === 'duel') { this.hold('wait', { noCards: true }); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options, slots: ev.slots, places: ev.places }; s.stopSent = false; return { t: 0, dur: 0 }; }
+    if (ev.t === 'choiceStart' && this.cur && this.cur.c.k === 'crates') { this.hold('wait'); s.control = { type: 'choose', slot: ev.slot, label: ev.label, options: ev.options }; s.stopSent = false; return { t: 0, dur: 0 }; }
+    if (ev.t === 'choiceStop' && this.cur) { s.control = null; s.stopSent = false; s.refreshHud(); return { t: 0, dur: 0 }; }
+    if (ev.t === 'diceStop' && this.cur && this.cur.c.k === 'roll') return this.landRoll(ev);
+    if (ev.t === 'space' && !ev.fx && !ev.recKey && !ev.land && this.cur) return { t: 0, dur: 0 };     // (a line of text over a moment that is still showing)
+    if (ev.t === 'minigame' && this.cur) return null;
+    this.close(); return null;
+  }
+  /** What the board has of its own that must not show over a copied moment. */
+  clean(ev) {
+    const s = this.s; s.control = null; s.stopSent = false; s.clearDice(); s.clearBanner(); s.recHold = null; s.camHold = null; s.camPreset = null; s.setCounter(null); if (s.fx) s.fx.release(); s.camSlot = ev.clip ? ev.clip.me : ev.slot; s.refreshHud();
+  }
+
+  /** The dice come out and spin until Stop: at a challenge as it was there, on any other space one of the game's own rolls. */
+  askRoll(ev) {
+    const s = this.s, kind = { vine: 'vine', dragon: 'dragon', volcanoOrNot: 'von', spike: 'spike', final: 'final', tornado: 'tornado', ufo: 'ufo' }[ev.purpose];
+    const p = s.pawns[ev.slot]; if (!p) return null;
+    const ask = () => { s.control = { type: 'roll', slot: ev.slot, dice: ev.dice, label: ev.label, landed: ev.landed, wheel: ev.wheel }; s.stopSent = false; s.camSlot = ev.slot; s.staged = false; s.refreshHud(); return { t: 0, dur: 0 }; };
+    if (kind) {
+      const here = nm(p.track, p.idx), cur = this.cur && this.cur.c.k === kind && this.cur.c.parts.dice ? this.cur.c : TRACE_CLIPS[pickClip(kind, 'dice', here)];
+      if (!cur || !this.open(cur, 'dice', { me: ev.slot, at: here, to: null, others: ev.wheel ? ev.wheel.slots : null }, ev)) { this.close(); return null; }
+      this.clean(ev); this.hold('dice'); return ask();
+    }
+    const tier = (ev.dice.find((d) => d.kind === 'bonus') || {}).tier, want = ev.add ? { dice: 3 } : { dice: tier ? 2 : 1 }, c = TRACE_CLIPS[pickClip('roll', 'dice', null, want, tier ? { tier: { gold: 1, platinum: 2, silver: 2 }[tier] || 3 } : {})];
+    if (!c || !this.open(c, 'dice', { me: ev.slot, tier, dice: ev.landed ? ev.landed.map((d) => d.v) : null }, ev)) { this.close(); return null; }
+    s.clearDice(); s.clearBanner(); this.hold('dice'); const a = ask(); s.staged = true; return a;
+  }
+  /** Stop: the dice are thrown up and come to rest on what was rolled; the numbers come together. */
+  landRoll(ev) {
+    if (ev.partial) { const c = TRACE_CLIPS[pickClip('roll', 'dice', null, { dice: 22 })]; if (c) this.open(c, 'go', { me: ev.slot }, ev); }          // (doubles: the game's own, with the fist pump)
+    const s = this.s, k = this.cur, P = k.c.parts.go; s.control = null; s.stopSent = false; s.refreshHud(); k.o.rolled = ev.dice.map((d) => d.v); k.o.total = ev.total; this.wait = false; this.at = P[0];
+    return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; if (!ev.partial) s.staged = false; } };
+  }
+  /** Stay in a part until something happens: it plays once, then its last picture goes on by itself. */
+  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, ...more }); this.wait = P; this.at = P[0]; }
+
+  // ------------------------------------------------------------------------------------------ one moment
+  open(c, part, clip, ev) {
+    const s = this.s, T = this.turns.get(c.id), d = T && T.data; if (!d || !s.look) { if (this.shared) this.fetch(c.id); return false; }
+    if (this.cur && this.cur.c === c && this.cur.part0 === (c.k === 'roll') && this.cur.me === clip.me && (clip.other == null || this.cur.other === clip.other)) { this.tell(clip); return true; }
+    this.close(true);
+    const me = clip.me, other = clip.other ?? null, map = { [c.me]: me }; if (other != null && c.other != null) map[c.other] = other;
+    const all = Object.keys(s.pawns).map(Number), others = clip.others && clip.others.length ? clip.others : other != null ? [other] : all.filter((q) => q !== me);
+    const o = {
+      map, me, others, use: THINGS[c.k], hud: false, flat: c.k === 'roll', noCards: false, inside: (i) => { let v = 0; for (const [f, on] of c.inside || []) if (f <= i) v = on; return !!v; },
+      at: (i) => this.where(i), num: (v, k, n, i) => this.number(v, k, n, i), die: (x, n) => this.dieShows(x, n), join: (i) => c.k === 'roll' && !!c.sum && i >= c.sum, crossAt: null, panel: c.k === 'spike',
+    };
+    this.cur = { c, o, me, other, part0: c.k === 'roll' }; this.tell(clip); this.places(c, clip);
+    if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
+    this.cur.rt = new RealTurn(s, d, o); s.traced = this; return true;
+  }
+  tell(clip) { const o = this.cur.o; if (clip.roll) { o.rolled = clip.roll; o.total = clip.total; o.left = clip.left; } if (clip.dice) o.landed = clip.dice; if (clip.part === 'go') o.noCards = false; if (clip.to || clip.back || clip.otherAt) { this.places(this.cur.c, clip); } }
+
+  /** Which space there is which space here; a moment that was recorded somewhere else is turned and set down on ours. */
+  places(c, clip) {
+    const s = this.s, P = (n) => (n && s.pos[n[0] === 'V' ? 'volcano' : 'island'][Number(n.slice(1))]) || null; this.toAt = clip.to && c.to && !clip.back ? clip.to : clip.to || null;
+    const L = this.anchors = []; const add = (rec, ours, recTo, oursTo, who) => { if (rec && ours && P(rec) && P(ours)) L.push({ rec, ours, same: rec === ours && (!recTo || !oursTo || recTo === oursTo), a: P(rec), b: P(ours), a2: P(recTo), b2: P(oursTo), rot: rec === ours ? 0 : boardTurn(s, rec, ours), who }); };
+    const at = clip.at || nm(s.pawns[clip.me].track, s.pawns[clip.me].idx);
+    if (c.k === 'ufo') { add(c.at, at); const q = clip.other != null && s.pawns[clip.other]; add(c.otherAt, clip.otherAt || (q ? nm(q.track, q.idx) : null)); }
+    else if (c.k === 'tornado') { add(c.at, at); if (clip.back) add(c.otherAt, clip.back, c.otherTo, clip.to, c.other); }
+    else if (/^(leave|shout|skull|von)$/.test(c.k)) { add(c.at, at); if (c.to && c.to[0] !== c.at[0]) add(c.to, clip.to); }
+    else add(c.at, at, c.to, clip.to, c.me);
+    this.move = L.every((q) => q.same) ? null : new Map();
+  }
+  where(i) {
+    const k = this.cur, s = this.s, T = s.T, rt = k.rt || null, inside = k.o.inside(i); this.X ||= new T.Matrix4(); this.X2 ||= new T.Matrix4(); const X = this.X.identity(); let any = false;
+    if (this.move && rt !== null) {
+      // (each shot belongs to one place: the one its camera looks at)
+      const cuts = [0, ...(k.c.cuts || [])], f = cuts.filter((q) => q <= i).at(-1), g = cuts.find((q) => q > i) ?? k.c.n; let A = this.move.get(f);
+      if (!A) { const cam = rt.cam, m = Math.min(k.c.n - 1, (f + g) >> 1) * 9, L = this.anchors.filter((q) => (q.rec[0] === 'V') === k.o.inside((f + g) >> 1)), d = (q) => Math.min(...[q.a, q.a2].filter(Boolean).map((p) => Math.hypot(p.x - (inside ? VOLCANO_OFFSET.x : 0) - cam[m + 3] * U, p.z - cam[m + 5] * U))); A = L.sort((x, y) => d(x) - d(y))[0] || this.anchors[0]; this.move.set(f, A); }
+      if (A && !A.same) {
+        const off = A.rec[0] === 'V' ? VOLCANO_OFFSET.x : 0, offB = A.ours[0] === 'V' && inside ? VOLCANO_OFFSET.x : 0;
+        X.makeTranslation(A.b.x - offB, A.b.y, A.b.z).multiply(this.X2.makeRotationY(A.rot)).multiply(this.X2.makeTranslation(-(A.a.x - off), -A.a.y, -A.a.z)); any = true;
+        if (A.a2 && A.b2) { // (it ends on our space, not where theirs would fall: drawn over as they go)
+          const w = rt.d.who[A.who], m = (A.f ||= rt.who.find((q) => q.rec === A.who)?.m); if (m) { const o = i * 12, x = m[o + 3] * U, z = m[o + 11] * U, ax = A.a.x - off, az = A.a.z, bx = A.a2.x - off, bz = A.a2.z, L2 = (bx - ax) ** 2 + (bz - az) ** 2, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (L2 || 1))), v = new T.Vector3(bx, A.a2.y, bz).applyMatrix4(X), q = t * t * (3 - 2 * t); X.premultiply(this.X2.makeTranslation((A.b2.x - offB - v.x) * q, (A.b2.y - v.y) * q, (A.b2.z - v.z) * q)); }
+        }
+      }
+    }
+    if (inside) { X.premultiply(this.X2.makeTranslation(VOLCANO_OFFSET.x, VOLCANO_OFFSET.y, VOLCANO_OFFSET.z)); any = true; }
+    return any ? X : null;
+  }
+
+  /** The numbers on the picture: what was rolled here in place of what was rolled there; a count goes on as it was. */
+  number(v, k, n, i) {
+    const c = this.cur.c, o = this.cur.o; if (!o.rolled) return this.wait ? v : v;
+    if (c.k === 'roll') return c.sum && i >= c.sum ? (n > 1 && k ? null : o.total) : n > 1 ? (o.rolled[k] ?? v) : o.rolled[0];
+    if (c.roll && v === c.roll && (!c.counts || i < c.counts)) return o.rolled[0];
+    if (c.rest && i >= c.rest) return n > 1 && k ? null : o.left;                                       // (what is left to walk)
+    return v;
+  }
+  /** What a die shows: the base die lies on the left (or alone), the bonus die on the right. */
+  dieShows(x, n) {
+    const c = this.cur.c, o = this.cur.o; if (c.k === 'roll' && c.dice === 3 && x !== 0) return o.landed ? o.landed[x > 0 ? 1 : 0] : null;
+    if (!o.rolled) return null; return c.k === 'roll' && c.dice === 2 ? o.rolled[x > 0 ? 1 : 0] ?? null : o.rolled[0] ?? null;
+  }
+
+  // ------------------------------------------------------------------------------------------ every frame
+  /** After the board has moved its own: put the copied moment's picture together. */
+  show(dt) {
+    const k = this.cur; if (!k) return; const rt = k.rt, busy = !!this.s.anim; k.idle = busy ? 0 : (k.idle || 0) + dt * 60;
+    if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
+    else { this.waitKey = null; rt.stay = k.idle; }
+    rt.show(this.at); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat) w.pawn.traced = true;
+  }
+  /** The strip, the map and the count of spaces left: there when the game has them there. */
+  hud(k, i) {
+    const u = k.rt.d.ui, ui = this.ui ||= ['#left', '#order', '.wp-map'].map((q) => document.querySelector('#ui ' + q) || document.querySelector(q)), on = [u.left, u.order, u.map].map((L) => !!(L && (L[i] || L[i - 1] || L[i - 2] || L[i - 3])));
+    ui.forEach((el, j) => { if (el) el.style.visibility = k.o.flat || on[j] ? '' : 'hidden'; });
+  }
+  get camera() { return !!(this.cur && !this.cur.o.flat); }
+  draw(renderer) { this.cur.rt.render(renderer); }
+
+  // ------------------------------------------------------------------------------------------ and after
+  /** What an event does to the board, once its moment has been seen. */
+  settle(ev) {
+    const s = this.s, p = s.pawns[ev.slot];
+    if (ev.t === 'move' && p) { const L = ev.stopShort && ev.to ? ev.to : ev.path[ev.path.length - 1]; (this.moved ||= new Map()).set(ev.slot, L); p.track = L.track; p.idx = L.idx; p.across = !!L.across; p.liveAt = null; p.scale = 1; }
+    if (ev.t === 'ufo' && ev.phase === 'down' && p) { (this.moved ||= new Map()).set(ev.slot, ev.to); p.track = ev.to.track; p.idx = ev.to.idx; p.across = !!ev.to.across; p.liveAt = null; }
+    if (ev.t === 'broken') s.markBroken(ev.challenge);
+    if (ev.t === 'eruption') s.setEruption(ev.active);
+    if (ev.t === 'space' && ev.fx === 'spikeCount' && s.fx) s.fx.showSpikeNumber(ev.to);
+    if (ev.t === 'win') { s.camSlot = ev.slot; if (p) p.cheer = 'pm000_11'; s.openSummit(); }
+  }
+  /** The moment is over: our board takes them from where they stand now. */
+  close(keep = false) {
+    const k = this.cur; if (!k) return; const s = this.s, rt = k.rt, last = rt.aim && !k.o.flat ? { x: s.camera.position.x, y: s.camera.position.y, z: s.camera.position.z, ...{ tx: rt.aim.x, ty: rt.aim.y, tz: rt.aim.z } } : null, black = rt.d.black && rt.d.black[Math.floor(this.at)], T = s.T;
+    const stand = rt.who.map((w) => { const g = w.pawn.group, e = new T.Euler().setFromQuaternion(g.quaternion, 'YXZ'); return { p: w.pawn, x: g.position.x, y: g.position.y, z: g.position.z, yaw: e.y, seen: g.visible }; });
+    this.cur = null; s.traced = null; rt.dispose();
+    for (const q of stand) { const p = q.p; p.traced = false; if (k.o.flat) continue; p.fx = null; p.hop = null; p.scale = 1; p.groundY = null; p.group.rotation.set(0, q.yaw, 0); const c = s.restCentre(p); if (q.seen && Math.hypot(q.x - c.x, q.z - c.z) < 2.6) { p.x = q.x; p.y = q.y; p.z = q.z; s.adoptSpot(p); } else s.snapPawn(p, p); p.yaw = p.faceYaw = q.yaw; s.place(p); }
+    for (const [slot, L] of this.moved || []) { const p = s.pawns[slot]; if (p && !stand.some((q) => q.p === p)) s.snapPawn(p, L); } this.moved = null;
+    for (const el of this.ui || []) if (el) el.style.visibility = ''; this.ui = null; this.wait = null;
+    if (!k.o.flat) { s.setAmbience(s.pawns[k.me].track); s.snapCamera = true; if (last && !keep) { s.rcFrom = last; s.rcFromSlot = k.me; } if (black && black[0] > 0.9) s.blackIn = true; }
+    s.setBadges(true);
+  }
+  dispose() { if (this.cur) this.close(); if (this.s.look) { this.s.look.dispose(); this.s.look = null; } }
+}

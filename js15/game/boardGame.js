@@ -11,6 +11,8 @@ import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
 import { INTRO_MS, ROUND_MS } from './startTimings.js';
 import { SEQUENCES } from './sequences.js';
+import { withClips, pickClip } from './traceClips.js';
+import { TRACE_CLIPS } from './traceIndex.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
   EXIT_POS, isChallenge, nodeAt, trackNodes, gapBetween, CROSSING_KINDS,
@@ -170,7 +172,7 @@ const move = (slot, mode, path, count, follow = false, start = null) => {
     }) + DUR.moveTail
     : mode === 'fast' ? path.length * DUR.fastStep + DUR.moveTail + crossings(start, path)
     : mode === 'fly' ? DUR.fly : mode === 'spring' ? DUR.spring : mode === 'knock' ? DUR.knock : DUR.drop;
-  const ev = { t: 'move', slot, mode, path, dur };
+  const ev = { t: 'move', slot, mode, path, dur, from: start ? { ...start } : null };
   if (count && mode !== 'drop') ev.count = count;
   if (follow) ev.follow = true; // the camera pans to this player (it is someone else's pawn moving)
   return ev;
@@ -360,7 +362,7 @@ export class BoardGame {
       this.phase = 'rolling';
       const extra = this.step?.kind === 'extra';
       events.push({
-        t: 'diceStart', slot, dice: this._diceKinds(), label: this._label(), dur: 0, ...this._wheelInfo(),
+        t: 'diceStart', slot, dice: this._diceKinds(), label: this._label(), dur: 0, ...this._wheelInfo(), ...(this.step?.purpose ? { purpose: this.step.purpose } : {}),
         ...(extra ? { add: true, landed: this.step.dice } : {}),
       });
     }
@@ -429,12 +431,27 @@ export class BoardGame {
       }
     }
     this.phase = 'waiting';
+    events = this._copied(events);
     for (const e of events) { // a moment the sequence editor made longer than the game's own: wait for it (moments.js)
-      const k = momentKey(e, e.t === 'space' && !e.fx ? spotType(this.positions[e.slot]) : null), q = k && SEQUENCES[k];
+      const k = momentKey(e, e.t === 'space' && !e.fx ? spotType(this.positions[e.slot]) : null), q = k && !e.clip && !e.held && SEQUENCES[k];
       if (q) { const ms = Math.round(sequenceFrames(q, Math.round((e.dur || 0) * 60 / 1000)) * 1000 / 60); e.hold = Math.max(0, ms - (e.dur || 0)); }
     }
     this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + TIMING.gap;
     return { events, board: this.snapshot() };
+  }
+
+  /** The copied moments of the real game these events play (traceClips.js), and the walks round them as long as they then are. */
+  _copied(events) {
+    const at = (e, i, L) => { const m = L.slice(i).find((q) => q.t === 'move' && q.slot === e.slot); return spaceName(m ? m.from : this.positions[e.slot]); };
+    const out = withClips(events, at);
+    out.forEach((e, i) => {
+      if (e.t === 'move' && e.dur == null) e.dur = move(e.slot, e.mode, e.path, e.count, false, e.from).dur;            // (the rest of a run a moment took the first steps of)
+      if (e.t === 'move' && e.mode === 'walk' && out[i + 1] && out[i + 1].clip && e.dur > DUR.moveTail * 2) e.dur -= DUR.moveTail; // (straight on into it)
+      if (e.t === 'diceStop' && !e.purpose && !e.clip) { // (a roll on any space: as long as the game's own)
+        const c = TRACE_CLIPS[pickClip('roll', 'go', null, { dice: e.add ? 3 : e.partial ? 22 : e.dice.length > 1 ? 2 : 1 })]; if (c) e.dur = scaledMs((c.parts.go[1] - c.parts.go[0]) * 1000 / 60);
+      }
+    });
+    return out;
   }
 
   /**
@@ -505,14 +522,14 @@ export class BoardGame {
     const victim = pool[Math.floor(this.rng() * pool.length)];
     if (step.purpose === 'tornado') {
       const v = rollDie(this.rng, 0), n = 4 + (v - 1) % 3; // the red die shows 4, 5, 6, 4, 5, 6
-      events.push({ t: 'diceStop', slot, dice: [{ v, kind: 'tornado' }], total: n, doubles: false, wheel: { target: victim }, dur: DUR.diceStop });
+      events.push({ t: 'diceStop', slot, dice: [{ v, kind: 'tornado' }], total: n, doubles: false, wheel: { target: victim }, purpose: step.purpose, dur: DUR.diceStop });
       events.push(note(slot, `{${victim}} is swept back ${n} spaces!`, { wonder: [victim] }));
       const vp = this.positions[victim], eff = Math.min(n, vp.idx), from = events.length;
       this._moveTo(victim, walkBack(vp, n), 'fly', events, BACK(eff), true);
       const ev = events.slice(from).find((e) => e.t === 'move' && e.slot === victim && e.mode === 'fly');
       if (ev) { ev.tornado = true; ev.dur = recordingMs('move.fly.tornado', spaceName(vp), spaceName(ev.path[ev.path.length - 1]), DUR.tornado); } // the game's tornado carries them back along the path (as long as the real one: its recording)
     } else {
-      events.push({ t: 'diceStop', slot, dice: [], total: 0, doubles: false, wheel: { target: victim }, dur: DUR.diceStop });
+      events.push({ t: 'diceStop', slot, dice: [], total: 0, doubles: false, wheel: { target: victim }, purpose: step.purpose, dur: DUR.diceStop });
       const a = { ...this.positions[slot] }, b = { ...this.positions[victim] };
       events.push(note(slot, `UFO! You swap places with {${victim}}!`, { wonder: [slot, victim], cast: [victim] }));
       // the UFO beams up the roller, then the other player, drops the other player on the roller's spot, then the roller
@@ -532,7 +549,7 @@ export class BoardGame {
   _resolveSingle(slot, events) {
     const step = this.step, d = this.rigNext != null ? Math.max(1, Math.min(6, this.rigNext)) : rollDie(this.rng, 0);
     this.rigNext = null;
-    events.push({ t: 'diceStop', slot, dice: [{ v: d, kind: 'base' }], total: d, doubles: false, dur: DUR.diceStop });
+    events.push({ t: 'diceStop', slot, dice: [{ v: d, kind: 'base' }], total: d, doubles: false, purpose: step.purpose, dur: DUR.diceStop });
     const pos = this.positions[slot];
     const pass = (text, wall = null, extra = {}) => {
       events.push(note(slot, text, extra));
@@ -673,8 +690,9 @@ export class BoardGame {
   }
 
   _teleport(slot, dest, mode, events) {
+    const was = this.positions[slot];
     this.positions[slot] = { ...dest };
-    events.push(move(slot, mode, [{ ...dest }]));
+    events.push(move(slot, mode, [{ ...dest }], null, false, was));
   }
 
   /** The turn's follow-up after an effect that does not need a die: the final challenge may be next. Returns true if the turn is over. */
@@ -765,14 +783,14 @@ export class BoardGame {
       case 'shout': events.push(note(slot, 'Shout! Back to the island!', landed())); this._outOfVolcano(slot, events); break;
       case 'tornado': { // wiki: a player die and a -4/-5/-6 die. Nobody in the volcano or on the start space is touched.
         const pool = this.players.filter((s) => s !== slot && onIsland(s) && this.positions[s].idx > 0); // never yourself
-        if (!pool.length) { say('Tornado! Nobody to blow back.'); break; }
+        if (!pool.length) { say('Tornado! Nobody to blow back.'); events[events.length - 1].none = true; break; }
         say('Tornado!');
         this.step = { kind: 'wheel', purpose: 'tornado', pool };
         return true; // the player stops the wheel and the die
       }
       case 'ufo': { // wiki: swap with a random other player. Not the volcano, not the same space.
         const pool = this.players.filter((s) => s !== slot && onIsland(s) && this.positions[s].idx !== end.idx);
-        if (!pool.length) { say('UFO! Nobody to swap with.'); break; }
+        if (!pool.length) { events.push(note(slot, 'UFO! Nobody to swap with.', { dur: DUR.banner })); break; }
         say('UFO!');
         this.step = { kind: 'wheel', purpose: 'ufo', pool };
         return true;
@@ -795,7 +813,7 @@ export class BoardGame {
       }
       case 'mg11': { // the roller picks an opponent who is not in the volcano
         const pool = this.players.filter((s) => s !== slot && onIsland(s));
-        if (!pool.length) { say('1 vs 1! Nobody to challenge.'); break; }
+        if (!pool.length) { events.push(note(slot, '1 vs 1! Nobody to challenge.', { dur: DUR.banner })); break; }
         const pl = this._places();
         events.push(note(slot, '1 vs 1!', { land: 'mg11', dur: recordingMs('land.mg11', spaceName(pos), null, DUR.banner) })); // (Anger, as the real game: its recording)
         this.step = { kind: 'choice', purpose: 'duel', options: [...pool].sort((x, y) => pl[x] - pl[y] || x - y) };

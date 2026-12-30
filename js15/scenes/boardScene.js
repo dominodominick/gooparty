@@ -30,6 +30,7 @@ import { SCENE_CAMS } from '../world/sceneCams.js';
 import { rootTravels, loadMoreClips, clipLength } from '../world/clipTable.js';
 import { makeRopeBridge } from '../game/ropeBridge.js';
 import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
+import { Stage } from '../trace/stage.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
 // The 3D board. Everything the host decides arrives as "events" (roll, move, space, win...)
@@ -265,6 +266,7 @@ export class BoardScene {
   exit() {
     if (this.broken) { app.ui.onclick = null; return; }
     this.left = true; this.headToken = null;
+    if (this.stage) { this.stage.dispose(); this.stage = null; }
     if (this.miiRenderer && this.pawns) for (const p of Object.values(this.pawns)) if (p.fflHead) this.miiRenderer.dispose(p.fflHead);
     removeEventListener('keydown', this.onKey);
     this.unhookPointer();
@@ -394,6 +396,7 @@ export class BoardScene {
     // clouds. Both were drawn, and the grey one, drawn last, hid the blue sky: only clouds on grey showed. The blue sky.
     board.sky.traverse((o) => { if (o.name === 'm001_42') o.visible = false; if (o.name === 'm001_05') o.visible = true; });
     this.fx.attach(board);
+    if (!this.stage && !this.noTrace) { this.stage = new Stage(this); this.stage.begin().catch((e) => { console.warn('Party Island: no copied moments', e); }); }
     this.showArea(this.ambience || 'island');
     if (this.s.board && this.s.board.over) this.openSummit();
     if (this.eruptionCount) this.setEruption(this.eruptionCount);
@@ -479,7 +482,7 @@ export class BoardScene {
         try { if (p.group.userData.wp) shadeLikeFace(this.T, p.group.userData.wp, F); } catch (e) { /* the body keeps its plain materials */ }
         if (!p.mii) continue;
         try { p.fflHead = fitFFLHead(p.head, F.head(p.mii.ffl, this.renderer, [0, 1, 2, 3, 4, 5, 6])); p.face = 0; } catch (e) { /* this Mii keeps the stand-in head */ } // (with Wii Party's seven faces, for the sequences)
-        p.fflMats = null; // (lightMiis finds the new materials)
+        p.fflMats = null; if (this.look) this.look.dress(); // (lightMiis finds the new materials)
         try { const c = p.group.userData.caster; if (c) c.rebuild(); } catch (e) { /* the shadow keeps the old head's shape */ }
         const slot = p.slot; // and their face in the turn-order strip
         miiFace(this.miiDataOf(slot), parseMii).then((url) => {
@@ -556,6 +559,7 @@ export class BoardScene {
     if (['turnStart', 'roundStart', 'intro'].includes(ev.t) && this.fx && this.fx.reviveFloaters) this.fx.reviveFloaters(); // (a crate or barrel that gave way is back by the next turn)
     if (['turnStart', 'roundStart', 'intro'].includes(ev.t)) this.rcFrom = null; // (someone else's turn: a cut to them, as the real game; never a pan over from the last one's shot)
     if (['turnStart', 'roundStart', 'intro', 'move', 'diceStart'].includes(ev.t)) this.camStop = null; // (the stopped camera after a run: until the next thing that moves it)
+    if (this.stage) { const tr = this.stage.take(ev); if (tr) { this.anim = tr; return; } } // (a moment copied from the real game: js15/trace/stage.js)
     switch (ev.t) {
       case 'intro': this.anim = this.beginIntro(ev); break;
       case 'roundStart': this.anim = this.beginRoundIntro(ev); break;
@@ -1402,8 +1406,10 @@ export class BoardScene {
     this.drawMinimap();
     this.updateHudLive();
     if (this.devOpen || this.devPending) this.devTick();
+    if (this.look) this.look.update(dt);
+    if (this.stage) this.stage.show(dt);
     this.lightMiis();
-    this.renderer.render(this.scene3d, this.camera);
+    if (this.stage && this.stage.cur) this.stage.draw(this.renderer); else this.renderer.render(this.scene3d, this.camera);
   }
 
   tickAnim(dt) {
@@ -1444,6 +1450,7 @@ export class BoardScene {
     this.scene3d.fog.near = cave ? 120 : 500; this.scene3d.fog.far = cave ? 600 : 2600;
     this.hemi.intensity = (cave ? 0.75 : 1.0) * LK; this.hemi.color.set(cave ? 0xffb08a : 0xffffff); this.hemi.groundColor.set(cave ? 0x6a2a1a : 0x9aa890);
     this.sun.intensity = (cave ? 0.2 : 0.7) * LK;
+    if (this.look) this.look.place(track);
     this.showArea(track);
   }
 
@@ -1957,6 +1964,7 @@ export class BoardScene {
   }
 
   updateCamera(dt) {
+    if (this.stage && this.stage.camera) return; // (a copied moment brings its own)
     if (this.flying && this.flyCam) { // fixed orbit, no easing
       const f = this.flyCam;
       this.setAmbience('island');
