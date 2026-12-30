@@ -30,6 +30,7 @@ globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {
 const { app } = await import('../js15/app.js');
 const { BoardScene, diceBounce } = await import('../js15/scenes/boardScene.js');
 const { BoardGame, DUR } = await import('../js15/game/boardGame.js');
+BoardGame.copied = false; // (one event at a time here; traceClips.test.js looks at them handed together)
 const { mulberry32 } = await import('../js15/util/rng.js');
 const { ISLAND } = await import('../js15/game/boardData.js');
 const { SPRING } = await import('../js15/game/realTimings.js');
@@ -257,12 +258,12 @@ for (const k of ['intro', 'roundStart', 'turnStart', 'diceStart', 'diceStop', 's
   sc.onTurn({ events: [{ t: 'move', slot: 0, mode: 'walk', path, count: { total: 5, dir: 'fwd' }, dur: 5 * 340 + 350 + DUR.cross }], board: s.board });
   const shown = [];
   for (let i = 0; i < 600; i++) { sc.update(1 / 60); const t = els['#counter'].hidden ? null : els['#counter'].textContent; if (t != null && shown[shown.length - 1] !== t) shown.push(t); }
-  assert.deepEqual(shown, ['5', '4', '3', '2', '1', '0'], 'counts down on every step');
+  assert.deepEqual(shown, ['5', '4', '3', '2', '1'], 'counts down on every step, and is gone at the end');
   assert.equal(els['#counter'].hidden, true);
   sc.onTurn({ events: [{ t: 'move', slot: 0, mode: 'fast', path: [4, 3, 2, 1].map((i) => ({ track: 'island', idx: i })), count: { total: 4, dir: 'back' }, dur: 4 * 190 + 350 }], board: s.board });
   const back = [];
   for (let i = 0; i < 600; i++) { sc.update(1 / 60); const t = els['#counter'].hidden ? null : els['#counter'].textContent; if (t != null && back[back.length - 1] !== t) back.push(t); }
-  assert.deepEqual(back, ['-4', '-3', '-2', '-1', '-0'].map((x) => (x === '-0' ? '-0' : x)), 'backwards moves show a minus');
+  assert.deepEqual(back, ['-4', '-3', '-2', '-1'], 'backwards moves show a minus');
   sc.exit();
 }
 
@@ -780,7 +781,7 @@ assert.ok(DUR.fly >= 2400 && DUR.drop >= 1800);
     const el = app.ui.querySelector('#counter'), seen = [];
     for (let u = 0; u <= 1; u += 0.002) { mv.step(u); const t = el.hidden ? '' : el.textContent; if (seen[seen.length - 1] !== t) seen.push(t); }
     mv.end(); setRecordings(null); sc.fx.vine = null;
-    assert.deepEqual(seen.slice(0, 4), ['3', '0', '2', '1'], `the vine roll's own number, 0 on landing, then the 2 spaces left (${seen.join(' > ')})`);
+    assert.deepEqual(seen.slice(0, 4), ['3', '', '2', '1'], `the vine roll's own number, nothing on landing, then the 2 spaces left (${seen.join(' > ')})`);
   }
   // up to the dragon wall: the real game's run slows to a walk (pm000_03) as they come up to it, then they stand
   {

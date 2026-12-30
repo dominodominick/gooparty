@@ -51,8 +51,10 @@ for id, kind, more in SPEC:
             NU = t.J['ui']['num']; e['rest'] = next((i for i in range(off + 100, run) if str(i) in NU and not any(str(i - q) in NU for q in range(1, 30))), run - 2)
     P.update(more.get('parts', {})); e['parts'] = P
     e['at'] = t.space(me, L)[0]; e['to'] = t.space(me, max(v[1] for v in P.values()) - 1)[0] if P else None
+    e.update({k: more[k] for k in ('at', 'to') if k in more})
     if kind in ('tornado', 'ufo', 'duelWon'):                                   # (the other one in it: who else ends up somewhere else)
         far = [(float(np.hypot(*(t.at[k][t.n - 1] - t.at[k][L])[[0, 2]])), k) for k in t.st if k != me]
+        if kind == 'ufo': far = [(900 if t.space(k, L)[0] == e['to'] and t.space(k, t.n - 1)[0] == e['at'] else 0, k) for k in t.st if k != me]   # (it is two who change places)
         if max(far)[0] > 200: k = max(far)[1]; e['other'] = int(k); e['otherAt'] = t.space(k, L)[0]; e['otherTo'] = t.space(k, t.n - 1)[0]
     e['inside'] = []; v = False
     for i in range(t.n):

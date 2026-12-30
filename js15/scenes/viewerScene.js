@@ -83,6 +83,7 @@ const stopOf = (type) => ISLAND.findIndex((n) => n.type === type);
 
 export class ViewerScene extends BoardScene {
   enter() {
+    this.noTrace = true;                                                     // (it plays copied turns itself: playRealTurn)
     super.enter();
     if (this.broken) return;
     this.viewer = true;

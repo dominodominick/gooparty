@@ -9,6 +9,7 @@ import {
 } from '../js15/game/boardGame.js';
 import { mulberry32 } from '../js15/util/rng.js';
 import { walkMs, recordingMs } from '../js15/game/recPick.js';
+BoardGame.copied = false; // (one event at a time here; traceClips.test.js looks at them handed together)
 
 // ---------- data matches the wiki ----------
 assert.equal(ISLAND.length, 80);

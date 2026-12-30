@@ -269,7 +269,7 @@ png = []
 for k in pics:
     if k.startswith('glow:'): png.append(models['textures'][k[5:]]); continue
     w, h_, d = TX[k]; b = io.BytesIO(); Image.frombytes('RGBA', (w, h_), d).save(b, 'PNG'); png.append(base64.b64encode(b.getvalue()).decode())
-assert len(pics) <= 60; J['fx'] = dict(at=at, q=b64(np.array(rows, 'f4').reshape(-1, 28)), pics=png, wrap=wraps); say.append((len(rows), 'effects', len(pics), 'pictures', lost, 'frames read from the frame before'))
+assert len(pics) <= 60; J['fx'] = dict(at=at, pics=png, wrap=wraps); say.append((len(rows), 'effects', len(pics), 'pictures', lost, 'frames read from the frame before'))
 
 # --- the Miis who cheer
 C = {}
@@ -447,9 +447,7 @@ if PANEL:
     say.append(('the number by the spike statue', len(J['panel']), J['panel'][:1], J['panel'][-1:]))
 if turnof: turnof[0][0] = 0
 J.update(ui={k: v for k, v in U.items()}, turnOf=turnof, orders=orders, left=left, titles=[[k, *v] for k, v in titles.items()])
-text = json.dumps(J, separators=(',', ':')).encode()
-if '.gz' in out: import gzip; text = gzip.compress(text, 9, mtime=0)
-open(out, 'wb').write(text)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import fxpack; fxpack.save(out, J, np.array(rows, 'f4').reshape(-1, 28))
 print(n, 'frames of', S[-1] - S[0] + 1, os.path.getsize(out) // 1024, 'KB; without a camera', nocam, '; holes', len(hole)); [print('  ', *s) for s in say]
 print('   water', J['sea']); print('   turns', turnof, 'orders', orders, 'left', left[:3], '...', left[-2:], 'titles', J['titles'], '\n   fades', len(J['mix']), len(J['black']), 'things', collections.Counter(t['m'] for t in things if not t['m'].startswith('m001')))
 print('   not used:', [(k[0], k[1:], len(v), 'frames', v[0][0], v[-1][0], [round(q) for q in v[len(v) // 2][1]]) for k, v in other.items() if len(v) > 5])

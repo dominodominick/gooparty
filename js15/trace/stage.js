@@ -5,7 +5,7 @@ import { TRACE_CLIPS } from '../game/traceIndex.js';
 import { pickClip } from '../game/traceClips.js';
 import { duelCard, duelCardCenter } from '../game/duelLayout.js';
 import { VOLCANO_OFFSET } from '../game/boardLayout.js';
-import { loadRealTurn, RealTurn, loadShared } from './realTurn.js';
+import { loadRealTurn, fetchTurn, RealTurn, loadShared } from './realTurn.js';
 import { GameLook } from './gameLook.js';
 import { boardTurn } from '../scenes/replay.js';
 
@@ -13,22 +13,54 @@ const U = 0.016;
 // which of the game's own things belong to a kind of moment (the rest of the board stays ours)
 const THINGS = {
   spring: /^op001_jump|^op001_dice/, statue: /^m001_3[01]$/, dino: /^mr001_0[12]$|^op001_(dice1|cloud)/, tornado: /^op001_(tornado|dice2)/, tornado0: /^op001_tornado/,
-  ufo: /^mr001_03$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/,
+  ufo: /^m001_8[23]$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/,
   dragon: /^m001_35|^op001_dice0/, vine: /^m001_20$|^op001_dice0/, von: /^m001_36$|^op001_dice0/, crates: /^m001_2[3-9]$/, spike: /^m001_5[0-2]$|^op001_dice0/, final: /^m001_6[0-2]$|^m001_43$|^op001_dice0/,
   duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, start: /^$/, spikeBreak: /^m001_5[0-2]$/,
 };
 const nm = (track, idx) => `${track === 'volcano' ? 'V' : 'I'}${idx}`;
 
+const ROLLS = { vine: 'vine', dragon: 'dragon', volcanoOrNot: 'von', spike: 'spike', final: 'final', tornado: 'tornado', ufo: 'ufo' };
+const ALWAYS = new Set(TRACE_CLIPS.filter((c) => c.k === 'roll' || c.k === 'start').map((c) => c.id)), KEEP = 8;   // (every turn has these; and how many others stay unpacked)
+
 export class Stage {
-  constructor(scene) { this.s = scene; this.turns = new Map(); this.cur = null; this.last = null; this.failed = false; }
+  constructor(scene) { this.s = scene; this.turns = new Map(); this.have = new Set(); this.cur = null; this.last = null; this.failed = false; }
 
   /** The island is in: dress it as the game does, then fetch the turns one after another, the ones nearest first. */
   async begin(base = 'assets/board-game-island/') {
-    this.base = base; const s = this.s, S = await loadShared(base); if (s.left) return; this.shared = true;
+    this.base = base; const s = this.s, S = await loadShared(base).catch(() => null); if (!S || s.left) return;              // (nothing to be had: the board plays everything its own way)
+    this.shared = true;
     s.look = new GameLook(s, S.ground); s.look.dress(); if (s.eruptionCount) s.look.erupt(true);
-    const ids = [...new Set(TRACE_CLIPS.map((c) => c.id))]; for (const id of ids) { if (s.left) return; await this.fetch(id); }
+    const ids = [...new Set(TRACE_CLIPS.map((c) => c.id))].sort((a, b) => ALWAYS.has(b) - ALWAYS.has(a));
+    for (const id of ids) { if (s.left) return; if (await fetchTurn(id, base).catch(() => null)) this.have.add(id); if (ALWAYS.has(id)) await this.fetch(id); } this.all = true;
   }
-  fetch(id) { if (!this.turns.has(id)) this.turns.set(id, { data: null, p: loadRealTurn(id, this.base).then((d) => { this.turns.get(id).data = d; return d; }).catch(() => null) }); return this.turns.get(id).p; }
+  /** Unpacks a turn, and lets go of those that have not been wanted for the longest time (each is some megabytes). */
+  fetch(id) {
+    let t = this.turns.get(id); if (t) { this.turns.delete(id); this.turns.set(id, t); return t.p; }
+    t = { data: null }; this.turns.set(id, t); t.p = loadRealTurn(id, this.base).then((d) => (t.data = d)).catch(() => { this.turns.delete(id); return null; });
+    const spare = [...this.turns.keys()].filter((k) => !ALWAYS.has(k) && !(this.cur && this.cur.c.id === k)); for (const k of spare.slice(0, Math.max(0, spare.length - KEEP))) this.turns.delete(k);
+    return t.p;
+  }
+  /** What the host just sent, and what may follow from it: unpacked by the time it plays (a roll and a walk come first). */
+  soon(events) {
+    if (!this.shared) return; const at = new Map();
+    for (const e of events) {
+      if (e.t === 'move' && e.path && e.path.length) at.set(e.slot, e.path[e.path.length - 1]);
+      const p = at.get(e.slot) || this.s.pawns[e.slot], here = p ? nm(p.track, p.idx) : null, want = (k, part, w, l) => { const i = pickClip(k, part, here, w, l); if (i != null) this.fetch(TRACE_CLIPS[i].id); };
+      if (e.clip) this.fetch(TRACE_CLIPS[e.clip.i].id);
+      if (e.t === 'diceStart' && ROLLS[e.purpose]) want(ROLLS[e.purpose], 'dice');
+      if (e.t === 'choiceStart') want(e.slots ? 'duel' : 'crates', 'wait');
+      if (e.t === 'choiceStart' && e.slots) { want('duelWon', 'all'); want('duelLost', 'all'); }
+      if (e.t === 'space' && e.land === 'mgRest') { want('restWon', 'all'); want('restLost', 'all'); }
+    }
+  }
+
+  /** The moment an event wants is there but still being unpacked: it waits for it (a second and a half at most). */
+  notYet(ev) {
+    let c = ev && ev.clip ? TRACE_CLIPS[ev.clip.i] : null; if (!c && ev && ev.t === 'diceStart' && ROLLS[ev.purpose] && !this.cur) c = this.pickFor(ROLLS[ev.purpose], 'dice', ev.slot);
+    if (!c || !this.shared || !this.have.has(c.id)) return false; const t = this.turns.get(c.id); if (t && t.data) { this.since = 0; return false; }
+    this.fetch(c.id); const now = performance.now(); if (!this.since) this.since = now; if (now - this.since < 1500) return true; this.since = 0; return false;
+  }
+  pickFor(k, part, slot) { const p = this.s.pawns[slot], i = pickClip(k, part, p ? nm(p.track, p.idx) : null); return i == null ? null : TRACE_CLIPS[i]; }
 
   // ------------------------------------------------------------------------------------------ events
   /** An event the scene is about to play: a copied moment, or null (the scene plays it itself). */
@@ -69,7 +101,7 @@ export class Stage {
   }
   /** The dice come out and spin until Stop: at a challenge as it was there, on any other space one of the game's own rolls. */
   askRoll(ev) {
-    const s = this.s, kind = { vine: 'vine', dragon: 'dragon', volcanoOrNot: 'von', spike: 'spike', final: 'final', tornado: 'tornado', ufo: 'ufo' }[ev.purpose];
+    const s = this.s, kind = ROLLS[ev.purpose];
     const p = s.pawns[ev.slot]; if (!p) return null;
     const ask = () => { s.control = { type: 'roll', slot: ev.slot, dice: ev.dice, label: ev.label, landed: ev.landed, wheel: ev.wheel }; s.stopSent = false; s.camSlot = ev.slot; s.staged = false; s.refreshHud(); return { t: 0, dur: 0 }; };
     if (kind) {
@@ -112,7 +144,7 @@ export class Stage {
     if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
     this.cur.rt = new RealTurn(s, d, o); s.traced = this; return true;
   }
-  tell(clip) { const o = this.cur.o; if (clip.roll) { o.rolled = clip.roll; o.total = clip.total; o.left = clip.left; } if (clip.dice) o.landed = clip.dice; if (clip.part === 'go') { o.noCards = false; o.cards = null; } if (clip.to || clip.back || clip.otherAt) { this.places(this.cur.c, clip); } }
+  tell(clip) { const o = this.cur.o; if (clip.left !== undefined) o.left = clip.left; if (clip.roll) { o.rolled = clip.roll; o.total = clip.total; } if (clip.dice) o.landed = clip.dice; if (clip.part === 'go') { o.noCards = false; o.cards = null; } if (clip.to || clip.back || clip.otherAt) { this.places(this.cur.c, clip); } }
 
   /** Which space there is which space here; a moment that was recorded somewhere else is turned and set down on ours. */
   places(c, clip) {
@@ -146,7 +178,8 @@ export class Stage {
 
   /** The numbers on the picture: what was rolled here in place of what was rolled there; a count goes on as it was. */
   number(v, k, n, i) {
-    const c = this.cur.c, o = this.cur.o; if (!o.rolled) return this.wait ? v : v;
+    const c = this.cur.c, o = this.cur.o; if (c.k === 'leave') return o.left ?? null; if (c.k === 'roll' && c.dice === 3 && n > 1 && !(c.sum && i >= c.sum)) return o.landed ? o.landed[k] : v; if (!o.rolled) return v;
+    if (c.k === 'tornado' && c.by && o.total && i >= c.parts.go[0] && v <= c.by) return v === c.by ? o.total : Math.max(1, Math.round(v * o.total / c.by));
     if (c.k === 'roll') return c.sum && i >= c.sum ? (n > 1 && k ? null : o.total) : n > 1 ? (o.rolled[k] ?? v) : o.rolled[0];
     if (c.roll && v === c.roll && (!c.counts || i < c.counts)) return o.rolled[0];
     if (c.rest && i >= c.rest) return n > 1 && k ? null : o.left;                                       // (what is left to walk)

@@ -9,7 +9,7 @@ import { app } from '../app.js';
 import { PLAYER_COLORS } from '../config.js';
 import { MII_NECK } from '../world/miis.js';
 import { WP_NECK } from '../world/wpMii.js';
-import { FxDraw } from './fxDraw.js';
+import { FxDraw, unpackFx } from './fxDraw.js';
 import { Crowd } from './crowd.js';
 import { gameGround, gameWater } from './ground.js';
 import { gameMiis } from './miiLook.js';
@@ -17,19 +17,22 @@ import { VOLCANO, LABELS } from '../game/boardData.js';
 
 const U = 0.016;                                        // the game's units -> the scene's
 const f32 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
-const zipped = async (r) => (await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
-let shared = null, index = null; const turns = {};
-const get = (base, n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? zipped(r) : r.json(); });
+const unzip = (buf) => new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')));
+let shared = null, index = null; const packs = {};
+const get = (base, n) => fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? r.arrayBuffer() : r.json(); });
+/** A turn as it lies on the server, still packed (small enough to have them all at hand): the turn, and its effects. */
+export const fetchTurn = (id, base = 'assets/board-game-island/') => (packs[id] ||= Promise.all([get(base, `turns/${id}.json.gz.bin`), get(base, `turns/${id}.fx.gz.bin`)]).catch((e) => { delete packs[id]; throw e; }));
 /** The copied turns there are: [{ id, title }]. */
 export const listRealTurns = (base = 'assets/board-game-island/') => get(base, 'turns/index.json');
 /** One turn, and (the first time) what they all share: the Mii's animations, the models, the ground, the Mii who cheers. */
 /** What every turn shares, fetched once. */
 export function loadShared(base = 'assets/board-game-island/') {
-  return (shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; }));
+  return (shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; })).catch((e) => { shared = null; throw e; });
 }
 export async function loadRealTurn(id, base = 'assets/board-game-island/') {
-  loadShared(base);
-  const [S, turn, list] = await Promise.all([shared, (turns[id] ||= get(base, `turns/${id}.json.gz.bin`)), (index ||= listRealTurns(base))]);
+  const all = loadShared(base);
+  const [S, [zip, fx], list] = await Promise.all([all, fetchTurn(id, base), (index ||= listRealTurns(base))]);
+  const [turn, q] = await Promise.all([unzip(zip).json(), unzip(fx).arrayBuffer()]); if (turn.fx) turn.fx.q = unpackFx(new Uint8Array(q));
   const e = list.find((t) => t.id === id) || {}; turn.ground = S.ground; turn.say = e.say || []; turn.ask = e.ask || [];
   if (!turn.turnOf.length) turn.turnOf = [[0, e.me || 0]];
   if (e.me !== undefined && turn.turnOf[0][1] !== e.me) turn.turnOf = [[0, e.me], [turn.orders.length ? turn.orders[0][0] : turn.n, turn.turnOf[0][1]], ...turn.turnOf.slice(1)];   // (whose turn it still is before the strip shows)
@@ -48,6 +51,14 @@ const FACES = [[2, 1], [1, -1], [0, 1], [0, -1], [1, 1], [2, -1]];             /
 function turnTo(T, want, was) {
   const v = ([j, g]) => new T.Vector3(j === 0 ? g : 0, j === 1 ? g : 0, j === 2 ? g : 0), a = v(FACES[want - 1]), b = v(FACES[was - 1]);
   return want + was === 7 ? new T.Quaternion().setFromAxisAngle(v([(FACES[was - 1][0] + 1) % 3, 1]), Math.PI) : new T.Quaternion().setFromUnitVectors(a, b);
+}
+
+/** The same for the tornado's red die: -6 looks along x, -5 along y, -4 along z (both ways); [how the number stands, where it reads to]. */
+const RED = { 3: [[0, 1, 0], [0, 0, -1]], 4: [[0, 1, 0], [0, 0, 1]], 5: [[0, 0, -1], [1, 0, 0]], 2: [[0, 0, 1], [1, 0, 0]], 1: [[0, 1, 0], [1, 0, 0]], 6: [[0, 1, 0], [-1, 0, 0]] }, RED_AT = { 6: [3, 4], 5: [5, 2], 4: [1, 6] };
+function turnRed(T, want, was, out) {
+  const now = +Object.keys(RED_AT).find((k) => RED_AT[k].includes(was)); if (now === want || !RED_AT[want]) return null;
+  const base = (f) => { const u = new T.Vector3(...RED[f][0]), r = new T.Vector3(...RED[f][1]); return new T.Matrix4().makeBasis(r, u, r.clone().cross(u)); };
+  return out.copy(base(was)).multiply(base(RED_AT[want][0]).transpose());
 }
 
 export class RealTurn {
@@ -178,6 +189,7 @@ export class RealTurn {
       if (l > 1e-5) { D.q.setFromAxisAngle(D.v.set(one.x / l, one.y / l, one.z / l), ang * this.stay); M.multiply(D.a.makeRotationFromQuaternion(D.q)); }
     }
     const want = this.o.die && /dice0/.test(t.m) ? this.o.die(th.x, th.n) : null; if (want) M.multiply(D.a.makeRotationFromQuaternion(turnTo(T, want, th.v)));
+    const red = this.o.die && t.m === 'op001_dice21' ? this.o.die(th.x, th.n) : null, R = red && turnRed(T, red, th.v, D.a); if (R) M.multiply(R);
     t.model.root.matrixWorldNeedsUpdate = true;
   }
   /** Each throw of a die in the turn: from when to when, when it leaves its place, on which side it lies, what came up. */

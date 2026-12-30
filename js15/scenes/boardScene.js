@@ -537,7 +537,7 @@ export class BoardScene {
 
   // ===================================================================== events (host -> everyone)
   onTurn(m) {
-    this.queue.push(...m.events);
+    this.queue.push(...m.events); if (this.stage) this.stage.soon(m.events);
     this.idle = false;
   }
 
@@ -1111,7 +1111,7 @@ export class BoardScene {
 
   setCounter(count, remaining) {
     const el = app.ui.querySelector('#counter');
-    if (!count) { el.hidden = true; return; }
+    if (!count || remaining <= 0) { el.hidden = true; return; }                // (nothing left: no number, as in the game)
     el.hidden = false;
     el.className = `counter${count.dir === 'back' ? ' back' : ''}`;
     el.textContent = `${count.dir === 'back' ? '-' : ''}${Math.max(0, remaining)}`;
@@ -1422,7 +1422,8 @@ export class BoardScene {
     if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && this.loading && !this.loadError && (this.islandWait = (this.islandWait || 0) + dt) < 20) return; // (the opening flies in over the island: not before it is there)
     if (!this.anim && this.queue.length && this.queue[0].t === 'intro' && recordingsPending() && (this.recWait = (this.recWait || 0) + dt) < 8) return; // (wait a moment for the real game's recordings: the game's start is one)
     if (!this.anim) {
-      while (!this.anim && this.queue.length) this.startNext(); // events with nothing to show are skipped
+      while (!this.anim && this.queue.length && !(this.stage && this.stage.notYet(this.queue[0]))) this.startNext(); // events with nothing to show are skipped (and a copied moment waits until it is unpacked)
+      if (!this.anim && this.queue.length) return;
       if (!this.anim) { if (!this.idle) this.syncIdle(); return; }
     }
     const a = this.anim;

@@ -1,11 +1,14 @@
 // The game's effects (sparkles, dust, punches, the explosion): every little picture as the game drew it, frame by frame
 // (tools/trace/fx.py reads them, tools/trace/overlay.py packs them). A square's corners are measured from the camera, so they hang on it.
-const b64 = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return new Float32Array(u.buffer); };
-const N = 28; // numbers a square
+// (packed by tools/trace/fxpack.py: of every square 20 half floats, its corners and its places in the picture, then its colours and how it is mixed)
+let HALF = null;
+const halves = () => { if (HALF) return HALF; HALF = new Float32Array(65536); for (let i = 0; i < 65536; i++) { const e = i >> 10 & 31, m = i & 1023; HALF[i] = (i >> 15 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24); } return HALF; };
+/** The bytes of a turn's effects: all the low ones, then all the high ones. */
+export function unpackFx(u) { const n = u.length >> 1, q = new Uint16Array(n); for (let i = 0; i < n; i++) q[i] = u[i] | u[n + i] << 8; return q; }
 
 export class FxDraw {
   constructor(T, d) {
-    this.T = T; this.at = d.at; this.q = b64(d.q); this.pics = d.pics.map((p, k) => {
+    this.T = T; this.at = d.at; this.q = d.q; this.count = d.q.length / 25; halves(); this.pics = d.pics.map((p, k) => {
       const im = new Image(), t = new T.Texture(im), W = [T.ClampToEdgeWrapping, T.RepeatWrapping, T.MirroredRepeatWrapping]; im.onload = () => { t.needsUpdate = true; }; im.src = 'data:image/png;base64,' + p;
       t.flipY = false; t.colorSpace = T.NoColorSpace; t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.premultiplyAlpha = false; t.wrapS = W[d.wrap[k] & 3] || W[0]; t.wrapT = W[d.wrap[k] >> 2 & 3] || W[0]; return t;
     });
@@ -30,12 +33,13 @@ export class FxDraw {
 
   show(i, cam, flatCam, unit) {
     for (const [m, flat] of [[this.near, 0], [this.flat, 1]]) {
-      const A = m.geometry.attributes, q = this.q; let n = 0;
+      const A = m.geometry.attributes, q = this.q, N = this.count, h = HALF; let n = 0;
       for (let k = this.at[i]; k < this.at[i + 1]; k++) {
-        const o = k * N, how = q[o + 27]; if ((how >> 2 & 1) !== flat) continue;
+        const how = q[k + 24 * N]; if ((how >> 2 & 1) !== flat) continue;
+        const rg = q[k + 20 * N], ba = q[k + 21 * N], r1 = q[k + 22 * N], b1 = q[k + 23 * N];
         for (let j = 0; j < 4; j++) {
-          const v = n * 4 + j; A.position.setXYZ(v, q[o + j * 3], q[o + j * 3 + 1], q[o + j * 3 + 2]); A.uv.setXY(v, q[o + 12 + j * 2], q[o + 13 + j * 2]);
-          A.c0.setXYZW(v, q[o + 20] / 255, q[o + 21] / 255, q[o + 22] / 255, q[o + 23] / 255); A.c1.setXYZ(v, q[o + 24] / 255, q[o + 25] / 255, q[o + 26] / 255); A.how.setX(v, how);
+          const v = n * 4 + j; A.position.setXYZ(v, h[q[k + j * 3 * N]], h[q[k + (j * 3 + 1) * N]], h[q[k + (j * 3 + 2) * N]]); A.uv.setXY(v, h[q[k + (12 + j * 2) * N]], h[q[k + (13 + j * 2) * N]]);
+          A.c0.setXYZW(v, (rg & 255) / 255, (rg >> 8) / 255, (ba & 255) / 255, (ba >> 8) / 255); A.c1.setXYZ(v, (r1 & 255) / 255, (r1 >> 8) / 255, b1 / 255); A.how.setX(v, how);
         }
         n++;
       }

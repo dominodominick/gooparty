@@ -185,6 +185,7 @@ const BACK = (total) => ({ total, dir: 'back' });
 const note = (slot, text, extra = {}) => ({ t: 'space', slot, text, dur: extra.wonder ? DUR.wonder : DUR.banner, ...extra }); // (a look around takes a little longer than a banner)
 
 export class BoardGame {
+  static copied = true;                                                        // (moments copied from the real game take their events together: traceClips.js; the rule tests look at them one by one)
   constructor({ slots, rng, isNpc = () => false }) {
     this.players = [...slots];
     this.rng = rng; this.isNpc = isNpc;
@@ -351,7 +352,7 @@ export class BoardGame {
     const events = [];
     this.phaseAt = now;
     if (!this.step) { // a brand-new turn: black fade, the player's name, then the dice
-      const card = TRACE_CLIPS[pickClip('start', 'all', null)], intro = card ? scaledMs((card.parts.all[1] - card.parts.all[0]) * 1000 / 60) : recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
+      const card = BoardGame.copied && TRACE_CLIPS[pickClip('start', 'all', null)], intro = card ? scaledMs((card.parts.all[1] - card.parts.all[0]) * 1000 / 60) : recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
       events.push({ t: 'turnStart', slot, dur: intro });
       this.phaseAt = now + intro; // CPU / auto-stop timers count from when the dice appear
     }
@@ -442,6 +443,7 @@ export class BoardGame {
 
   /** The copied moments of the real game these events play (traceClips.js), and the walks round them as long as they then are. */
   _copied(events) {
+    if (!BoardGame.copied) return events;
     const at = (e, i, L) => { const m = L.slice(i).find((q) => q.t === 'move' && q.slot === e.slot); return spaceName(m ? m.from : this.positions[e.slot]); };
     const out = withClips(events, at);
     out.forEach((e, i) => {
