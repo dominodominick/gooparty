@@ -79,7 +79,7 @@ export function rawTexture(T, name, wrap = [1, 1]) { const t = texture(T, name, 
 const LIT = /^mr001_|^op001_jump|^op001_dice/; // (these have no light painted on: they are lit by the scene)
 
 /** The lamps of the board, as the game sets them (read from its drawing): which way each one is, and its colour. The volcano has two, red ones. */
-const LAMPS = { way: { value: [0, 0, 0, 0, 0, 0, 0, 0, 0] }, hue: { value: [0, 0, 0, 0, 0, 0, 0, 0, 0] } };
+export const LAMPS = { way: { value: [0, 0, 0, 0, 0, 0, 0, 0, 0] }, hue: { value: [0, 0, 0, 0, 0, 0, 0, 0, 0] } };
 const SETS = {
   island: [[-0.196, 0.784, 0.588, 0.531, -0.758, -0.379, 0, 0.97, -0.243], [240, 240, 230, 245, 245, 245, 240, 240, 230]],
   volcano: [[-0.375, 0.874, -0.308, 0.485, -0.665, 0.568, 0, 1, 0], [200, 35, 0, 240, 35, 35, 0, 0, 0]],
@@ -145,7 +145,7 @@ export function makeModel(T, name, opts = {}) {
     if (mats[key]) return mats[key];
     const m = D.mats[mn], side = m.cull === 2 ? T.FrontSide : m.cull === 1 ? T.BackSide : T.DoubleSide;
     const o = { name: mn, side, vertexColors: !!piece.col };
-    if (m.tex[0] && DATA.textures[m.tex[0]]) o.map = texture(T, m.tex[0], m.wrap[0] || [1, 1], slides.has(mn) || !!m.st);
+    if (m.tex[0] && DATA.textures[m.tex[0]]) o.map = texture(T, m.tex[0], m.wrap[0] || [1, 1], slides.has(mn) || !!m.st || name === 'm001_43');
     if (o.map && m.st) { o.map.repeat.set(m.st[0], m.st[1]); o.map.offset.set(-m.st[3] * m.st[0], 1 - m.st[1] + m.st[4] * m.st[1]); }
     if (m.color) o.color = new T.Color(`rgb(${m.color})`);
     const B = m.blend || [0, 4, 5];

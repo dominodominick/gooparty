@@ -24,7 +24,10 @@ for p in A[4:]:
         key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items()))
         d = q['draw'].get(f[0], {})
         if key != prev: F.append(f); D[len(F) - 1] = d
-        elif d and not D[len(F) - 1].get('ui'): D[len(F) - 1] = d            # (the same moment, its drawing read the second time)
+        elif d:                                                              # (the same moment, its drawing read the second time, or the rest of it)
+            o = D[len(F) - 1]; both = {c: o.get('miis', {}).get(c, set()) | d.get('miis', {}).get(c, set()) for c in {*o.get('miis', {}), *d.get('miis', {})}}
+            D[len(F) - 1] = {**d, **o} if o.get('ui') else {**o, **d}
+            if both: D[len(F) - 1]['miis'] = both
         prev = key
     for n, j in q['pics'].items(): PIC[n] = j
 def slot_of(mat):
@@ -65,6 +68,32 @@ for k, w in who.items():
         else: runs.append([i, i + 1])
     runs = [r for r in runs if r[1] - r[0] >= 6]
     if runs: w['away'] = runs
+# (players who stand in the way are see-through: drawn last, then the picture without them laid over at so much strength)
+ghosts = {}; amount = {}
+for i, f in enumerate(F):
+    g = D[i].get('ghost'); mm = D[i].get('miis')
+    if mm is None: continue
+    spot = {k: (np.array(v[16][3::4]) + 95 * np.array(v[16][1::4])) for k, v in f[3].items() if len(v) > 16 and len(v[16]) == 12}
+    for cb, pts in mm.items():
+        for q in pts:
+            if not spot: break
+            k = min(spot, key=lambda k: np.linalg.norm(spot[k] - np.array(q)))
+            if np.linalg.norm(spot[k] - np.array(q)) < 160: ghosts.setdefault(k, {}).setdefault(i, set()).add(bool(g) and cb == g[0])
+    if g: amount[i] = 1 - g[1] / 255
+for k, w in who.items():
+    seen_ = [(i, True in g) for i, g in sorted(ghosts.get(k, {}).items()) if True in g or D[i].get('ghost') or not any(True in (q.get(i) or ()) for q in ghosts.values())]
+    now = [v if v or not any(w_ for _, w_ in seen_[max(0, j - 2):j + 3]) else True for j, (_, v) in enumerate(seen_)]                      # (one or two pictures read half: not a change)
+    runs = []
+    for j, (i, _) in enumerate(seen_):
+        if not now[j]: continue
+        end = seen_[j + 1][0] if j + 1 < len(seen_) else n
+        if runs and i == runs[-1][1]: runs[-1][1] = end
+        else: runs.append([i, end])
+    runs = [r for r in runs if r[1] - r[0] > 8]
+    if runs: w['ghost'] = runs
+if amount: J['seen'] = [[i, round(v, 3)] for i, v in sorted(amount.items()) if amount.get(i - 1) != v]; say.append(('see-through players', {k: w.get('ghost') for k, w in who.items()}, J['seen'][:4]))
+smoke = [(i, D[i]['smoke']) for i in range(n) if D[i].get('smoke') is not None]
+if smoke: J['smoke'] = [q for k, q in enumerate(smoke) if not k or abs((smoke[k - 1][1] + (q[0] - smoke[k - 1][0]) / 450 - q[1] + 0.5) % 1 - 0.5) > 0.004]
 rays = [D[i].get('rays') for i in range(n)]
 if any(v is not None for v in rays): J['rays'] = [next((rays[j] for j in [*range(i, -1, -1), *range(i, n)] if rays[j] is not None), 150) for i in range(n)]; say.append(('the light rays swell', min(J['rays']), max(J['rays'])))
 J.update(clips=names, cam=b64(cam), who=who)
@@ -275,7 +304,7 @@ for i in range(n):
         r = list(u[:4]); w, h_ = u[8]; X = [*r, u[5]]
         if (w, h_) == (64, 640) and u[6]: q = [*X, int(round(u[6][1] * 10)) % 10, u[15]]; (q in U['num'].get(i, [])) or U['num'].setdefault(i, []).append(q)
         elif (w, h_) == (48, 480) and u[6] and r[0] < 204 and r[1] < 110: U['left'].setdefault(i, [0, 0, 204, 0, 255, {}])[5][r[0]] = int(round(u[6][1] * 10)) % 10
-        elif (w, h_) == (320, 64) and r[0] < 1: a = U['left'].setdefault(i, [0, 0, 204, 0, 255, {}]); a[1], a[3], a[4] = r[1], r[3], u[5]
+        elif (w, h_) == (320, 64) and r[0] < 1: a = U['left'].setdefault(i, [0, 0, 204, 0, 255, {}]); a[1], a[3], a[4] = r[1], r[3], u[5]; a[5]['dark'] = u[10] == 0x3C3C3C80
         elif (w, h_) == (320, 64): U['name'][i] = [*X, slot_of(u[10])]
         elif (w, h_) == (256, 256) and abs(r[2] - r[0] - 153.6) < 2 and u[6]: U['map'][i] = X
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] > 240 and u[6] and 5 < r[2] - r[0] < 18: U['marks'].setdefault(i, []).append([round((r[0] + r[2]) / 2, 1), round((r[1] + r[3]) / 2, 1), slot_of(u[10])])
@@ -290,7 +319,7 @@ for i in range(n):
         if len(o) == 4 and len(set(o)) == 4 and (not orders or orders[-1][1] != o): orders.append([i, o])
         if len(o) == 4 and (not turnof or turnof[-1][1] != big): turnof.append([i, big])
     if i in U['left']:
-        d = U['left'][i].pop(); v = int(''.join(str(d[k]) for k in sorted(d)) or -1)
+        d = U['left'][i].pop(); dark = d.pop('dark', False); U['left'][i] += [1] if dark else []; v = int(''.join(str(d[k]) for k in sorted(d)) or -1)
         if v >= 0 and (not left or left[-1][1] != v): left.append([i, v])
     if i in U['sign']: # one box round it, and whether it is a tick or a cross
         a = U['sign'][i]; b_ = [min(q[0] for q in a), min(q[1] for q in a), max(q[2] for q in a), max(q[3] for q in a)]; U['sign'][i] = [*b_, max(q[4] for q in a), len(a)]

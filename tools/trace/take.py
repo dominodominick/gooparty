@@ -34,6 +34,9 @@ def take(path, first=0, last=1 << 30):
             if r[0] < 2 and r[1] < 2 and r[2] > 638 and r[3] > 470: cur.setdefault('full', []).append(((bp[0x94] & 0xFFFFFF) << 5, r[8], tuple(s.get('creg', [0] * 8)), tuple(s.get('konst', [0] * 8)), tuple(bp[0xE0:0xE8]), xf[0x100C], t0, bp[0x41], n))
         if not flat and t0 == (0x08F8AF, 0x0F2F0) and n == 2 and 'sea' not in cur and bp[0] >> 16 & 7: m = xf[0x1050] & 63; cur['sea'] = -fl(xf[0x507 + m * 4]) / 0.012       # (the river's waves: the water's place in its loop of 6000 frames)
         if not flat and 'fov' not in cur and xf[0x1022]: cur['fov'] = round(2 * float(np.degrees(np.arctan(1 / fl(xf[0x1022])))), 3)       # (how wide the camera really looked)
+        if not flat and t0 == (0x8248F, 0x8F2F0) and bp[0x41] == 0x34A9 and bp[0x88] >> 20 & 15 == 1 and 'smoke' not in cur: cur['smoke'] = round(fl(xf[0x507 + (xf[0x1050] & 63) * 4]), 5)       # (the volcano's smoke: how far its picture has moved)
+        if not flat and xf[0x100E] >> 1 & 1 and xf[0x100A] in (0xA4897400, 0x73645500): m = xf[0x1018] & 63; cur.setdefault('miis', {}).setdefault(bp[0x4B], set()).add(tuple(round(fl(xf[m * 4 + k])) for k in (3, 7, 11)))      # (where Miis are drawn, before and after the picture is set aside)
+        if flat and t0 == (0x8FFF8, 0x8FF90) and s.get('creg'): cur['ghost'] = ((bp[0x94] & 0xFFFFFF), s['creg'][2] >> 12 & 0x7FF)      # (the picture set aside, laid over again: whoever was drawn since shows through)
         if not flat and t0[0] == 0x8248F and n == 2 and bp[0x41] == 0x3429 and s.get('creg'): cur['rays'] = s['creg'][2] >> 12 & 0x7ff       # (how strong the light rays at the top are)
         if not flat:
             if (bp[0x94] & 0xFFFFFF) << 5 == CLOUD and 'cloud' not in cur: m = xf[0x1050] & 63; cur['cloud'] = float(np.degrees(np.arctan2(fl(xf[0x504 + m * 4]), fl(xf[0x500 + m * 4]))))

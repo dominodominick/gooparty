@@ -12,6 +12,7 @@ import { WP_NECK } from '../world/wpMii.js';
 import { FxDraw } from './fxDraw.js';
 import { Crowd } from './crowd.js';
 import { gameGround, gameWater } from './ground.js';
+import { gameMiis } from './miiLook.js';
 import { VOLCANO, LABELS } from '../game/boardData.js';
 
 const U = 0.016;                                        // the game's units -> the scene's
@@ -45,7 +46,7 @@ export class RealTurn {
     const inMap = new Set(); scene.board.island.traverse((o) => { if (/^m001_/.test(o.name)) inMap.add(o.name); });
     this.loops = [['m001_08', scene.board.birds], ['m001_09', scene.board.watasy]].map(([m, move]) => ({ move, t: data.things.find((t) => t.m === m) })).filter((l) => l.move);   // (the birds and the swimmer in the pool)
     for (const t of data.things) {
-      if (inMap.has(t.m) && !t.c && !/m001_36/.test(t.m)) continue;                    // (part of the island already)
+      if (inMap.has(t.m) && !t.c && !/m001_36|m001_43/.test(t.m)) continue;                    // (part of the island already)
       const m = makeModel(T, t.m); if (!m) continue;
       if (/^op001_dice2/.test(t.m)) this.faceDie(m, (data.sides || []).find((q) => q.on[0] <= t.on[0][0] && q.on[1] >= t.on[0][1]));
       if (/^op001_dice0/.test(t.m)) diceLook(T, m, (n) => rawTexture(T, n, /[^b]a$/.test(n) ? [2, 2] : [1, 1]));
@@ -59,6 +60,7 @@ export class RealTurn {
     this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
     this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
     this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map }); });
+    this.miis = gameMiis(T, this.who.map((w) => w.pawn));
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
     this.sunWas = scene.sun.position.clone(); scene.sun.position.set(-250, 1000, 750); // (the game's first lamp, scene s001_00: the shadows measured in four places of the recording fall exactly along it)
@@ -68,7 +70,7 @@ export class RealTurn {
   }
 
   dispose() {
-    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
+    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
@@ -107,10 +109,11 @@ export class RealTurn {
     const c = this.cam, o = i * 9, v = s.camera, fov = this.d.fov ? this.d.fov[i] : 50; if (v.fov !== fov) { v.fov = fov; v.updateProjectionMatrix(); } v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); v.lookAt(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); v.updateMatrixWorld();
     for (const t of this.things) if (!t.flat) t.model.face(v);
     if (this.d.rays) for (const t of this.things) for (const m of t.model.meshes || []) if (m.material.name === 'mr001m059' && m.material.userData.strength) m.material.userData.strength.value = this.d.rays[i] / 255;   // (the light rays swell and fade)
-    { const inside = this.things.some((t) => t.m === 'm001_10' && t.model.root.visible); s.board.island.visible = !inside; setLamps(inside ? 'volcano' : 'island'); }   // (inside the volcano the island is not there)
+    { const inside = this.things.some((t) => t.m === 'm001_10' && t.model.root.visible); s.board.island.visible = !inside; setLamps(inside ? 'volcano' : 'island'); if (inside) s.sun.position.set(-375, 874, -308); else s.sun.position.set(-250, 1000, 750); }   // (inside the volcano the island is not there)
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
+    if (this.d.smoke) { const w = this.d.smoke.filter(([f]) => f <= i).at(-1) || this.d.smoke[0]; for (const t of this.things) if (t.m === 'm001_43') for (const m of t.model.meshes) m.material.map.offset.y = (w[1] + (i - w[0]) / 450) % 1; }   // (the volcano's smoke rises)
     if (this.water) { const w = (this.d.sea || []).filter(([f]) => f <= i).at(-1) || (this.d.sea || [])[0] || [0, 0]; this.water.at(w[1] + i - w[0]); }
     if (this.clouds.length) this.turnClouds(i);
     void T;
@@ -137,7 +140,26 @@ export class RealTurn {
   render(renderer) {
     const s = this.s;
     for (const w of this.who) { const g = w.pawn.group; g.updateMatrixWorld(true); if (g.userData.badge) g.userData.badge.visible = false; if (g.userData.shadow) { s.placeShadow(w.pawn, g.userData.shadow, false); if (g.userData.caster) g.userData.caster.material.opacity = 0.445; if (!g.visible) g.userData.shadow.visible = false; } } // (as dark as in the recording: 0.555 of the grass)
-    renderer.autoClear = true; renderer.render(s.scene3d, s.camera); renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.flat, this.flatCam); if (this.crowd && this.crowd.on) { renderer.clearDepth(); renderer.render(this.crowd.scene, this.crowd.cam); } renderer.autoClear = true;
+    renderer.autoClear = true; this.scenePass(renderer); renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.flat, this.flatCam); if (this.crowd && this.crowd.on) { renderer.clearDepth(); renderer.render(this.crowd.scene, this.crowd.cam); } renderer.autoClear = true;
+  }
+
+  /** The island and everybody on it. A player who stands in the way is see-through: he is drawn last, then the picture without him is laid over again, half strong. */
+  scenePass(renderer) {
+    const s = this.s, T = this.T, i = Math.floor(this.i), G = this.who.filter((w) => w.pawn.group.visible && (w.w.ghost || []).some(([a, b]) => i >= a && i < b));
+    if (!G.length) return renderer.render(s.scene3d, s.camera);
+    const much = (this.d.seen.filter(([f]) => f <= i).at(-1) || [0, 0.5])[1], size = renderer.getDrawingBufferSize(new T.Vector2()), parts = [];
+    for (const w of G) w.pawn.group.traverse((o) => { if (o.isMesh && !o.userData.shadowTwin) { parts.push(o); o.layers.set(5); } });
+    s.scene3d.traverse((o) => { if (o.isLight) o.layers.enable(5); });
+    renderer.render(s.scene3d, s.camera);
+    if (!this.aside || this.aside.image.width !== size.x || this.aside.image.height !== size.y) {
+      if (this.aside) this.aside.dispose(); this.aside = new T.FramebufferTexture(size.x, size.y);
+      this.over ||= (() => { const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { pic: { value: null }, much: { value: 0.5 } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D pic; uniform float much; varying vec2 v; void main() { gl_FragColor = vec4(texture2D(pic, v).rgb, much); }', transparent: true, depthTest: false, depthWrite: false })); m.frustumCulled = false; const q = new T.Scene(); q.add(m); q.m = m; return q; })();
+      this.over.m.material.uniforms.pic.value = this.aside;
+    }
+    if (+T.REVISION >= 165) renderer.copyFramebufferToTexture(this.aside); else renderer.copyFramebufferToTexture(new T.Vector2(), this.aside);
+    renderer.autoClear = false; const back = s.scene3d.background; s.scene3d.background = null; s.camera.layers.set(5); renderer.render(s.scene3d, s.camera); s.camera.layers.set(0); s.scene3d.background = back;
+    this.over.m.material.uniforms.much.value = 1 - much; renderer.render(this.over, s.camera);
+    for (const o of parts) o.layers.set(0);
   }
 
   /** What is written on the picture: the game's places, sizes, times and see-through; our lettering. (640 x 480 there, 1280 x 720 here.) */
@@ -149,7 +171,7 @@ export class RealTurn {
     const whose = (at) => (this.d.turnOf.filter(([f]) => f <= at).at(-1) || [0, 0])[1];
     const nm = u.name[i]; if (nm) { const slot = nm[5] ?? whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
     const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : '#2b63c9', '#fff', 0.62);
-    const N = u.num[i]; if (N) for (const r of N) text(String(r[5]), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : '#2b63c9');
+    const N = u.num[i]; if (N) for (const r of N) text(String(r[5]), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9');
     // the tick: ours, uncovered as far as the game had drawn its own
     const S = u.sign[i]; if (S) { g.save(); g.beginPath(); g.rect(X(S[0]) - 4, Y(S[1]) - 4, X(S[2]) - X(S[0]) + 8, Y(S[3]) - Y(S[1]) + 8); g.clip(); g.globalAlpha = S[4] / 255; g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[52, '#fff'], [34, '#26b832']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); [[566, 356], [628, 414], [768, 280]].forEach((q, j) => (j ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); } g.restore(); }
     if (black) { g.fillStyle = `rgba(${black[1]},${black[2]},${black[3]},${black[0]})`; g.fillRect(0, 0, 1280, 720); }
@@ -159,7 +181,7 @@ export class RealTurn {
   panels(g, P, i, font) {
     const X = (x) => x * 2, Y = (y) => y * 1.5, open = (r, full, draw) => { const k = (r[3] - r[1]) / full; if (k < 0.01) return; g.save(); g.translate(0, Y(63.2)); g.scale(1, k); draw(); g.restore(); };
     if (P.left) open(P.left, 54.4, () => {
-      const c = PANEL[(this.d.turnOf.filter(([f]) => f <= i).at(-1) || [0, 0])[1]], G = g.createLinearGradient(0, 0, X(204), 0); G.addColorStop(0, c[0]); G.addColorStop(0.55, c[1]); G.addColorStop(1, c[1] + '00');
+      const c = P.left[5] ? ['rgba(60,60,60,0.5)', 'rgba(60,60,60,0.5)', '#7d6a62'] : PANEL[(this.d.turnOf.filter(([f]) => f <= i).at(-1) || [0, 0])[1]], G = g.createLinearGradient(0, 0, X(204), 0); G.addColorStop(0, c[0]); G.addColorStop(0.55, c[1]); G.addColorStop(1, P.left[5] ? 'rgba(60,60,60,0)' : c[1] + '00');
       g.fillStyle = G; g.fillRect(0, Y(-20), X(204), Y(40)); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(0, Y(-20), X(160), 3); g.fillRect(0, Y(20) - 3, X(160), 3);
       const n = (this.d.left.filter(([f]) => f <= i).at(-1) || [0, ''])[1], w = (s, x, h, wide) => { g.font = `900 ${h}px ${font}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = h * 0.24; g.strokeStyle = '#fff'; g.strokeText(s, X(x), h * 0.05, wide); g.fillStyle = c[2]; g.fillText(s, X(x), h * 0.05, wide); };
       w('Left', 80, 38, 84); w(String(n), 131, 74, 100);

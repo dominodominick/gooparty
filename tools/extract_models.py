@@ -20,7 +20,7 @@ from chr0 import chr0, read_track, sample
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 WANT = '''m001_10 m001_11 m001_12 m001_20 m001_21 m001_22 m001_23 m001_25 m001_26 m001_27 m001_28 m001_29 m001_30 m001_31 m001_35 m001_35l m001_36
-m001_40 m001_41 m001_44 m001_50 m001_52 m001_60 m001_61 m001_62 m001_70 m001_78 m001_81 m001_82 m001_83 m001_84'''.split()
+m001_40 m001_41 m001_43 m001_44 m001_50 m001_52 m001_60 m001_61 m001_62 m001_70 m001_78 m001_81 m001_82 m001_83 m001_84'''.split()
 rd = lambda p: (lambda a: a if a[:4] == b'bres' else unlz(a))(open(p, 'rb').read())
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 r = lambda x, n=4: round(float(x), n)
