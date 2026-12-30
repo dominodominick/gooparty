@@ -46,12 +46,13 @@ export class RealTurn {
     const inMap = new Set(); scene.board.island.traverse((o) => { if (/^m001_/.test(o.name)) inMap.add(o.name); });
     this.loops = [['m001_08', scene.board.birds], ['m001_09', scene.board.watasy]].map(([m, move]) => ({ move, t: data.things.find((t) => t.m === m) })).filter((l) => l.move);   // (the birds and the swimmer in the pool)
     for (const t of data.things) {
-      if (inMap.has(t.m) && !t.c && !/m001_36|m001_43/.test(t.m)) continue;                    // (part of the island already)
+      if (inMap.has(t.m) && !t.c && !/m001_36|m001_43|m001_41/.test(t.m)) continue;                    // (part of the island already)
       const m = makeModel(T, t.m); if (!m) continue;
       if (/^op001_dice2/.test(t.m)) this.faceDie(m, (data.sides || []).find((q) => q.on[0] <= t.on[0][0] && q.on[1] >= t.on[0][1]));
       if (/^op001_dice0/.test(t.m)) diceLook(T, m, (n) => rawTexture(T, n, /[^b]a$/.test(n) ? [2, 2] : [1, 1]));
       const lava = t.m === 'm001_10' && data.ground ? gameWater(T, m.root, data.ground) : null;
       if (t.m === 'm001_78') m.root.traverse((o) => { const k = o.isMesh && /^ms_mat10(\d)$/.exec(o.material.name), N = k && VOLCANO[+k[1]]; if (N) o.material = new T.MeshBasicMaterial({ name: o.material.name, map: scene.tileTex(N.type, N.label || LABELS[N.type] || '', false) }); });   // (our own pictures on the spaces)
+      if (t.m === 'm001_41') { const tex = scene.tileTex('minus4', '-4', true).clone(); tex.center.set(0.5, 0.5); tex.rotation = Math.PI; tex.flipY = false; tex.needsUpdate = true; for (const o of m.meshes) { o.material = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); o.renderOrder = 1; } }   // (an eruption's -4 spaces: our picture, coming up as recorded)
       own.add(t.m); m.root.matrixAutoUpdate = false; (t.flat ? this.flat : this.world).add(m.root);
       this.things.push({ ...t, model: m, mats: f32(t.m12), lava });
     }
@@ -59,7 +60,7 @@ export class RealTurn {
     this.ground = data.ground ? gameGround(T, scene.board.island, data.ground) : null; this.water = data.ground ? gameWater(T, scene.board.island, data.ground) : null;
     this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
     this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
-    this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map }); });
+    this.clouds = []; if (data.clouds) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map, order: o.renderOrder }); if (/_2/.test(was.name)) o.renderOrder = 55; /* (the lower layer of clouds is laid over everything below it) */ });
     this.miis = gameMiis(T, this.who.map((w) => w.pawn));
     this.canvas = document.createElement('canvas'); this.canvas.width = 1280; this.canvas.height = 720; this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6'; app.ui.appendChild(this.canvas);
     this.fovWas = [scene.camera.fov, scene.camera.near, scene.camera.far, scene.scene3d.fog.near, scene.scene3d.fog.far, scene.scene3d.fog.color.getHex()];
@@ -70,7 +71,7 @@ export class RealTurn {
   }
 
   dispose() {
-    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
+    const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; c.o.renderOrder = c.order; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
   }
@@ -113,6 +114,9 @@ export class RealTurn {
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     if (this.fx) this.fx.show(i, v, this.flatCam, U);
     if (this.crowd) this.crowd.show(i);
+    const at = (L) => (L.filter(([f]) => f <= i).at(-1) || L[0])[1];
+    if (this.d.lava) for (const t of this.things) if (t.m === 'm001_41') for (const m of t.model.meshes) m.material.opacity = at(this.d.lava) / 255;
+    s.scene3d.fog.color.set(this.d.haze ? at(this.d.haze) : 0x96cdff); this.tint = this.d.tint ? at(this.d.tint) : 0;
     if (this.d.smoke) { const w = this.d.smoke.filter(([f]) => f <= i).at(-1) || this.d.smoke[0]; for (const t of this.things) if (t.m === 'm001_43') for (const m of t.model.meshes) m.material.map.offset.y = (w[1] + (i - w[0]) / 450) % 1; }   // (the volcano's smoke rises)
     if (this.water) { const w = (this.d.sea || []).filter(([f]) => f <= i).at(-1) || (this.d.sea || [])[0] || [0, 0]; this.water.at(w[1] + i - w[0]); }
     if (this.clouds.length) this.turnClouds(i);
@@ -140,7 +144,11 @@ export class RealTurn {
   render(renderer) {
     const s = this.s;
     for (const w of this.who) { const g = w.pawn.group; g.updateMatrixWorld(true); if (g.userData.badge) g.userData.badge.visible = false; if (g.userData.shadow) { s.placeShadow(w.pawn, g.userData.shadow, false); if (g.userData.caster) g.userData.caster.material.opacity = 0.445; if (!g.visible) g.userData.shadow.visible = false; } } // (as dark as in the recording: 0.555 of the grass)
-    renderer.autoClear = true; this.scenePass(renderer); renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.flat, this.flatCam); if (this.crowd && this.crowd.on) { renderer.clearDepth(); renderer.render(this.crowd.scene, this.crowd.cam); } renderer.autoClear = true;
+    renderer.autoClear = true; this.scenePass(renderer); renderer.autoClear = false;
+    if (this.tint) { // (one colour over the island)
+      const T = s.T; this.wash ||= (() => { const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { c: { value: new T.Vector4() } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform vec4 c; void main() { gl_FragColor = c; }', transparent: true, depthTest: false, depthWrite: false })); m.frustumCulled = false; const q = new T.Scene(); q.add(m); q.m = m; return q; })();
+      const [r, g, b, a] = this.tint; this.wash.m.material.uniforms.c.value.set(r / 255, g / 255, b / 255, a); renderer.render(this.wash, s.camera);
+    } renderer.clearDepth(); renderer.render(this.flat, this.flatCam); if (this.crowd && this.crowd.on) { renderer.clearDepth(); renderer.render(this.crowd.scene, this.crowd.cam); } renderer.autoClear = true;
   }
 
   /** The island and everybody on it. A player who stands in the way is see-through: he is drawn last, then the picture without him is laid over again, half strong. */

@@ -152,6 +152,7 @@ export function makeModel(T, name, opts = {}) {
     if (B[0]) { o.transparent = true; if (B[2] === 1) o.blending = T.AdditiveBlending; }
     else if (m.test && m.test[2] === 6) o.alphaTest = m.test[0] / 255;
     if (m.z) { o.depthTest = !!m.z[0]; o.depthWrite = !!m.z[1]; }
+    if (m.paint && !m.color) o.color = new T.Color(`rgb(${m.paint})`);
     const byLamp = m.light && !!piece.nrm && !opts.lit; if (byLamp && !m.color && !piece.col) o.color = new T.Color(`rgb(${m.light[1]})`);
     const M = new (lit && !byLamp ? T.MeshLambertMaterial : T.MeshBasicMaterial)(o);
     if (B[2] === 1 && B[0]) M.fog = false;

@@ -21,13 +21,14 @@ for p in A[4:]:
     q = pickle.loads(zlib.decompress(open(p, 'rb').read())); TX.update(q['tex'])
     for f in q['frames']:
         if not first <= f[0] <= last: continue
-        key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items()))
+        key = tuple((k, v[12], v[15]) for k, v in sorted(f[3].items())) + (f[2].get(0, ())[:9], tuple(m[4] for m in f[4] if m[3]))      # (the same Miis, the same camera, every animation at the same place: the same moment, recorded twice)
         d = q['draw'].get(f[0], {})
         if key != prev: F.append(f); D[len(F) - 1] = d
         elif d:                                                              # (the same moment, its drawing read the second time, or the rest of it)
             o = D[len(F) - 1]; both = {c: o.get('miis', {}).get(c, set()) | d.get('miis', {}).get(c, set()) for c in {*o.get('miis', {}), *d.get('miis', {})}}
             D[len(F) - 1] = {**d, **o} if o.get('ui') else {**o, **d}
             if both: D[len(F) - 1]['miis'] = both
+            if o.get('full') and d.get('full'): D[len(F) - 1]['full'] = o['full'] + [q for q in d['full'] if q not in o['full']]
         prev = key
     for n, j in q['pics'].items(): PIC[n] = j
 def slot_of(mat):
@@ -270,13 +271,14 @@ for i, a in c:
 if len(J['clouds']) == 1: J['clouds'].append([J['clouds'][0][0] + 1, J['clouds'][0][1]])
 
 # --- fades: a picture kept from before a cut, or one colour, over everything
-mix, black = {}, {}
+mix, black, tint = {}, {}, {}
 for i in range(n):
     for q in D[i].get('full', []):
         if q[8] != 1 or q[7] & 1 == 0: continue
         k, strength = q[3], (q[3][0] >> 12 & 0xFF) / 255; dc = q[6][0] & 15
         if q[0] == 18426432 or q[6][1] == 0x08FF90: continue                                   # (the soft copy the game lays over every frame)
         if dc == 8 and k[0] & 0x7FF == 0 and k[1] & 0x7FFFFF == 0: mix[i] = strength
+        elif strength and q[6] == (0x8FFFE, 0x8FFE0): tint[i] = [k[0] & 255, k[1] >> 12 & 255, k[1] & 255, round(strength, 3)]      # (one colour over the island, under what is written: the red of an eruption)
         elif strength and q[6] == (0xFFFF, 0xFFE0): black[i] = max(black.get(i, (0,))[0], strength), (k[0] & 255, k[1] >> 12 & 255, k[1] & 255)
 def fillin(d, get, put):
     k = sorted(d)
@@ -284,6 +286,23 @@ def fillin(d, get, put):
         for i in range(a + 1, b):
             if b - a <= 3: d[i] = put(get(d[a]) + (get(d[b]) - get(d[a])) * (i - a) / (b - a), d[a])
 fillin(mix, lambda v: v, lambda v, _: v); fillin(black, lambda v: v[0], lambda v, o: (v, o[1]))
+def steps(get):                                                              # (only where it changes; a picture that could not be read is as the one before)
+    out = []
+    for i in range(n):
+        v = get(i)
+        if v is not None and (not out or out[-1][1] != v): out.append([i, v])
+    return out
+kt = sorted(tint)                                                              # (the list of a picture is often cut in two, and the half with this in it lost: between two of one colour it was there all along)
+for a, b in zip(kt, kt[1:]):
+    if b - a < 200:
+        for i in range(a + 1, b): tint[i] = tint[a]
+if tint: J['tint'] = steps(lambda i: tint.get(i, 0)); say.append(('a colour over the island', J['tint'][:3], len(J['tint'])))
+haze = steps(lambda i: D[i].get('fog'))
+if len(haze) > 1 or haze and haze[0][1] != 0x96CDFF: J['haze'] = haze; say.append(('haze', haze[:4], len(haze)))
+lav = [t for t in things if t['m'] == 'm001_41']
+for i in range(1, n - 1):
+    if D[i].get('lava') and not D[i - 1].get('lava') and not D[i + 1].get('lava'): D[i].pop('lava')      # (another thing drawn the same way)
+if lav: J['lava'] = steps(lambda i: D[i].get('lava') if any(a <= i < b for a, b in lav[0]['on']) else 0); say.append(('the -4 spaces come up', J['lava'][:3], J['lava'][-1]))
 J['mix'] = {}; run = None
 for i in sorted(mix):
     if i - 1 not in mix or mix[i] > mix[i - 1] + 0.2: run = max(0, i - 1)
