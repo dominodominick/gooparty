@@ -23,7 +23,7 @@ export const TRACE_CLIPS = [
   {"id":"spike","k":"spike","me":0,"n":1791,"cuts":[7,10,830,959,1167],"win":1,"roll":6,"rest":1489,"parts":{"land":[829,960],"dice":[960,1012],"go":[1012,1490]},"at":"I61","to":"I61","inside":[[7,1],[10,0]]},
   {"id":"spike-back","k":"spike","me":3,"n":1945,"cuts":[593,716,911,1055,1145,1194,1647],"to":"I49","runners":[[0,"I60"],[2,"I59"]],"chase":1194,"win":0,"roll":4,"last":1,"parts":{"land":[596,716],"dice":[716,759],"go":[759,1645]},"at":"I61","inside":[]},
   {"id":"summit","k":"final","me":0,"n":1726,"cuts":[15,272,518,861,1257],"win":1,"roll":6,"last":1,"rest":477,"parts":{"land":[1,272],"dice":[272,292],"go":[292,1725],"win":[518,1725]},"at":"I78","to":"I79","inside":[]},
-  {"id":"duel","k":"duel","me":0,"n":1002,"cuts":[126],"other":2,"parts":{"land":[122,826],"wait":[826,936],"go":[936,1002]},"at":"I52","to":"I52","inside":[]},
+  {"id":"duel","k":"duel","me":0,"n":1005,"cuts":[126],"other":2,"parts":{"land":[122,826],"wait":[826,936],"go":[936,1002]},"at":"I52","to":"I52","inside":[]},
   {"id":"duel-won","k":"duelWon","me":0,"n":1167,"cuts":[6,10,389,535,929,1085],"parts":{"all":[0,520],"back":[520,1088]},"at":"I52","to":"I59","other":2,"otherAt":"I19","otherTo":"I12","inside":[[6,1],[10,0]]},
   {"id":"duel-lost","k":"duelLost","me":1,"n":322,"cuts":[8,12,227],"parts":{"all":[0,228]},"at":"I39","to":"V4","inside":[[8,1],[12,0],[226,1]]},
   {"id":"rest-lost","k":"restLost","me":3,"n":318,"cuts":[7,10,225],"parts":{"all":[0,226]},"at":"I27","to":"I27","inside":[[7,1],[10,0]]},

@@ -351,6 +351,23 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 149: the board's moments, copied from the real game
+
+(Build 148 was thrown away. This one is made on 147.)
+
+- **What happens on a space is now a copy of a recording of the real game**, frame by frame: the Miis, the cameras, the things that move, the effects, when the words and numbers come and go, the cheering, the fades. 69 stretches were cut out of one full recording. Nearly every spring has its own (fifteen of the seventeen, on the space it was recorded on), and so do the vine, the dragon wall, the crates and the barrels (each of the six that can break, and both safe ways over), volcano or not, the spike ball, the summit, both statue pairs, the dinosaur spaces, the tornado on all four of its spaces and the UFO on three of its four, both skulls, the ! space, the way out of the volcano, the eruption and an erupted space, 1 vs 1 and 1 vs Rest, won and lost.
+- **The dice** come out, spin, are thrown and land as recorded, with one die, two, and doubles with the third. They show what was rolled here: the recorded die is turned so that the right side ends up in front. The numbers come together and count as there.
+- **Turns** open out of the black with the player's name on a strip, and go to black at the end.
+- Text boxes, titles and the Roll prompt are where and when the game has them, in our own words and our own drawing. No hand pointer and no sound.
+- The island, water, lava, clouds, haze and the light on the Miis are the game's own the whole time, grey and red while the volcano is erupting.
+- **What the game decides has not changed.** `js15/game/traceClips.js` hands the host's events to the copied moments; `tests/traceClips.test.js` plays 60 whole games both ways and checks that everyone ends up on the same spaces.
+- Nobody landed there while recording, so the nearest copy is turned and set down on the space: +6 on spaces 38 and 51, the UFO on 40, and 1 vs 1 and 1 vs Rest away from where they were recorded.
+- Not in the recording, so not copied exactly: a vine roll of 3 (the nearest one, ending on the right space), and somebody further on when the spike ball comes (they start running when the others come past). A minigame is still a black screen and a random result. The opening is build 147's.
+- Several Miis on a spot past a challenge stand apart, where the recording has them (they stood inside each other).
+- The copied turns are fetched while everyone is in the lobby (about 25 MB) and unpacked as they are needed. Moments changed in the sequence editor do not show where a copied one plays.
+- `js15/trace/stage.js` puts a moment into the game, `realTurn.js` draws it, `gameLook.js` dresses the island. `tools/trace/` reads the recordings (`take.py`, `heads.py`, `crossed.py`), cuts out a stretch (`turn.py`), packs it (`fxpack.py`) and says which frames play when (`clips.json`, `clips.py`).
+- `node tools/bundle.mjs` also writes `dist/party-island.html`, one file with every copied moment in it (about 50 MB).
+
 ## Build 147: crates that keep breaking, the real bob, and the lost landing cameras
 
 - A wrong pick breaks a crate or barrel every time. After a swim the Mii stayed marked as already across the pool, so in the viewer every later run skipped the pool and nothing broke. A swim now always starts from the near side.

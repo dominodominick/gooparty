@@ -37,7 +37,7 @@ export function withClips(events, spaceOf) {
     const end = (m) => (m && m.path && m.path.length ? NAME(m.stopShort && m.to ? m.to : m.path[m.path.length - 1]) : null);
     let k = null;
     if (e.t === 'space' && e.land && b && b.t === 'move' && b.mode === 'spring') { // a spring
-      const n = b.path.length * (b.count && b.count.dir === 'back' ? -1 : 1); k = pickClip('spring', 'all', NAME(b.from), { red: b.spring === 'red' ? 1 : undefined }, { by: n });
+      const n = (b.count ? b.count.total : b.path.length) * (b.count && b.count.dir === 'back' ? -1 : 1), red = b.spring === 'red' ? 1 : undefined; k = pickClip('spring', 'all', NAME(b.from), { red, by: n }) ?? pickClip('spring', 'all', NAME(b.from), { red }, { by: n });
       if (k != null) { give(2, k, { part: 'all', at: NAME(b.from), to: end(b) }); continue; }
     }
     if (e.t === 'space' && e.land && b && b.t === 'move' && b.statue) { k = pickClip('statue', 'all', NAME(b.from)); if (k != null && TRACE_CLIPS[k].at === NAME(b.from)) { give(2, k, { part: 'all', at: NAME(b.from), to: end(b) }); continue; } }

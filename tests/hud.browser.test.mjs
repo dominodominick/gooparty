@@ -88,6 +88,7 @@ async function openGame(viewport) {
     const m = await import('/js15/game/boardGame.js');
     for (const k of Object.keys(m.DUR)) m.DUR[k] = Math.min(m.DUR[k], k === 'walkStep' || k === 'fastStep' ? 30 : 150);
     Object.assign(m.TIMING, { npcRoll: 150, npcChoose: 150, gap: 60 });
+    m.BoardGame.copied = false; // (nothing 3D here is real: the buttons and the HUD, one event at a time)
     // my own turns play themselves where the test says so: 'steps' = everything except my normal dice roll, 'all' = that too
     window.__auto = null;
     setInterval(() => {

@@ -22,6 +22,11 @@ const nm = (track, idx) => `${track === 'volcano' ? 'V' : 'I'}${idx}`;
 const ROLLS = { vine: 'vine', dragon: 'dragon', volcanoOrNot: 'von', spike: 'spike', final: 'final', tornado: 'tornado', ufo: 'ufo' };
 const ALWAYS = new Set(TRACE_CLIPS.filter((c) => c.k === 'roll' || c.k === 'start').map((c) => c.id)), KEEP = 8;   // (every turn has these; and how many others stay unpacked)
 
+const ORDER = [...new Set(TRACE_CLIPS.map((c) => c.id))].sort((a, b) => ALWAYS.has(b) - ALWAYS.has(a));
+let early = null;
+/** While everyone is still in the lobby: fetch what the copied moments need (some 25 MB), one file after another. */
+export const preload = (base = 'assets/board-game-island/') => (early ||= (async () => { await loadShared(base).catch(() => null); for (const id of ORDER) await fetchTurn(id, base).catch(() => null); })());
+
 export class Stage {
   constructor(scene) { this.s = scene; this.turns = new Map(); this.have = new Set(); this.cur = null; this.last = null; this.failed = false; }
 
@@ -30,8 +35,7 @@ export class Stage {
     this.base = base; const s = this.s, S = await loadShared(base).catch(() => null); if (!S || s.left) return;              // (nothing to be had: the board plays everything its own way)
     this.shared = true;
     s.look = new GameLook(s, S.ground); s.look.dress(); if (s.eruptionCount) s.look.erupt(true);
-    const ids = [...new Set(TRACE_CLIPS.map((c) => c.id))].sort((a, b) => ALWAYS.has(b) - ALWAYS.has(a));
-    for (const id of ids) { if (s.left) return; if (await fetchTurn(id, base).catch(() => null)) this.have.add(id); if (ALWAYS.has(id)) await this.fetch(id); } this.all = true;
+    for (const id of ORDER) { if (s.left) return; if (await fetchTurn(id, base).catch(() => null)) this.have.add(id); if (ALWAYS.has(id)) await this.fetch(id); } this.all = true;
   }
   /** Unpacks a turn, and lets go of those that have not been wanted for the longest time (each is some megabytes). */
   fetch(id) {
@@ -54,11 +58,11 @@ export class Stage {
     }
   }
 
-  /** The moment an event wants is there but still being unpacked: it waits for it (a second and a half at most). */
+  /** The moment an event wants is still being unpacked (or fetched, on a slow line): it waits for it, but not for long. */
   notYet(ev) {
     let c = ev && ev.clip ? TRACE_CLIPS[ev.clip.i] : null; if (!c && ev && ev.t === 'diceStart' && ROLLS[ev.purpose] && !this.cur) c = this.pickFor(ROLLS[ev.purpose], 'dice', ev.slot);
-    if (!c || !this.shared || !this.have.has(c.id)) return false; const t = this.turns.get(c.id); if (t && t.data) { this.since = 0; return false; }
-    this.fetch(c.id); const now = performance.now(); if (!this.since) this.since = now; if (now - this.since < 1500) return true; this.since = 0; return false;
+    if (!c || !this.shared) return false; const t = this.turns.get(c.id); if (t && t.data) { this.since = 0; return false; }
+    this.fetch(c.id); const now = performance.now(); if (!this.since) this.since = now; if (now - this.since < (this.have.has(c.id) ? 1500 : 5000)) return true; this.since = 0; return false;
   }
   pickFor(k, part, slot) { const p = this.s.pawns[slot], i = pickClip(k, part, p ? nm(p.track, p.idx) : null); return i == null ? null : TRACE_CLIPS[i]; }
 
@@ -153,7 +157,8 @@ export class Stage {
 
   /** Which space there is which space here; a moment that was recorded somewhere else is turned and set down on ours. */
   places(c, clip) {
-    const s = this.s, P = (n) => (n && s.pos[n[0] === 'V' ? 'volcano' : 'island'][Number(n.slice(1))]) || null; this.toAt = clip.to && c.to && !clip.back ? clip.to : clip.to || null;
+    const s = this.s, P = (n) => (n === clip.to && /^(leave|shout)$/.test(c.k) && n !== c.to && s.farBank(Number(n.slice(1)))) || (n && s.pos[n[0] === 'V' ? 'volcano' : 'island'][Number(n.slice(1))]) || null;   // (back out of the volcano past a challenge: beside the space)
+    this.toAt = clip.to && c.to && !clip.back ? clip.to : clip.to || null;
     const L = this.anchors = []; const add = (rec, ours, recTo, oursTo, who) => { if (rec && ours && P(rec) && P(ours)) L.push({ rec, ours, same: rec === ours && (!recTo || !oursTo || recTo === oursTo), a: P(rec), b: P(ours), a2: P(recTo), b2: P(oursTo), rot: rec === ours ? 0 : boardTurn(s, rec, ours), who }); };
     const at = clip.at || nm(s.pawns[clip.me].track, s.pawns[clip.me].idx);
     if (c.k === 'ufo') { add(c.at, at); const q = clip.other != null && s.pawns[clip.other]; add(c.otherAt, clip.otherAt || (q ? nm(q.track, q.idx) : null)); }

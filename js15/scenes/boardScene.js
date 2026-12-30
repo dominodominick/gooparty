@@ -180,6 +180,10 @@ function makePawn(T, slot, mii = null) {
 const BOARD_IDLES = ['pm011_08', 'pm000_16', 'pm000_17']; // the board's idles (the real game's: see boardIdle)
 const PTR_EVENTS = ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']; // what moves (and presses) your custom pointer
 
+// Where a Mii stands past a challenge without being on a space, as recorded: out of the pool on the far side; and past the volcano-or-not
+// pit, where the spike ball chases them to (`y`: the ground there).
+const BANKS = { [CRATES_IDX]: { x: 43.04, y: 19.42, z: 0.76 }, [VON_IDX]: { x: 8.38, y: 24.16, z: 26.69 } };
+
 export class BoardScene {
   // [turn round the pawn (radians), distance x, extra height]: tried in this order
   static CAM_OPTIONS = [[0, 1, 0], [0.55, 1, 0], [-0.55, 1, 0], [0, 0.85, 5], [1.1, 1, 1], [-1.1, 1, 1], [0.55, 0.85, 6], [-0.55, 0.85, 6], [0, 0.65, 11], [1.7, 1, 2], [-1.7, 1, 2], [Math.PI, 1, 2], [1.1, 0.7, 10], [-1.1, 0.7, 10], [0, 0.4, 17]];
@@ -396,7 +400,7 @@ export class BoardScene {
     // clouds. Both were drawn, and the grey one, drawn last, hid the blue sky: only clouds on grey showed. The blue sky.
     board.sky.traverse((o) => { if (o.name === 'm001_42') o.visible = false; if (o.name === 'm001_05') o.visible = true; });
     this.fx.attach(board);
-    if (!this.stage && !this.noTrace) { this.stage = new Stage(this); this.stage.begin().catch((e) => { console.warn('Party Island: no copied moments', e); }); }
+    if (!this.stage && !this.noTrace && !(globalThis.__PARTY_TEST && globalThis.__PARTY_TEST.board)) { this.stage = new Stage(this); this.stage.begin().catch((e) => { console.warn('Party Island: no copied moments', e); }); }
     this.showArea(this.ambience || 'island');
     if (this.s.board && this.s.board.over) this.openSummit();
     if (this.eruptionCount) this.setEruption(this.eruptionCount);
@@ -502,7 +506,7 @@ export class BoardScene {
   /** Where a player stands on a space: their spot there (realWalk.js: the centre, or one of the spots round it). */
   nodeXYZ(track, idx, slot, centre = false) {
     const own = this.pawns && this.pawns[slot];
-    if (track === 'island' && own && own.across && own.idx === idx && this.farBank(idx)) { const q = this.farBank(idx); return { x: q.x, y: q.y + 0.05, z: q.z }; }
+    if (track === 'island' && own && own.across && own.idx === idx && this.farBank(idx)) { const q = this.farBank(idx), o = this.bankOffset(own); return { x: q.x + o.x, y: q.y + 0.05, z: q.z + o.z }; }
     const k = own ? own.spot || 0 : 0, p = this.pos[track][idx], o = waitsAside(track, idx, k) ? sideOffset(track, idx, k) : spotOffset(track, idx, k);
     const x = p.x + o.x, z = p.z + o.z;
     return { x, y: this.footY(x, z, p.y), z }; // (the start space: the others wait to the side, sideOffset; everyone's soles on the ground there)
@@ -520,16 +524,22 @@ export class BoardScene {
    * and where everyone chased by the spike ball ends up.
    */
   farBank(idx = CRATES_IDX) {
-    if (idx === CRATES_IDX) return (this.fx && this.fx.sp && this.fx.sp.crates.out) || this.pos.island[CRATES_IDX];
-    if (idx === VON_IDX) return islandWorld().aux['702'] || this.pos.island[VON_IDX + 1];
-    return null;
+    return BANKS[idx] || null;
+  }
+
+  /** Several of them on such a spot: apart from each other, as the three the recording has there after the spike ball. */
+  bankOffset(p) {
+    const taken = new Set(Object.values(this.pawns).filter((q) => q !== p && q.across && q.idx === p.idx && q.bank != null).map((q) => q.bank));
+    if (p.bank == null || p.bankIdx !== p.idx || taken.has(p.bank)) { p.bank = 0; while (taken.has(p.bank)) p.bank++; p.bankIdx = p.idx; }
+    const k = p.bank; if (!k) return { x: 0, z: 0 }; if (p.idx === VON_IDX && k < 3) return { x: [-1.23, 0.97][k - 1], z: [-0.92, -1.44][k - 1] };
+    return spotOffset('island', p.idx + 1, k);
   }
 
   /** The middle of where a pawn rests: its space's centre, or the spot past a challenge it stands on. */
   restCentre(pawn) { return pawn.across && pawn.track === 'island' && this.farBank(pawn.idx) ? this.farBank(pawn.idx) : this.pos[pawn.track][pawn.idx]; }
 
   snapPawn(pawn, at) {
-    pawn.across = !!at.across; pawn.idx = at.idx; pawn.track = at.track;
+    pawn.across = !!at.across; pawn.idx = at.idx; pawn.track = at.track; if (!pawn.across) pawn.bank = null;
     const p = this.nodeXYZ(at.track, at.idx, pawn.slot);
     pawn.track = at.track; pawn.idx = at.idx; pawn.x = p.x; pawn.y = p.y; pawn.z = p.z; pawn.scale = 1;
     this.place(pawn);

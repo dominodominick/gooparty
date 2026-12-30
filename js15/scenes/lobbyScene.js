@@ -4,10 +4,12 @@ import { esc } from '../util/dom.js';
 import { setName } from '../identity.js';
 import { miiFace } from '../world/miiHead.js';
 import { parseMii, GUEST_MIIS } from '../world/miic.js';
+import { preload } from '../trace/stage.js';
 
 // Player preview: every seat with its color. Host can add CPUs, set difficulty and start.
 export class LobbyScene {
   enter() {
+    if (typeof document !== 'undefined' && document.fonts) setTimeout(() => preload(), 400);  // (the board's moments, while everyone gets ready)
     const s = app.session;
     app.ui.innerHTML = `
       <section class="panel wide" aria-label="Lobby">
