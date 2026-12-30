@@ -388,7 +388,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '147'; // shown in the menu and in games; every player must have the same build
+const BUILD = '149'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -1237,7 +1237,7 @@ const TRACE_CLIPS = [
   {"id":"spike","k":"spike","me":0,"n":1791,"cuts":[7,10,830,959,1167],"win":1,"roll":6,"rest":1489,"parts":{"land":[829,960],"dice":[960,1012],"go":[1012,1490]},"at":"I61","to":"I61","inside":[[7,1],[10,0]]},
   {"id":"spike-back","k":"spike","me":3,"n":1945,"cuts":[593,716,911,1055,1145,1194,1647],"to":"I49","runners":[[0,"I60"],[2,"I59"]],"chase":1194,"win":0,"roll":4,"last":1,"parts":{"land":[596,716],"dice":[716,759],"go":[759,1645]},"at":"I61","inside":[]},
   {"id":"summit","k":"final","me":0,"n":1726,"cuts":[15,272,518,861,1257],"win":1,"roll":6,"last":1,"rest":477,"parts":{"land":[1,272],"dice":[272,292],"go":[292,1725],"win":[518,1725]},"at":"I78","to":"I79","inside":[]},
-  {"id":"duel","k":"duel","me":0,"n":1002,"cuts":[126],"other":2,"parts":{"land":[122,826],"wait":[826,936],"go":[936,1002]},"at":"I52","to":"I52","inside":[]},
+  {"id":"duel","k":"duel","me":0,"n":1005,"cuts":[126],"other":2,"parts":{"land":[122,826],"wait":[826,936],"go":[936,1002]},"at":"I52","to":"I52","inside":[]},
   {"id":"duel-won","k":"duelWon","me":0,"n":1167,"cuts":[6,10,389,535,929,1085],"parts":{"all":[0,520],"back":[520,1088]},"at":"I52","to":"I59","other":2,"otherAt":"I19","otherTo":"I12","inside":[[6,1],[10,0]]},
   {"id":"duel-lost","k":"duelLost","me":1,"n":322,"cuts":[8,12,227],"parts":{"all":[0,228]},"at":"I39","to":"V4","inside":[[8,1],[12,0],[226,1]]},
   {"id":"rest-lost","k":"restLost","me":3,"n":318,"cuts":[7,10,225],"parts":{"all":[0,226]},"at":"I27","to":"I27","inside":[[7,1],[10,0]]},
@@ -1332,7 +1332,7 @@ function withClips(events, spaceOf) {
     const end = (m) => (m && m.path && m.path.length ? NAME(m.stopShort && m.to ? m.to : m.path[m.path.length - 1]) : null);
     let k = null;
     if (e.t === 'space' && e.land && b && b.t === 'move' && b.mode === 'spring') { // a spring
-      const n = b.path.length * (b.count && b.count.dir === 'back' ? -1 : 1); k = pickClip('spring', 'all', NAME(b.from), { red: b.spring === 'red' ? 1 : undefined }, { by: n });
+      const n = (b.count ? b.count.total : b.path.length) * (b.count && b.count.dir === 'back' ? -1 : 1), red = b.spring === 'red' ? 1 : undefined; k = pickClip('spring', 'all', NAME(b.from), { red, by: n }) ?? pickClip('spring', 'all', NAME(b.from), { red }, { by: n });
       if (k != null) { give(2, k, { part: 'all', at: NAME(b.from), to: end(b) }); continue; }
     }
     if (e.t === 'space' && e.land && b && b.t === 'move' && b.statue) { k = pickClip('statue', 'all', NAME(b.from)); if (k != null && TRACE_CLIPS[k].at === NAME(b.from)) { give(2, k, { part: 'all', at: NAME(b.from), to: end(b) }); continue; } }
@@ -3239,9 +3239,9 @@ const RAD = Math.PI / 180;
 let DATA = null, loading = null;
 
 /** Load models.json (once). `embedded`: its text, in the single-file page. */
-function loadModels(base = '', embedded = null) {
+function loadModels(base = '', embedded = null, data = null) {
   if (DATA) return Promise.resolve(DATA);
-  if (!loading) loading = (embedded ? Promise.resolve(JSON.parse(embedded)) : fetch(`${base}models.json`).then((r) => { if (!r.ok) throw new Error('models.json ' + r.status); return r.json(); }))
+  if (!loading) loading = (data ? Promise.resolve(data) : embedded ? Promise.resolve(JSON.parse(embedded)) : fetch(`${base}models.json`).then((r) => { if (!r.ok) throw new Error('models.json ' + r.status); return r.json(); }))
     .then((d) => (DATA = d));
   return loading;
 }
@@ -4193,7 +4193,9 @@ const unzip = (buf) => new Response(new Blob([buf]).stream().pipeThrough(new Dec
 let shared = null, index = null; const packs = {};
 const bytes = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
 const inside = (n) => (globalThis.__TURN_ASSETS || {})[n];                       // (the one-file game has them all in itself: tools/bundle.mjs)
-const get = (base, n) => (inside(n) ? Promise.resolve(/\.gz\./.test(n) ? bytes(inside(n)) : JSON.parse(inside(n))) : fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? r.arrayBuffer() : r.json(); }));
+// (a host that wants few files: a handful of big ones, and where each of ours lies in them; tools/pack_page.mjs)
+const crates = {}, packed = (base, n) => { const w = (globalThis.__TURN_PACKS || {})[n]; return w ? (crates[w[0]] ||= fetch(base + w[0]).then((r) => { if (!r.ok) throw new Error(`${w[0]} ${r.status}`); return r.arrayBuffer(); }).catch((e) => { delete crates[w[0]]; throw e; })).then((b) => b.slice(w[1], w[2])).then((b) => (/\.gz\./.test(n) ? b : JSON.parse(new TextDecoder().decode(b)))) : null; };
+const get = (base, n) => packed(base, n) || (inside(n) ? Promise.resolve(/\.gz\./.test(n) ? bytes(inside(n)) : JSON.parse(inside(n))) : fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? r.arrayBuffer() : r.json(); }));
 /** A turn as it lies on the server, still packed (small enough to have them all at hand): the turn, and its effects. */
 const fetchTurn = (id, base = 'assets/board-game-island/') => (packs[id] ||= Promise.all([get(base, `turns/${id}.json.gz.bin`), get(base, `turns/${id}.fx.gz.bin`)]).catch((e) => { delete packs[id]; throw e; }));
 /** The copied turns there are: [{ id, title }]. */
@@ -4201,7 +4203,7 @@ const listRealTurns = (base = 'assets/board-game-island/') => get(base, 'turns/i
 /** One turn, and (the first time) what they all share: the Mii's animations, the models, the ground, the Mii who cheers. */
 /** What every turn shares, fetched once. */
 function loadShared(base = 'assets/board-game-island/') {
-  return (shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base, inside('models.json')).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; })).catch((e) => { shared = null; throw e; });
+  return (shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), (globalThis.__TURN_PACKS ? packed(base, 'models.json').then((d) => loadModels(base, null, d)) : loadModels(base, inside('models.json'))).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; })).catch((e) => { shared = null; throw e; });
 }
 async function loadRealTurn(id, base = 'assets/board-game-island/') {
   const all = loadShared(base);
@@ -9359,7 +9361,7 @@ class BoardScene {
     // clouds. Both were drawn, and the grey one, drawn last, hid the blue sky: only clouds on grey showed. The blue sky.
     board.sky.traverse((o) => { if (o.name === 'm001_42') o.visible = false; if (o.name === 'm001_05') o.visible = true; });
     this.fx.attach(board);
-    if (!this.stage && !this.noTrace) { this.stage = new Stage(this); this.stage.begin().catch((e) => { console.warn('Party Island: no copied moments', e); }); }
+    if (!this.stage && !this.noTrace && !(globalThis.__PARTY_TEST && globalThis.__PARTY_TEST.board)) { this.stage = new Stage(this); this.stage.begin().catch((e) => { console.warn('Party Island: no copied moments', e); }); }
     this.showArea(this.ambience || 'island');
     if (this.s.board && this.s.board.over) this.openSummit();
     if (this.eruptionCount) this.setEruption(this.eruptionCount);

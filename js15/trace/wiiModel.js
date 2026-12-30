@@ -9,9 +9,9 @@ const RAD = Math.PI / 180;
 let DATA = null, loading = null;
 
 /** Load models.json (once). `embedded`: its text, in the single-file page. */
-export function loadModels(base = '', embedded = null) {
+export function loadModels(base = '', embedded = null, data = null) {
   if (DATA) return Promise.resolve(DATA);
-  if (!loading) loading = (embedded ? Promise.resolve(JSON.parse(embedded)) : fetch(`${base}models.json`).then((r) => { if (!r.ok) throw new Error('models.json ' + r.status); return r.json(); }))
+  if (!loading) loading = (data ? Promise.resolve(data) : embedded ? Promise.resolve(JSON.parse(embedded)) : fetch(`${base}models.json`).then((r) => { if (!r.ok) throw new Error('models.json ' + r.status); return r.json(); }))
     .then((d) => (DATA = d));
   return loading;
 }

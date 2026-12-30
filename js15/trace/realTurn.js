@@ -21,7 +21,9 @@ const unzip = (buf) => new Response(new Blob([buf]).stream().pipeThrough(new Dec
 let shared = null, index = null; const packs = {};
 const bytes = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
 const inside = (n) => (globalThis.__TURN_ASSETS || {})[n];                       // (the one-file game has them all in itself: tools/bundle.mjs)
-const get = (base, n) => (inside(n) ? Promise.resolve(/\.gz\./.test(n) ? bytes(inside(n)) : JSON.parse(inside(n))) : fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? r.arrayBuffer() : r.json(); }));
+// (a host that wants few files: a handful of big ones, and where each of ours lies in them; tools/pack_page.mjs)
+const crates = {}, packed = (base, n) => { const w = (globalThis.__TURN_PACKS || {})[n]; return w ? (crates[w[0]] ||= fetch(base + w[0]).then((r) => { if (!r.ok) throw new Error(`${w[0]} ${r.status}`); return r.arrayBuffer(); }).catch((e) => { delete crates[w[0]]; throw e; })).then((b) => b.slice(w[1], w[2])).then((b) => (/\.gz\./.test(n) ? b : JSON.parse(new TextDecoder().decode(b)))) : null; };
+const get = (base, n) => packed(base, n) || (inside(n) ? Promise.resolve(/\.gz\./.test(n) ? bytes(inside(n)) : JSON.parse(inside(n))) : fetch(base + n).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return /\.gz\./.test(n) ? r.arrayBuffer() : r.json(); }));
 /** A turn as it lies on the server, still packed (small enough to have them all at hand): the turn, and its effects. */
 export const fetchTurn = (id, base = 'assets/board-game-island/') => (packs[id] ||= Promise.all([get(base, `turns/${id}.json.gz.bin`), get(base, `turns/${id}.fx.gz.bin`)]).catch((e) => { delete packs[id]; throw e; }));
 /** The copied turns there are: [{ id, title }]. */
@@ -29,7 +31,7 @@ export const listRealTurns = (base = 'assets/board-game-island/') => get(base, '
 /** One turn, and (the first time) what they all share: the Mii's animations, the models, the ground, the Mii who cheers. */
 /** What every turn shares, fetched once. */
 export function loadShared(base = 'assets/board-game-island/') {
-  return (shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), loadModels(base, inside('models.json')).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; })).catch((e) => { shared = null; throw e; });
+  return (shared ||= Promise.all([get(base, 'mii-clips.json'), get(base, 'ground.json'), get(base, 'crowd.json'), (globalThis.__TURN_PACKS ? packed(base, 'models.json').then((d) => loadModels(base, null, d)) : loadModels(base, inside('models.json'))).then(warmPictures)]).then(([clips, ground, crowd]) => { useMiiClips(clips); addModels(crowd); return { ground }; })).catch((e) => { shared = null; throw e; });
 }
 export async function loadRealTurn(id, base = 'assets/board-game-island/') {
   const all = loadShared(base);
