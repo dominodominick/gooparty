@@ -152,7 +152,7 @@ def scene(path, first=0, last=1 << 30, flat=True, every=6, with_bones=False, hoo
                     cn = names[c]
                 elif good(q) and r.u32(q) == BLEND and nm[:2] != 'pl':      # (a creature: the same blender as a Mii)
                     best = 0
-                    for j, w in enumerate(r.floats(q + 0x250, 8)):
+                    for j, w in enumerate(r.floats(q + 0x250, 24)):          # (the big red one keeps its clips from slot 8 on)
                         o = r.u32(q + 0x50 + 4 * j)
                         if not (0 < w <= 1.0001) or w < best or not good(o) or r.u32(o) not in CHR: continue
                         c = r.u32(o + 0x2c); best = w

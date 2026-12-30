@@ -30,6 +30,11 @@ for p in A[4:]:
 def slot_of(mat):
     r, g_, b = mat >> 24 & 255, mat >> 16 & 255, mat >> 8 & 255
     return min(range(4), key=lambda k: sum((p - q) ** 2 for p, q in zip((r, g_, b), ((0, 140, 255), (255, 56, 60), (16, 189, 13), (255, 155, 8))[k])))
+# (one frame seen from somewhere else, between two that belong together: a slip where two files meet)
+at = [np.array(f[2][0][:3]) if 0 in f[2] else None for f in F]; slip = [i for i in range(1, len(F) - 1) if all(at[j] is not None for j in (i - 1, i, i + 1)) and abs(at[i + 1] - at[i - 1]).max() < 150 < 500 < abs(at[i] - at[i - 1]).max()]
+if slip: keep = [i for i in range(len(F)) if i not in slip]; F, D = [F[i] for i in keep], {j: D[i] for j, i in enumerate(keep)}; print('slips left out', slip)
+def view_of(c):
+    e, t, u = (np.array(c[k:k + 3], 'f8') for k in (0, 3, 6)); z = e - t; z /= np.linalg.norm(z); x = np.cross(u, z); x /= np.linalg.norm(x); y = np.cross(z, x); V = np.eye(4); V[:3, :3] = [x, y, z]; V[:3, 3] = -V[:3, :3] @ e; return V
 n = len(F); S = [f[0] for f in F]; ix = {f: i for i, f in enumerate(S)}; say = []
 J = dict(n=n, first=S[0], src=S)
 
@@ -48,6 +53,18 @@ for f in F:
 cam = [c or next(x for x in cam if x) for c in cam]
 fov = [D[i].get('fov') for i in range(n)]; fov = [v if v and 10 < v < 90 else next((fov[j] for j in [*range(i, -1, -1), *range(i, n)] if fov[j] and 10 < fov[j] < 90), 50) for i, v in enumerate(fov)]; cam = [c[:9] for c in cam]
 if max(fov) - min(fov) > 0.1: J['fov'] = fov; say.append(('the camera zooms', min(fov), max(fov)))
+# (who is on the picture: the game works out where a Mii is for the camera only when it draws him)
+for k, w in who.items():
+    see = []
+    for i, f in enumerate(F):
+        v = f[3].get(k); see.append(1 if not v or len(v) < 17 or len(v[15]) != 12 or len(v[16]) != 12 else int(abs((view_of(cam[i]) @ np.vstack([np.array(v[15]).reshape(3, 4), [0, 0, 0, 1]]))[:3] - np.array(v[16]).reshape(3, 4)).max() < 3))
+    runs = []
+    for i, v in enumerate(see):
+        if v: continue
+        if runs and i - runs[-1][1] <= 2: runs[-1][1] = i + 1
+        else: runs.append([i, i + 1])
+    runs = [r for r in runs if r[1] - r[0] >= 6]
+    if runs: w['away'] = runs
 rays = [D[i].get('rays') for i in range(n)]
 if any(v is not None for v in rays): J['rays'] = [next((rays[j] for j in [*range(i, -1, -1), *range(i, n)] if rays[j] is not None), 150) for i in range(n)]; say.append(('the light rays swell', min(J['rays']), max(J['rays'])))
 J.update(clips=names, cam=b64(cam), who=who)
@@ -96,7 +113,8 @@ for key, d in T.items():
         if key not in flat or not flat[key]: continue
         d = {i: m for i, m in d.items() if i in flat[key]}
     elif name in ('op001_tornado', 'm001_52') and not any(m[3] for m in d.values()): continue        # (kept in memory, not on the picture)
-    ks = sorted(d); M = np.array([d[k][2] for k in ks], 'f4'); same = np.ptp(M, axis=0).max() < 1e-4; on = []
+    ks = sorted(d); ks = [k for j, k in enumerate(ks) if len(ks) < 9 or (j and k - ks[j - 1] < 4) or (j + 1 < len(ks) and ks[j + 1] - k < 4)] or ks        # (one frame on its own, far from the others: a slip where two files meet)
+    M = np.array([d[k][2] for k in ks], 'f4'); same = np.ptp(M, axis=0).max() < 1e-4; on = []
     for k in ks:
         if on and k == on[-1][1]: on[-1][1] = k + 1
         else: on.append([k, k + 1])
@@ -258,7 +276,7 @@ for i in range(n):
         if (w, h_) == (64, 640) and u[6]: q = [*X, int(round(u[6][1] * 10)) % 10, u[15]]; (q in U['num'].get(i, [])) or U['num'].setdefault(i, []).append(q)
         elif (w, h_) == (48, 480) and u[6] and r[0] < 204 and r[1] < 110: U['left'].setdefault(i, [0, 0, 204, 0, 255, {}])[5][r[0]] = int(round(u[6][1] * 10)) % 10
         elif (w, h_) == (320, 64) and r[0] < 1: a = U['left'].setdefault(i, [0, 0, 204, 0, 255, {}]); a[1], a[3], a[4] = r[1], r[3], u[5]
-        elif (w, h_) == (320, 64): U['name'][i] = X
+        elif (w, h_) == (320, 64): U['name'][i] = [*X, slot_of(u[10])]
         elif (w, h_) == (256, 256) and abs(r[2] - r[0] - 153.6) < 2 and u[6]: U['map'][i] = X
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] > 240 and u[6] and 5 < r[2] - r[0] < 18: U['marks'].setdefault(i, []).append([round((r[0] + r[2]) / 2, 1), round((r[1] + r[3]) / 2, 1), slot_of(u[10])])
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] < 110 and u[6] and u[5] == 255 and u[9] == 561146: dots.append((r[0], r[2] - r[0], slot_of(u[10])))

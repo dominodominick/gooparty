@@ -75,7 +75,7 @@ def _run(s, b, ram, out):
             a, z = struct.unpack_from('>II', b, i + 1)
             s['deep'] = s.get('deep', 0) + 1
             try: _run(s, ram.bytes(a, z), ram, out)
-            except AssertionError: pass                # (a stored list the game had already reused by the end of the frame)
+            except (AssertionError, IndexError, struct.error): pass                # (a stored list the game had already reused by the end of the frame)
             finally: s['deep'] -= 1
         else:
             c = struct.unpack_from('>H', b, i + 1)[0]; z, pos, col = layout(s['lo'], s['hi'], s['vat'], o & 7); need += c * z

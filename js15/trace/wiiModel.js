@@ -51,7 +51,7 @@ function geometry(T, name, i, p) {
   if (p.uv) g.setAttribute('uv', new T.BufferAttribute(f32(p.uv), 2));
   if (p.uv2) g.setAttribute('uv2nd', new T.BufferAttribute(f32(p.uv2), 2));
   if (p.nrm) g.setAttribute('normal', new T.BufferAttribute(new Int8Array(bytes(p.nrm).buffer), 3, true)); else g.computeVertexNormals();
-  if (p.col) g.setAttribute('color', new T.BufferAttribute(bytes(p.col), 4, true));
+  if (p.col) { const c = bytes(p.col), v = new Float32Array(c.length); for (let k = 0; k < c.length; k++) v[k] = k % 4 === 3 ? c[k] / 255 : Math.pow(c[k] / 255, 2.2); g.setAttribute('color', new T.BufferAttribute(v, 4)); }   // (the game multiplies the numbers as they are; here light is multiplied)
   if (p.si) { g.setAttribute('skinIndex', new T.BufferAttribute(bytes(p.si), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(f32(p.sw), 4)); }
   geoCache.set(key, g);
   return g;
@@ -77,6 +77,33 @@ export function rawTexture(T, name, wrap = [1, 1]) { const t = texture(T, name, 
 
 /** Colours in models.json are as the Wii shows them; three.js mixes in linear light. */
 const LIT = /^mr001_|^op001_jump|^op001_dice/; // (these have no light painted on: they are lit by the scene)
+
+/** The lamps of the board, as the game sets them (read from its drawing): which way each one is, and its colour. The volcano has two, red ones. */
+const LAMPS = { way: { value: [0, 0, 0, 0, 0, 0, 0, 0, 0] }, hue: { value: [0, 0, 0, 0, 0, 0, 0, 0, 0] } };
+const SETS = {
+  island: [[-0.196, 0.784, 0.588, 0.531, -0.758, -0.379, 0, 0.97, -0.243], [240, 240, 230, 245, 245, 245, 240, 240, 230]],
+  volcano: [[-0.375, 0.874, -0.308, 0.485, -0.665, 0.568, 0, 1, 0], [200, 35, 0, 240, 35, 35, 0, 0, 0]],
+};
+export function setLamps(place) { const S = SETS[place]; LAMPS.way.value = S[0]; LAMPS.hue.value = S[1].map((v) => v / 255); }
+setLamps('island');
+const LAMP_V = (glow) => `uniform float lampWay[9]; uniform float lampHue[9]; varying vec3 vLamp;
+  vec3 lampOn(vec3 n) { vec3 c = vec3(${glow.map((v) => (v / 255).toFixed(4)).join(', ')}); for (int k = 0; k < 3; k++) c += max(dot(n, normalize(vec3(lampWay[k * 3], lampWay[k * 3 + 1], lampWay[k * 3 + 2]))), 0.0) * vec3(lampHue[k * 3], lampHue[k * 3 + 1], lampHue[k * 3 + 2]); return min(c, 1.0); }`;
+const LAMP_AT = `#include <project_vertex>
+  #ifdef USE_SKINNING
+    vLamp = lampOn(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz));
+  #else
+    vLamp = lampOn(normalize(mat3(modelMatrix) * normal));
+  #endif`;
+function lamps(M, light, shade = true) {
+  const before = M.onBeforeCompile, key = M.customProgramCacheKey ? M.customProgramCacheKey() : '';
+  M.onBeforeCompile = (sh, r) => {
+    before.call(M, sh, r); sh.uniforms.lampWay = LAMPS.way; sh.uniforms.lampHue = LAMPS.hue;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + LAMP_V(light[0])).replace('#include <project_vertex>', LAMP_AT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp;');
+    if (shade) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= pow(vLamp, vec3(2.2));');
+  };
+  M.customProgramCacheKey = () => key + 'lamps' + light[0] + shade;
+}
 
 /** What the game paints over a model by the way it faces: a picture times the model's own, or one added in a colour (in the Wii's own numbers). */
 function shine(T, M, list, lit) {
@@ -125,7 +152,8 @@ export function makeModel(T, name, opts = {}) {
     if (B[0]) { o.transparent = true; if (B[2] === 1) o.blending = T.AdditiveBlending; }
     else if (m.test && m.test[2] === 6) o.alphaTest = m.test[0] / 255;
     if (m.z) { o.depthTest = !!m.z[0]; o.depthWrite = !!m.z[1]; }
-    const M = new (lit ? T.MeshLambertMaterial : T.MeshBasicMaterial)(o);
+    const byLamp = m.light && !!piece.nrm && !opts.lit; if (byLamp && !m.color && !piece.col) o.color = new T.Color(`rgb(${m.light[1]})`);
+    const M = new (lit && !byLamp ? T.MeshLambertMaterial : T.MeshBasicMaterial)(o);
     if (B[2] === 1 && B[0]) M.fog = false;
     M.userData.fades = !!B[0];
     if (o.map && m.tex[1] && DATA.textures[m.tex[1]]) { // a second picture on top: pips, faces (by its own see-through), or the glowing twin of the first (by the clip)
@@ -143,21 +171,22 @@ export function makeModel(T, name, opts = {}) {
     }
     if (o.map && m.blendTo && o.vertexColors) { // the points' colours mix from the mixer's colour to the picture's (the saucer's beam)
       const c = m.color || [0, 0, 0]; M.color.set(0xffffff); M.map.colorSpace = T.NoColorSpace; M.userData.blendTo = true;
-      M.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = max(dot(normalize(mat3(modelMatrix) * normal), normalize(vec3(-250.0, 1000.0, 750.0))), 0.0);');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <map_fragment>', `vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')}), pic.rgb, vColor.rgb * vLamp), vec3(2.2)); diffuseColor.a *= pic.r * vColor.a;`).replace('#include <color_fragment>', ''); };
-      M.customProgramCacheKey = () => 'blendTo' + c;
-    }
+      M.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')}), pic.rgb, pow(vColor.rgb, vec3(1.0 / 2.2)) * vLamp), vec3(2.2)); diffuseColor.a *= pic.r * vColor.a;`).replace('#include <color_fragment>', ''); };
+      M.customProgramCacheKey = () => 'blendTo' + c; lamps(M, m.light || [[0, 0, 0]], false);
+    } else if (byLamp) lamps(M, m.light);
+    if (o.map && m.mist) { M.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= sampledDiffuseColor.rgb;'); }; M.customProgramCacheKey = () => 'mist'; }
     if (o.map && m.mix) { // the picture mixes two colours, then the points' own colours (the light rays at the top, the glows of an eruption)
       const [a, b, k] = m.mix, c3 = (c) => `vec3(${c.map((v) => (v / 255).toFixed(4)).join(', ')})`, u = M.userData.strength = { value: k }; M.color.set(0xffffff); M.map.colorSpace = T.NoColorSpace;
       M.onBeforeCompile = (sh) => { sh.uniforms.strength = u;
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float strength;').replace('#include <map_fragment>', `vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(${c3(a)}, ${c3(b)}, pic.rgb), vec3(2.2)); diffuseColor.a *= pic.r * strength;`); };
       M.customProgramCacheKey = () => 'mix' + m.mix;
     }
-    if (m.shine && piece.nrm) shine(T, M, m.shine, lit);
+    if (m.shine && piece.nrm) shine(T, M, m.shine, lit && !byLamp);
     return (mats[key] = M);
   };
   let skeleton = null; const meshes = [];
-  D.pieces.forEach((p, i) => {
+  D.pieces.forEach((p, i) => { if (p.mat === 'tms_mat') return;                    // (marks that are never drawn)
     const g = geometry(T, name, i, p), mat = matOf(p.mat, p); let m;
     if (p.si) {
       if (!skeleton) { // (the game's own inverse bind matrices, row by row)
@@ -177,6 +206,7 @@ export function makeModel(T, name, opts = {}) {
     bone: (n) => bones[byName[n]],
     /** The model as it is at a frame of one of its clips (looping clips wrap; others hold their last frame). */
     pose(clip, frame) {
+      if (!clip && (name === 'm001_30' || name === 'm001_31')) { clip = name + '_1'; frame = 0; }        // (a statue at rest: its light is out)
       const C = DATA.clips[clip];
       if (!C) { if (api.clip !== null) { bones.forEach((_, i) => rest(i)); for (const m of meshes) m.visible = !!D.bones[m.userData.bone][12]; for (const k in mats) if (mats[k].userData.fades) mats[k].opacity = 1; api.clip = null; } return api; }
       const f = C.loop && C.frames ? ((frame % C.frames) + C.frames) % C.frames : Math.max(0, Math.min(C.frames, frame));

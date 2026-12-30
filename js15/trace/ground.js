@@ -41,7 +41,13 @@ export function gameWater(T, island, d) {
         vec4 b = texture2D(tb, uv0 * 10.0 + vec2(-frame / 600.0, -9.0) + o / 128.0);
         vec3 c = mix(${vec(72, 149, 177)}, ${vec(175, 188, 190)}, l); float k = clamp(0.125 + l * l, 0.0, 1.0);
         c = clamp(c + c * b.rgb - 0.5, 0.0, 1.0); c = clamp(${vec(13, 67, 122)} + c * k * b.a, 0.0, 1.0); float a = ${solid ? '1.0' : '0.7451 * paint.a'};`;
+  const lava = `vec2 u2 = uv0 * 2.0; float f2 = frame * 0.002; vec3 q = bump(u2 + vec2(0.0, f2)); vec2 o = 819.0 * vec2(q.y, -q.x) / 1024.0 / 16.0;   // (the volcano's lava: the river's recipe in other colours)
+        vec2 s = vec2(-0.1809 * eye.x / eye.z + 0.48, 0.5093 * eye.y / eye.z + 0.4775); float l = texture2D(tl, s + o / 64.0).r;
+        vec4 b = texture2D(tb, u2 + vec2(-f2, 0.0) + o / 128.0);
+        vec3 c = mix(${vec(255, 70, 38)}, ${vec(191, 179, 176)}, l); float k = clamp(0.125 + l * l, 0.0, 1.0);
+        c = clamp(c + c * b.rgb - 0.5, 0.0, 1.0); c = clamp(${vec(222, 142, 6)} + c * k * b.a, 0.0, 1.0) * raw(paint.rgb); float a = 0.8627 * paint.a;`;
   const KIND = {
+    mr001m004_2: { body: lava, clear: 'over' },
     mr001m004: { body: surface(true) }, mr001m004v: { body: surface(false), clear: 'over' },
     mr001m008: { clear: 'add', body: `vec3 q = bump(vec2(-0.7, 0.2) * uv0 + vec2(0.0, 0.8)); vec4 t = texture2D(t8, uv0 + vec2(0.0, -0.012 * frame) + 598.0 * q.xy / 1024.0 / 8.0 / vec2(64.0, 128.0)); vec3 c = t.rgb * raw(paint.rgb); float a = t.a * paint.a * 160.0 / 255.0;` },
     mr001m009: { clear: 'add', body: 'vec4 t = texture2D(t9, uv0 + vec2(0.0, -0.025 * frame)); vec3 c = min(t.rgb + 160.0 / 255.0, 1.0); float a = t.a * paint.a;' },

@@ -7,7 +7,7 @@ import base64, glob, io, json, os, sys
 SRC, OUT = sys.argv[1:3]; here = os.path.dirname(os.path.abspath(__file__))
 ns = {'__name__': 'x'}; exec(open(here + '/extract_models.py').read().split('\nmodels, clips = {}, {}')[0].replace('SRC, OUT = sys.argv[1], sys.argv[2]', '').replace('os.path.dirname(__file__)', repr(here)), ns)
 rd, brres, mdl0, be, tex0 = (ns[k] for k in ('rd', 'brres', 'mdl0', 'be', 'tex0')); from PIL import Image
-J = json.load(open(OUT)); done = []
+J = json.load(open(OUT)); done = []; clear = set(); import numpy as np
 s = lambda v: (v & 0x7ff) - (0x800 if v & 0x400 else 0)
 for p in [SRC + '/map.brres.lz'] + sorted(glob.glob(SRC + '/option/*.brres.lz') + glob.glob(SRC + '/npc/*.brres.lz')):
     d = rd(p); R = brres(d)
@@ -58,10 +58,14 @@ for p in [SRC + '/map.brres.lz'] + sorted(glob.glob(SRC + '/option/*.brres.lz') 
                 st = [round(v, 4) for v in be('5f', d, a + 0x1b0)]
                 if st != [1, 1, 0, 0, 0] and xf.get(0x1040, 0) >> 7 & 31 >= 5 and not any(bp.get(q, 0) for q in range(0x10, 0x18)):   # (not where another picture bends it back into place: the glowing numbers)
                     e['st'] = st; done.append((n, m, 'st', st))
+            if be('I', d, a + 0x3fc)[0] >> 1 & 1: e['light'] = [list(d[a + 0x3f8:a + 0x3fb]), [255, 255, 255] if d[a + 0x3ff] & 1 else list(d[a + 0x3f4:a + 0x3f7])]; done.append((n, m, 'light', e['light']))    # (lit by the scene's lamps: its own glow, its own colour)
             if bp.get(0xc0) == 0x828af and d[sh + 0xc] == 1: e['blendTo'] = 1; done.append((n, m, 'blendTo'))
             if bp.get(0xc0, 0) & 0xfffff == 0x8248f and all(k in cr for k in (0xe2, 0xe3, 0xe4, 0xe5)):  # (the picture mixes two colours; then the points' colours, and the first colour's own strength)
                 e['mix'] = [[s(cr[0xe2]), s(cr[0xe3] >> 12), s(cr[0xe3])], [s(cr[0xe4]), s(cr[0xe5] >> 12), s(cr[0xe5])], round(s(cr[0xe2] >> 12) / 255, 4) if any(bp.get(0xc1 + 2 * i, 0) & 0xfff0 in (0xe0f0, 0xf070) for i in range(1, d[sh + 0xc])) else 1]
                 done.append((n, m, 'mix', e['mix'], [hex(bp.get(0xc0 + i, 0)) for i in range(2 * d[sh + 0xc])]))
+            if L and L[0][1] in J['textures'] and L[0][1] not in clear and be('I', d, R['Textures(NW4R)'][L[0][1]] + 0x20)[0] in (0, 1) and e['blend'][0] and (bp.get(0xc1, 0) >> 10 & 7 == 4 or bp.get(0xc1, 0) >> 4 & 7 == 4) and not e.get('blendTo'):
+                t = L[0][1]; clear.add(t); A = np.array(Image.open(io.BytesIO(base64.b64decode(J['textures'][t]))).convert('RGBA')); A[..., 3] = A[..., 0]; b = io.BytesIO(); Image.fromarray(A, 'RGBA').save(b, 'PNG'); J['textures'][t] = base64.b64encode(b.getvalue()).decode(); done.append((t, 'grey pictures are as see-through as they are dark'))
+            if bp.get(0xc0) == 0x8428f and bp.get(0xc2) == 0x8f03f: e['mist'] = 1; done.append((n, m, 'mist'))                  # (the mixer's colour x the picture, x the picture once more)
             if out:
                 e['shine'] = out; done.append((n, m, out))
                 for _, t, *_ in out:
