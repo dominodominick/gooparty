@@ -4,6 +4,7 @@ import { replay } from './replay.js';
 import { recordingMs } from '../game/recPick.js';
 import { direct } from './director.js';
 import { app } from '../app.js';
+import { RealTurn, loadRealTurn } from '../trace/realTurn.js';
 import { BoardScene } from './boardScene.js';
 import { rootTravels } from '../world/clipTable.js';
 import { INTRO_MS, ROUND_MS } from '../game/startTimings.js';
@@ -321,6 +322,28 @@ export class ViewerScene extends BoardScene {
     if (u >= 1) { if (a.end) a.end(); this.anim = null; }
   }
 
+  // ---------------------------------------------------------------- a whole turn, copied from the real game (js15/trace)
+  async playRealTurn() {
+    if (this.real || this.anim || !this.board) return;
+    this.realNote('Loading the turn\u2026'); const data = await loadRealTurn();
+    this.real = new RealTurn(this, data); this.realAt = 0; this.realPlaying = true; this.realNote('');
+    const panel = app.ui.querySelector('.viewer-panel'); if (panel) panel.style.display = 'none';
+    const bar = this.realBar = document.createElement('div'); bar.style.cssText = 'position:absolute;left:16px;right:16px;bottom:12px;z-index:20;display:flex;gap:12px;align-items:center;background:#0009;color:#fff;padding:8px 14px;border-radius:10px;font:bold 18px sans-serif';
+    bar.innerHTML = `<button type="button" data-r="play" style="font:inherit;padding:6px 14px">Pause</button><input type="range" min="0" max="${data.n - 1}" value="0" style="flex:1" aria-label="Frame"><span style="min-width:190px;text-align:right"></span><button type="button" data-r="close" style="font:inherit;padding:6px 14px">Close</button>`;
+    bar.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r === 'close') this.endRealTurn(); else { this.realPlaying = !this.realPlaying; b.textContent = this.realPlaying ? 'Pause' : 'Play'; } };
+    bar.querySelector('input').oninput = (e) => { this.realAt = Number(e.target.value); this.realPlaying = false; bar.querySelector('button').textContent = 'Play'; };
+    app.ui.appendChild(bar);
+  }
+  endRealTurn() { if (!this.real) return; this.real.dispose(); this.real = null; this.realBar.remove(); const panel = app.ui.querySelector('.viewer-panel'); if (panel) panel.style.display = ''; for (const p of Object.values(this.pawns)) this.place(p); }
+  realNote(t) { const el = app.ui.querySelector('#loadnote'); if (el) { el.textContent = t; el.style.display = t ? 'block' : 'none'; } }
+  update(dt) {
+    if (!this.real) return super.update(dt);
+    this.t += dt; if (this.board && this.board.tick) this.board.tick(dt);                       // (the sea runs on)
+    if (this.realPlaying) { this.realAt += dt * 60; if (this.realAt >= this.real.n) this.realAt = 0; }  // (60 frames a second, as the Wii)
+    this.real.show(this.realAt); this.lightMiis(); this.real.render(this.renderer);
+    if (this.realBar) { this.realBar.querySelector('input').value = Math.floor(this.realAt); this.realBar.querySelector('span').textContent = `frame ${Math.floor(this.realAt)} of ${this.real.n - 1}`; }
+  }
+
   // ---------------------------------------------------------------- camera
   updateCamera(dt = 1 / 60) {
     if (this.seqFreeCam) { // the sequence studio: the camera is yours to place
@@ -379,6 +402,7 @@ export class ViewerScene extends BoardScene {
     btn('Animation gallery', () => this.openGallery(), '#8a4a9a');
     btn('Sequence studio', () => this.openSequenceEditor(), '#8a4a9a');
     head('Play');
+    btn('Real turn (copied from the trace)', () => { if (!this.anim && !this.gallery) this.playRealTurn(); }, '#b0562a');
     for (const [label, fn] of this.demos()) btn(label, () => { if (!this.anim && !this.gallery) fn(); }, '#3c7a4a');
     const second = btn('Second player on the spike stretch: off', () => { this.secondPlayer = !this.secondPlayer; second.textContent = `Second player on the spike stretch: ${this.secondPlayer ? 'on' : 'off'}`; }, '#4a4a7a');
     this.gameCam = typeof window !== 'undefined' && !!window.__VIEW_GAMECAM;

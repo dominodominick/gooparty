@@ -70,7 +70,9 @@ def _run(s, b, ram, out):
             k, v = struct.unpack_from('>HH', b, i + 1); arr = 12 + (o - 0x20) // 8; c = (v >> 12) + 1; a = v & 0xFFF
             s['xf'][a:a + c] = struct.unpack('>%dI' % c, ram.bytes(s['base'][arr] + k * s['stride'][arr], 4 * c))
         elif o == 0x40:
-            a, z = struct.unpack_from('>II', b, i + 1); _run(s, ram.bytes(a, z), ram, out)
+            a, z = struct.unpack_from('>II', b, i + 1)
+            try: _run(s, ram.bytes(a, z), ram, out)
+            except AssertionError: pass                # (a stored list the game had already reused by the end of the frame)
         else:
             c = struct.unpack_from('>H', b, i + 1)[0]; z, pos, col = layout(s['lo'], s['hi'], s['vat'], o & 7); need += c * z
             if i + need > n: break
