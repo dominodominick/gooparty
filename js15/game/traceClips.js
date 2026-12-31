@@ -23,22 +23,21 @@ export function rollClip(dice, { add = false, partial = false } = {}) {
   return pickClip('roll', 'go', null, { dice: dice.length > 1 ? 2 : 1 }, tier ? { tier: { gold: 1, platinum: 2, silver: 2 }[tier] || 3 } : {});
 }
 const ms = (a, b) => scaledMs((b - a) * 1000 / 60);
-/** How long a sentence stays, in frames: in the real game until somebody presses a button; a computer presses after some 43 frames, too soon
- *  to be read by the others. Here nobody has to press: long enough to read it, longer on a player's own turn. */
-export const READ = { me: 150, cpu: 90 };
-/** Where a moment stands still for its text boxes: [[frame, for how many more frames, ...], ...]. `pages`: more than one sentence for a box, one after the other: { box: how many }. */
-export function talkHolds(clip, part, cpu = true, pages = {}) {
-  const c = TRACE_CLIPS[clip], P = c.parts[part], want = cpu ? READ.cpu : READ.me;
-  return (c.talk || []).filter(([a, z]) => z >= P[0] && z < P[1] - 1).map(([a, z, k]) => [z, Math.max(0, want * (pages[k] || 1) - (z - Math.max(a, P[0])))]).filter(([, n]) => n > 0);
+/** Where a moment waits for its text boxes: [[frame it waits on, frame it goes on from, how many sentences, which box], ...]. As in the real game a
+ *  box stays until somebody presses; how long it stayed in the recording does not matter (nothing moves meanwhile: those frames are left out).
+ *  `pages`: more than one sentence for a box, one after the other: { box: how many }. */
+export function talkHolds(clip, part, pages = {}) {
+  const c = TRACE_CLIPS[clip], P = c.parts[part]; return (c.talk || []).filter(([, z]) => z >= P[0] && z < P[1] - 1).map(([, z, k, h]) => [Math.max(P[0], h), z, pages[k] || 1, k]);
 }
-const more = (holds) => holds.reduce((n, h) => n + h[1], 0);
+/** How many frames a part takes, the waiting not counted. */
+export const talkLong = (P, holds) => P[1] - P[0] - (holds || []).reduce((n, h) => n + h[1] - h[0], 0);
 
 /** Hands copied moments to a list of events. `at`: { slot: where they were before } is read from the events themselves (move.from). */
 export function withClips(events, spaceOf, cpu = () => true, now = {}) {
   const out = []; let i = 0;
   const after = (j) => { const m = events[j]; return m && m.t === 'move' && m.mode === 'walk' && m.count ? m.count.total : null; };          // (what is left to walk, once it is over)
   const give = (n, clip, ex = {}) => {
-    const first = events[i], c = TRACE_CLIPS[clip], P = c.parts[ex.part], holds = ex.len != null || ex.end != null ? [] : talkHolds(clip, ex.part, cpu(ex.me ?? first.slot)), len = ex.len != null ? ms(0, ex.len) : ms(P[0], (ex.end ?? P[1]) + more(holds));
+    const first = events[i], c = TRACE_CLIPS[clip], P = c.parts[ex.part], holds = ex.len != null || ex.end != null ? [] : talkHolds(clip, ex.part), len = ex.len != null ? ms(0, ex.len) : ex.end != null ? ms(P[0], ex.end) : ms(0, talkLong(P, holds));
     const group = events.slice(i, i + n); if (ex.split) group.splice(-1, 1, ...ex.split);
     group.forEach((e, k) => {
       if (k >= (ex.split ? n : group.length)) { out.push(e); return; }                    // (the rest of a run that was cut in two)
@@ -46,6 +45,7 @@ export function withClips(events, spaceOf, cpu = () => true, now = {}) {
     });
     i += n;
   };
+  const rolled = (j) => { const d = events[j - 1]; return d && d.t === 'diceStop' ? { roll: [d.total], total: d.total } : {}; };               // (the number still standing there is what was rolled here)
   while (i < events.length) {
     const e = events[i], b = events[i + 1], c = events[i + 2], d = events[i + 3], at = spaceOf ? spaceOf(e, i, events) : null;
     const end = (m) => (m && m.path && m.path.length ? NAME(m.stopShort && m.to ? m.to : m.path[m.path.length - 1]) : null);
@@ -75,8 +75,8 @@ export function withClips(events, spaceOf, cpu = () => true, now = {}) {
       if (k != null && won && b && b.mode === 'spring') { give(2, k, { part: 'all', me, at: NAME(b.from), to: end(b) }); const f = events[i]; if (!rest && f && f.mode === 'spring') { const q = pickClip('duelWon', 'back', null); if (q != null) give(1, q, { part: 'back', me: f.slot, at: NAME(f.from), to: end(f) }); } continue; }
       if (k != null && !won) { give(1, k, { part: 'all', me, at }); continue; }
     }
-    if (e.t === 'broken' && e.challenge === 'final') { k = pickClip('final', 'win', null); if (k != null) { give(b && b.t === 'move' ? 3 : 2, k, { part: 'win' }); continue; } }   // (their dice were enough, on a later turn: straight to the gate)
-    if (e.t === 'space' && e.fx === 'finalFail') { k = pickClip('final', 'miss', null); if (k != null) { give(1, k, { part: 'miss' }); continue; } }                    // (their dice were not enough, on a later turn)
+    if (e.t === 'broken' && e.challenge === 'final') { k = pickClip('final', 'win', null); if (k != null) { give(b && b.t === 'move' ? 3 : 2, k, { part: 'win', ...rolled(i) }); continue; } }   // (their dice were enough, on a later turn: straight to the gate)
+    if (e.t === 'space' && e.fx === 'finalFail') { k = pickClip('final', 'miss', null); if (k != null) { give(1, k, { part: 'miss', ...rolled(i) }); continue; } }                    // (their dice were not enough, on a later turn)
     if (e.t === 'diceStop' && e.purpose) {
       const roll = e.dice.map((q) => q.v), v = roll[0], win = (kind, q = {}) => pickClip(kind, 'go', at, { win: 1, ...q }, { roll: v }), lose = (kind) => pickClip(kind, 'go', at, { win: 0 }, { roll: v }), more = { part: 'go', roll, total: e.total, at };
       if (e.purpose === 'vine' && b && c && c.mode === 'walk') {

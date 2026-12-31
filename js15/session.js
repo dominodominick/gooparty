@@ -82,6 +82,7 @@ export class Session {
       case 'ptr': this.game.setPointer(id, msg.x, msg.y, msg.b); return;
       case 'stop': this.game.requestStop(id); return;
       case 'choose': this.game.requestChoice(id, msg.o); return;
+      case 'next': if (this.game.next(id, msg.id)) this._said(msg.id); return;
       case 'name': if (this.game.setName(id, msg.name)) this._push(); return;
       default: return; // 'ping' etc.
     }
@@ -135,6 +136,7 @@ export class Session {
         return;
       }
       case 'roster': this.roster = msg.roster; this.board = msg.roster.board; this.onChange?.(); return;
+      case 'said': this.said = msg.id; return;
       case 'turn': this.board = msg.board; this._deliverTurn({ events: msg.events, board: msg.board }); return;
       case 'ptrs':
         this.target = msg.p;
@@ -194,6 +196,12 @@ export class Session {
     if (this.role === 'host') this.game.requestStop(HOST_ID);
     else this.net.send({ t: 'stop' });
   }
+
+  /** Go on from sentence `id` of a text box. The host decides whether you may; every screen goes on together. */
+  next(id) {
+    if (this.role === 'host') { if (this.game.next(HOST_ID, id)) this._said(id); } else this.net.send({ t: 'next', id });
+  }
+  _said(id) { this.said = id; this.net.broadcast({ t: 'said', id }); }
 
   /** Pick a path at the crates/barrels challenge: 0 or 1. */
   choose(option) {

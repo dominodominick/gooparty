@@ -351,6 +351,15 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 152: a text box stays until somebody presses
+
+- **No text box goes away by itself any more.** The game waits, on every screen, until somebody goes on: click the box, or press Space or Enter.
+- **Each box belongs to the player whose moment it is**, as in the real game. Only that player can go on; if it belongs to a computer, any player can. The host decides (`BoardGame.next`, `talks`), so it holds online too: everybody's screen goes on together. If the owner leaves, a computer has their seat and anybody can press; if they come back in the middle of a box, anybody can as well, because they do not see it any more.
+- **The box is grey**, and only the arrow has the owner's colour. It beats for whoever may press.
+- While a box is up the host's clock stands still, so computers do not roll behind it. The frames for which a box stayed up in the recording are left out: nothing moves in them. A title over a box still goes away after 99 frames.
+- If a screen cannot fetch a moment and so cannot show its box, it goes on by itself rather than leaving everybody waiting.
+- Missing or winning the final challenge with an ordinary roll showed the recorded number over the player's head instead of the one rolled.
+
 ## Build 151: even steps, nothing blinks, and text boxes that can be read
 
 - **The jitter was in the copies.** While the recording was made the game now and then stood still for a frame, or got one further than was read: 1,685 times and 193 times in the 69 copied turns. Those frames were copied as if they belonged to the game. Its animations count its steps, so they say which frames are which: `tools/trace/even.py` leaves out the ones on which nothing went on, puts the missing ones between their neighbours, and gives everything read a step early or late back to its own step. What was measured as 124, 125, 130 or 136 frames from landing to the dice is now 120 or 121 nearly everywhere; the vine swings in 120.

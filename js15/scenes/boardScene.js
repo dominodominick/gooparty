@@ -222,6 +222,7 @@ export class BoardScene {
       if ((e.code === 'Backquote' || e.code === 'F2') && !e.repeat && this.s.offline) { e.preventDefault(); this.toggleDev(); return; }
       if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); if (this.devOpen) this.toggleDev(false); else this.setPaused(!this.paused); return; }
       if (this.paused) return;
+      if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.canNext()) { e.preventDefault(); this.doNext(); return; }
       if (e.code === 'Space' && !e.repeat && this.canStop()) { e.preventDefault(); this.doStop(); }
       // Offline games only (handy for trying things out): while it is your roll, keys 1-6 put you right before the
       // vine, the guardian, the pool, the cave, the boulder and the summit.
@@ -1439,7 +1440,7 @@ export class BoardScene {
     a.t += dt * 1000;
     const u = Math.min(1, a.t / Math.max(1, a.dur));
     if (a.step) a.step(u);
-    if (u >= 1) { if (a.end) a.end(); this.anim = null; }
+    if (u >= 1 && a.t >= a.dur) { if (a.end) a.end(); this.anim = null; }                    // (a text box can have held it back: stage.js, go)
   }
 
   /** Nothing left to play: make sure what's on screen matches the host's truth, then show the HUD. */
@@ -2413,6 +2414,7 @@ export class BoardScene {
       <div class="hud-bottom">
         <div id="turnmsg" class="turnmsg"></div><br>
         <button id="stop" class="btn big" data-act="stop" hidden>Stop</button>
+        <button id="next" data-act="next" aria-label="Next" hidden style="position:absolute;left:190px;top:481px;width:900px;height:193px;z-index:5;background:none;border:0;padding:0;cursor:pointer;pointer-events:auto"></button>
         <span id="choices" class="row" hidden></span>
       </div>
       <div id="pause" class="pause" hidden>
@@ -2452,6 +2454,7 @@ export class BoardScene {
       else if (act === 'resume') this.setPaused(false);
       else if (this.paused && act !== 'lobby' && act !== 'leave') return;
       else if (act === 'stop') this.doStop();
+      else if (act === 'next') this.doNext();
       else if (act === 'choose') this.doChoose(Number(e.target.closest('[data-o]').dataset.o));
       else if (act === 'lobby') { this.setPaused(false); this.s.backToLobby(); }
       else if (act === 'leave') { this.setPaused(false); app.leave(); }
@@ -2566,6 +2569,16 @@ export class BoardScene {
 
   setBanner(html) { this.bannerText = html; app.ui.querySelector('#banner').innerHTML = ''; } // (no captions for now: the final text boxes come later. The text is kept for the test scripts)
   clearBanner() { app.ui.querySelector('#banner').innerHTML = ''; }
+
+  /** A text box waits for you: it is yours, or a computer's (then anybody can go on). */
+  mayNext() {
+    const R = this.stage && this.stage.read, r = R && this.s.roster && this.s.roster.players[R.owner]; if (!R || R.id == null) return false;
+    return R.owner === this.s.mySlot || !!(r && r.kind === 'npc') || !!(this.s.board && this.s.board.open && this.s.board.open.includes(R.id));
+  }
+  canNext() { return !this.paused && this.mayNext() && this.stage.read.waited > 6 && !(this.nextSent && this.nextSent.id === this.stage.read.id && this.t - this.nextSent.t < 1); }
+  doNext() { if (!this.canNext()) return; const id = this.stage.read.id; this.nextSent = { id, t: this.t }; this.s.next(id); const b = app.ui.querySelector('#next'); if (b && b.blur) b.blur(); }
+  /** The box itself can be clicked, by whoever may go on. */
+  showNext() { const b = app.ui.querySelector('#next'), on = this.mayNext(); if (this.stage && this.stage.read) this.stage.read.mine = on; if (b && b.hidden === on) { b.hidden = !on; const home = app.ui; if (home.appendChild && b.parentNode !== home) home.appendChild(b); } }
 
   canStop() {
     const c = this.control;

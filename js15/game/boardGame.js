@@ -11,7 +11,7 @@ import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
 import { INTRO_MS, ROUND_MS } from './startTimings.js';
 import { SEQUENCES } from './sequences.js';
-import { withClips, pickClip, rollClip, LAND, talkHolds } from './traceClips.js';
+import { withClips, pickClip, rollClip, LAND, talkHolds, talkLong } from './traceClips.js';
 import { TRACE_CLIPS } from './traceIndex.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
@@ -190,7 +190,10 @@ const note = (slot, text, extra = {}) => ({ t: 'space', slot, text, dur: extra.w
 
 export class BoardGame {
   static copied = true;                                                        // (moments copied from the real game take their events together: traceClips.js; the rule tests look at them one by one)
-  constructor({ slots, rng, isNpc = () => false }) {
+  static talkId = 0;                                                           // (each sentence of a text box has a number of its own, never used again)
+  /** `waits`: a text box stays until somebody presses (hostGame.js); without it nobody has to (the rule tests, the game behind the menu). */
+  constructor({ slots, rng, isNpc = () => false, waits = false }) {
+    this.waits = waits; this.talks = []; this.lag = 0; this.said = -1;
     this.players = [...slots];
     this.rng = rng; this.isNpc = isNpc;
     this.positions = {};
@@ -312,13 +315,32 @@ export class BoardGame {
       turn: this.turn, current: this.over ? null : this.current(), over: this.over, winner: this.winner,
       phase: this.phase, control: this.over ? null : this._control(), spikeNeeds: this.spikeNeeds, broken: { ...this.broken }, eruptions: this.eruptions.length,
       volcanoReturn: Object.fromEntries(Object.entries(this.volcanoReturn).map(([k, v]) => [k, { ...v }])),
+      said: this.said, open: this.talks.filter((t) => t.open).map((t) => t.id),
     };
   }
+
+  // ---- the text boxes ----
+  /** Every sentence in these events waits for whoever's moment it is, and the game with it. `t`: when the events begin. */
+  _askNext(events, t) {
+    if (!this.waits) return; let at = t;
+    for (const e of events) {
+      const holds = (e.clip || e.talk || {}).holds, P = holds && (e.clip ? e.clip.frames : TRACE_CLIPS[e.talk.i].parts.all), long = P && talkLong(P, holds); let gone = 0;
+      for (const h of holds || []) { h[4] = BoardGame.talkId; for (let q = 0; q < h[2]; q++) this.talks.push({ id: BoardGame.talkId++, owner: e.clip ? e.clip.me : e.slot, at: at + (e.dur || 0) * (h[0] - P[0] - gone) / long }); gone += h[1] - h[0]; }
+      at += (e.dur || 0) + (e.hold || 0);
+    }
+  }
+  /** Somebody pressed "go on" at sentence `id`: only the player it belongs to can, or anybody if that is a computer. */
+  next(slot, id) {
+    const t = this.talks[0]; if (!t || t.id !== id || !this.players.includes(slot) || (t.owner !== slot && !t.open && !this.isNpc(t.owner))) return false;
+    this.talks.shift(); this.said = id; return true;
+  }
+  /** Somebody comes back into a running game: what was being said to them they do not see any more, so anybody may go on. */
+  openTalks(slot) { for (const t of this.talks) if (t.owner === slot) t.open = true; }
 
   // ---- input from players ----
   /** A human pressed Stop on the spinning dice. */
   requestStop(slot) {
-    if (this.over || this.phase !== 'rolling' || slot !== this.current()) return false;
+    if (this.over || this.phase !== 'rolling' || slot !== this.current() || this.talks.length) return false;
     this.stopRequested = true;
     return true;
   }
@@ -326,7 +348,7 @@ export class BoardGame {
   /** A human picked crates (0) or barrels (1). */
   requestChoice(slot, option) {
     const n = this.step?.purpose === 'duel' ? this.step.options.length + 1 : 2;
-    if (this.over || this.phase !== 'choosing' || slot !== this.current() || !Number.isInteger(option) || option < 0 || option >= n) return false;
+    if (this.over || this.phase !== 'choosing' || this.talks.length || slot !== this.current() || !Number.isInteger(option) || option < 0 || option >= n) return false;
     this.choice = option;
     return true;
   }
@@ -334,6 +356,8 @@ export class BoardGame {
   /** Called ~60x/second by the host. Returns { events, board } when something happened. */
   update(now) {
     if (this.over) return null;
+    if (this.talks.length && now - this.lag >= this.talks[0].at) { this.lag = now - this.talks[0].at; return null; }                       // (a text box is up: the game's clock stands still)
+    now -= this.lag;
     const cur = this.current(), npc = this.isNpc(cur);
     if (this.phase === 'waiting') return now >= this.readyAt ? this._begin(now) : null;
     if (this.phase === 'rolling') {
@@ -356,8 +380,8 @@ export class BoardGame {
   _talk(slot, npc) {
     const T = this.told, tier = this.tiers[slot], die = tier && !T[tier], how = !npc && !T.how, first = !T.order && this.round === 1 && this.turn === 0;
     if (!die && !how && !first) return null; const last = [...(die ? ['die'] : []), ...(how ? ['how'] : [])], i = pickClip(first ? 'startFirst' : 'startDie', 'all', null); if (i == null || !last.length) return null;
-    if (tier) T[tier] = true; if (how) T.how = true; T.order = true; const c = TRACE_CLIPS[i], P = c.parts.all, k = c.talk[c.talk.length - 1][2], holds = talkHolds(i, 'all', npc && !first, { 0: first ? 0.6 : last.length, [k]: last.length });
-    return { i, holds, say: first ? [['done'], ['order'], last] : [last], tier: tier || null, place: this.turn + 1, dur: scaledMs((P[1] - P[0] + holds.reduce((n, h) => n + h[1], 0)) * 1000 / 60) };
+    if (tier) T[tier] = true; if (how) T.how = true; T.order = true; const c = TRACE_CLIPS[i], P = c.parts.all, k = c.talk[c.talk.length - 1][2], holds = talkHolds(i, 'all', { [k]: last.length });
+    return { i, holds, say: first ? [['done'], ['order'], last] : [last], tier: tier || null, place: this.turn + 1, dur: scaledMs(talkLong(P, holds) * 1000 / 60) };
   }
 
   /** Dice start spinning (or the crates/barrels choice appears). Nothing is decided yet. */
@@ -369,6 +393,7 @@ export class BoardGame {
     if (!this.step) { // a brand-new turn: black fade, the player's name, then the dice
       const card = BoardGame.copied && TRACE_CLIPS[pickClip('start', 'all', null)], intro = card ? scaledMs((card.parts.all[1] - card.parts.all[0]) * 1000 / 60) : recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
       const talk = card && this._talk(slot, this.isNpc(slot)); events.push({ t: 'turnStart', slot, dur: talk ? talk.dur : intro, ...(talk ? { talk } : {}) });
+      if (talk) this._askNext(events, now);
       this.phaseAt = now + (talk ? talk.dur : intro); // CPU / auto-stop timers count from when the dice appear
     }
     if (this.step?.kind === 'choice') {
@@ -454,7 +479,7 @@ export class BoardGame {
       const k = momentKey(e, e.t === 'space' && !e.fx ? spotType(this.positions[e.slot]) : null), q = k && !e.clip && !e.held && SEQUENCES[k];
       if (q) { const ms = Math.round(sequenceFrames(q, Math.round((e.dur || 0) * 60 / 1000)) * 1000 / 60); e.hold = Math.max(0, ms - (e.dur || 0)); }
     }
-    this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + (BoardGame.copied ? 0 : TIMING.gap);
+    this._askNext(events, now); this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + (BoardGame.copied ? 0 : TIMING.gap);
     return { events, board: this.snapshot() };
   }
 
@@ -485,7 +510,7 @@ export class BoardGame {
    * works as if you had landed there (a space's effect, a challenge starting, the summit). Returns a turn result.
    */
   devJump(slot, at, now) {
-    if (this.over || this.phase !== 'rolling' || this.current() !== slot || this.step) return null;
+    now -= this.lag; if (this.over || this.talks.length || this.phase !== 'rolling' || this.current() !== slot || this.step) return null;
     const events = [{ t: 'devJump', slot, to: { ...at }, dur: 700 }];
     const from = { ...this.positions[slot] };
     this.stopRequested = false; this.rigNext = null;

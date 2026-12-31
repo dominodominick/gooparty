@@ -57,6 +57,7 @@ export class HostGame {
       seat.kind = 'human'; seat.connId = connId; seat.connected = true;
       const n = cleanName(name); if (n) seat.name = n;
       if (cleanMii(mii)) seat.mii = cleanMii(mii);
+      if (this.board) this.board.openTalks(old);
       return { ok: true, slot: old, reclaimed: true };
     }
     if (this.scene !== 'lobby') return { ok: false, code: 'started', reason: 'That game has already started.' };
@@ -131,7 +132,7 @@ export class HostGame {
     }
     if (mode === 'pointerTest') { this.scene = 'pointerTest'; return { ok: true }; }
     this.scene = 'board';
-    this.board = new BoardGame({ slots: seated, rng: this.rng, isNpc: (i) => this.slots[i]?.kind === 'npc' });
+    this.board = new BoardGame({ slots: seated, rng: this.rng, isNpc: (i) => this.slots[i]?.kind === 'npc', waits: true });
     return { ok: true, events: this.board.start(now) };
   }
 
@@ -149,6 +150,12 @@ export class HostGame {
   requestStop(connId) {
     const slot = this._slotOf(connId);
     return slot !== -1 && !!this.board && this.board.requestStop(slot);
+  }
+
+  /** The player pressed "go on" at a text box. */
+  next(connId, id) {
+    const slot = this._slotOf(connId);
+    return slot !== -1 && !!this.board && this.board.next(slot, id);
   }
 
   /** The player picked crates (0) or barrels (1). */

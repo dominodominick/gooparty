@@ -2,7 +2,7 @@
 // recorded turn it lies in is shown frame by frame (realTurn.js) with our players in the recorded ones' places, on our board: the
 // Miis, the camera, the game's things and effects, the numbers and titles, all together and unbroken until the moment is over.
 import { TRACE_CLIPS } from '../game/traceIndex.js';
-import { pickClip, rollClip, landClip, SWING, BACK_AT } from '../game/traceClips.js';
+import { pickClip, rollClip, landClip, talkLong, SWING, BACK_AT } from '../game/traceClips.js';
 import { duelCard, duelCardCenter } from '../game/duelLayout.js';
 import { VOLCANO_OFFSET } from '../game/boardLayout.js';
 import { loadRealTurn, fetchTurn, RealTurn, loadShared } from './realTurn.js';
@@ -82,8 +82,8 @@ export class Stage {
     if (ev.held) { ev.dur = ev.was; return null; }
     if (ev.clip) {
       const c = TRACE_CLIPS[ev.clip.i], ok = c && this.open(c, ev.clip.part, ev.clip, ev);
-      if (!ok) { this.failed = true; ev.dur = ev.was; this.close(); return null; }
-      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.stand(P, ev.clip.holds); this.go(0); this.wait = false;
+      if (!ok) { this.unsaid(ev.clip.holds, ev.clip.me); this.failed = true; ev.dur = ev.was; this.close(); return null; }
+      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.stand(P, ev.clip.holds, ev.clip.me); this.go(0); this.wait = false;
       const S = this.sw = ev.clip.swing ? { ...ev.clip.swing, off: this.tau != null ? Math.max(-60, Math.min(60, this.tau - ev.clip.swing.tau)) : 0 } : null, len = S ? S.len : P[1] - P[0]; if (S) this.tau ??= S.tau;
       return { t: 0, dur: ev.dur, step: (u) => { if (S) this.at = P[0] + u * len; else this.go(u); }, end: () => { this.at = S ? P[0] + S.len : P[1] - 1; this.settle(ev); }, traced: c.id };
     }
@@ -110,17 +110,28 @@ export class Stage {
 
   /** Someone's turn starts: out of the black, their name on its strip, as the game shows it (over the board's own turn shot). */
   card(ev) {
-    const c = TRACE_CLIPS[ev.talk ? ev.talk.i : pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) return; this.stand(c.parts.all, ev.talk && ev.talk.holds); if (ev.talk) this.cur.o.words = ev.talk.say.map((L) => L.map((k) => SAY[k](this.s, ev)));
+    const c = TRACE_CLIPS[ev.talk ? ev.talk.i : pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) { this.unsaid(ev.talk && ev.talk.holds, ev.slot); return; } this.stand(c.parts.all, ev.talk && ev.talk.holds, ev.slot); if (ev.talk) this.cur.o.words = ev.talk.say.map((L) => L.map((k) => SAY[k](this.s, ev)));
     const f = document.querySelector('#fade'); if (f) f.style.opacity = '0'; this.s.blackIn = false; this.over = 0; this.wait = false; this.at = c.parts.all[0];
   }
-  /** A moment that stands still now and then, for a text box to be read (traceClips.js: talkHolds). */
-  stand(P, holds) { this.holds = holds || null; this.long = P[1] - P[0] + (holds || []).reduce((n, h) => n + h[1], 0); this.part = P; this.read = null; this.stood = 0; }
+  /** A moment that waits now and then, until somebody has read a text box (traceClips.js: talkHolds; [.., .., .., .., the number of its first sentence]). */
+  stand(P, holds, owner) { this.holds = holds || null; this.long = talkLong(P, holds); this.part = P; this.read = null; this.stood = 0; this.owner = owner; this.pressed = (holds || []).map(() => 0); }
+  /** This screen cannot show the box (its moment could not be fetched): whoever would have to press here goes straight on, or the game would wait for ever. */
+  unsaid(holds, owner) {
+    const s = this.s; for (const h of holds || []) for (let q = 0; h[4] != null && q < h[2]; q++) { this.read = { id: h[4] + q, owner }; if (s.mayNext()) s.s.next(h[4] + q); } this.read = null;
+  }
+  /** Has the host heard that somebody went on from this sentence? */
+  said(id) { const s = this.s.s; return id == null || Math.max(s.said ?? -1, (s.board && s.board.said) ?? -1) >= id; }
   /** Where it is when `u` of it (0 to 1) has gone by. */
-  go(u) { this.along(u * this.long); }
+  go(u) { const x = u * this.long, y = this.along(x); if (y < x && this.s.anim) this.s.anim.t = y / this.long * this.s.anim.dur; }
+  /** `x` frames on, the waiting not counted; not beyond a box nobody has pressed at. Gives back how far it got. */
   along(x) {
     const P = this.part; let f = P[0] + x; this.read = null; this.stood = 0;
-    for (const [at, n] of this.holds || []) { if (f <= at) break; if (f < at + n) { this.stood += f - at; this.read = { at, u: (f - at) / n, base: this.stood - (f - at), n }; f = at; break; } this.stood += n; f -= n; }
-    this.at = Math.min(P[1] - 1, f);
+    for (const [j, [at, on, n, , id]] of (this.holds || []).entries()) {
+      if (f < at) break; let k = 0; while (k < n && this.said(id == null ? null : id + k)) k++;
+      if (k < n) { this.read = { j, at, k, id: id + k, owner: this.owner, base: this.stood, waited: this.pressed[j] }; this.stood += this.pressed[j]; x -= f - at; f = at; break; }
+      this.stood += this.pressed[j] - (on - at); f += on - at;
+    }
+    this.at = Math.min(P[1] - 1, f); return x;
   }
   /** The dice come out and spin until Stop: at a challenge as it was there, on any other space one of the game's own rolls. */
   askRoll(ev) {
@@ -150,7 +161,7 @@ export class Stage {
     const n = c.slots.length, z = duelCard(n); return c.slots.map((slot, i) => [...at(duelCardCenter(i, n).x * 640, z.w / 2, s.duelHover === i), slot == null ? -1 : slot, slot == null ? 0 : c.places[i]]);
   }
   /** Stay in a part until something happens: it plays once, then its last picture goes on by itself. */
-  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; this.holds = null; }
+  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; this.holds = null; this.read = null; }
 
   // ------------------------------------------------------------------------------------------ one moment
   open(c, part, clip, ev) {
@@ -227,8 +238,9 @@ export class Stage {
     const k = this.cur; if (!k) return; const rt = k.rt, busy = !!this.s.anim; k.idle = busy ? 0 : (k.idle || 0) + dt * 60;
     if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
     else { this.waitKey = null; rt.stay = k.idle; } rt.spin = this.wait || !busy ? rt.stay : 0;
-    if (/^start/.test(k.c.k)) { this.over += dt * 60; this.along(this.over); rt.stay = 0; }
-    if (this.holds && !this.wait && busy) { rt.stay = this.stood; rt.stood = true; } else rt.stood = false; k.o.read = this.holds ? this.read : null; k.o.holds = this.holds;
+    if (this.read) this.pressed[this.read.j] += dt * 60;
+    if (/^start/.test(k.c.k)) { this.over = this.along(this.over + dt * 60); if (this.read && this.s.anim) this.s.anim.t = this.over / this.long * this.s.anim.dur; rt.stay = 0; }
+    if (this.holds && !this.wait && busy) { rt.stay = this.stood; rt.stood = true; } else rt.stood = false; k.o.read = this.holds ? this.read : null; k.o.holds = this.holds; this.s.showNext();
     rt.show(...this.swinging(dt)); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat && !(w.hold && this.at < w.hold)) w.pawn.traced = true;
   }
   /** On the vine they swing on and on (traceClips.js: SWING); when the die has come down they let go the next time they are at the back.
@@ -263,7 +275,7 @@ export class Stage {
   }
   /** The moment is over: our board takes them from where they stand now. */
   close(keep = false) {
-    const k = this.cur; if (!k) return; const s = this.s, rt = k.rt, last = rt.aim && !k.o.flat ? { x: s.camera.position.x, y: s.camera.position.y, z: s.camera.position.z, ...{ tx: rt.aim.x, ty: rt.aim.y, tz: rt.aim.z } } : null, black = rt.d.black && rt.d.black[Math.floor(this.at)], T = s.T;
+    this.read = null; this.s.showNext(); const k = this.cur; if (!k) return; const s = this.s, rt = k.rt, last = rt.aim && !k.o.flat ? { x: s.camera.position.x, y: s.camera.position.y, z: s.camera.position.z, ...{ tx: rt.aim.x, ty: rt.aim.y, tz: rt.aim.z } } : null, black = rt.d.black && rt.d.black[Math.floor(this.at)], T = s.T;
     const stand = rt.who.map((w) => { const g = w.pawn.group, e = new T.Euler().setFromQuaternion(g.quaternion, 'YXZ'); return { p: w.pawn, x: g.position.x, y: g.position.y, z: g.position.z, yaw: e.y, seen: g.visible }; });
     this.cur = null; s.traced = null; rt.dispose();
     for (const q of stand) { const p = q.p; p.traced = false; if (k.o.flat) continue; p.fx = null; p.hop = null; p.scale = 1; p.groundY = null; p.group.rotation.set(0, q.yaw, 0); const c = s.restCentre(p); if (q.seen && Math.hypot(q.x - c.x, q.z - c.z) < 2.6) { p.x = q.x; p.y = q.y; p.z = q.z; s.adoptSpot(p); } else s.snapPawn(p, p); p.yaw = p.faceYaw = q.yaw; s.place(p); }

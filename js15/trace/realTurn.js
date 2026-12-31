@@ -186,7 +186,8 @@ export class RealTurn {
     for (const x of this.crosses) { const on = i >= x.from && i < x.to; x.m.visible = on; if (on) x.m.material.opacity = i >= x.full ? 1 : (x.a + (255 - x.a) * (i - x.from) / Math.max(1, x.full - x.from)) / 255; }
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     { const T5 = this.d.things.find((t) => t.m === 'm001_42'), red = !!T5 && T5.on.some(([a, b]) => i >= a - 3 && i < b), grey = !o_ || o_.sky ? red : !!s.look.angry; s.board.sky.traverse((q) => { if (q.name === 'm001_42') q.visible = grey; if (q.name === 'm001_05') q.visible = !grey; }); }      // (the sky while the volcano has erupted)
-    if (this.fx) this.fx.show(i, this.eyeAt, this.flatCam, U, this.flatAt ?? i);
+    { const R = o_ && o_.read, at = this.d.fx && this.d.fx.at, n = 90; let f = i; if (R && this.fx && at[i + 1] > at[i] && i > n) f = i - n + Math.floor(R.waited) % n;       // (sparkles go on while a text box waits)
+      if (this.fx) this.fx.show(f, this.eyeAt, this.flatCam, U, this.flatAt ?? i); }
     if (this.crowd) this.crowd.show(i, on);
     const at = (L) => (L.filter(([f]) => f <= i).at(-1) || L[0])[1];
     if (this.d.panel) { const v = at(this.d.panel); for (const p of this.panels5) { const a = (v[p.k] || 0) / 255; p.o.visible = a > 0; p.o.material.opacity = a; p.o.renderOrder = a < 1 ? 1 + p.k / 10 : 0; } }     // (the number by the spike statue: the old one fades into the new)
@@ -203,10 +204,10 @@ export class RealTurn {
   onward(name, f, w) {
     const c = miiClips()[name]; let more = this.stay;
     if (this.stood) { // (it stood still for a text box: what goes round and round goes on from where it was by then, until something else begins)
-      if (!(c && c.loop)) return f; const R = this.o && this.o.read;
+      const R = this.o && this.o.read;
       if (w.late !== name) { if (!R) { w.late = null; return f; } w.late = name; w.lateBy = R.base; } more -= w.lateBy;
     }
-    f += more; return c && c.loop ? f % c.n : f; }
+    f += more; return c && c.loop ? ((f % c.n) + c.n) % c.n : this.stood && c ? Math.max(0, Math.min(c.n, f)) : f; }
   /** A die: while it waits it spins on the way it was spinning; and it comes to rest on what was rolled here, not what was rolled there. */
   dieAt(t, i) {
     if (!t.flat || !/dice/.test(t.m) || !this.o) return; const T = this.T, M = t.model.root.matrix, D = (this.dieTmp ||= { a: new T.Matrix4(), q: new T.Quaternion(), p: new T.Vector3(), s: new T.Vector3(), v: new T.Vector3(), b: new T.Quaternion() });
@@ -318,21 +319,27 @@ export class RealTurn {
     for (const o of parts) o.layers.set(0);
   }
 
+  /** A title goes away by itself, 99 frames after it came, whether or not the text box under it has been read. */
+  titleAt(i) {
+    const T = this.d.ui.title; let a = i; const K = this.titled ||= Object.keys(T).map(Number).sort((p, q) => p - q); a = K.filter((k, j) => k <= i && (!j || k - K[j - 1] > 4)).at(-1); if (a == null) return null;
+    const h = (this.o.holds || [])[0], age = i - a + (h && h[0] >= a ? this.stay : 0); if (age < 0 || age >= 99) return null; const t = T[a + Math.min(Math.floor(age), 20)] || T[i]; return t && [...t.slice(0, 4), age > 81 ? 255 * (99 - age) / 18 : t[4], t[5]];
+  }
+
   /** The text boxes and what a button does: where and when the game shows them, how strong, how its little sign beats; our words, our drawing. */
   boxes(g, i, font, whose) {
     const u = this.d.ui, X = (x) => x * 2, Y = (y) => y * 1.5, runs = (L, gap) => { const K = Object.keys(L || {}).map(Number).sort((a, b) => a - b), R = []; for (const k of K) if (R.length && k - R.at(-1)[1] <= gap) R.at(-1)[1] = k; else R.push([k, k]); return R; };
     this.said ||= runs(u.box, 6); this.asked ||= runs(Object.fromEntries(Object.entries(u.prompt || {}).filter(([, L]) => L.some((q) => q[5] === 0))), 40);
     const c = PLAYER_COLORS[whose(i)].hex, at = (L, k) => L.findIndex(([a, b]) => k >= a && k <= b), near = (L) => (L && (L[i] || L[i - 1] || L[i - 2])) || null, round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
     this.lines ||= [...this.said.map(([a]) => a), ...(this.d.next || [])].sort((a, b) => a - b);   // (when each sentence comes: with its box, or in the one already there)
-    const b = at(this.said, i) >= 0 && near(u.box), page = this.lines.filter((a) => a <= i).length - 1, R = this.o && this.o.read, own = this.o && this.o.words, W = own ? own[page] : [this.d.say[page]], words = W && W[W.length < 2 ? 0 : R ? Math.min(W.length - 1, Math.floor(R.u * W.length)) : (this.o.holds || []).some((h) => h[0] < i) ? W.length - 1 : 0];
+    const b = at(this.said, i) >= 0 && near(u.box), page = this.lines.filter((a) => a <= i).length - 1, R = this.o && this.o.read, own = this.o && this.o.words, W = own ? own[page] : [this.d.say[page]], words = W && W[W.length < 2 ? 0 : R ? Math.min(W.length - 1, R.k) : (this.o.holds || []).some((h) => h[3] === page && h[1] <= i) ? W.length - 1 : 0];
     if (b && words) {
       const x = X(b[0]), y = Y(b[1]), w = X(b[2]) - x, h = Y(b[3]) - y; g.save(); g.globalAlpha = b[4] / 255;
-      g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(255,255,255,0.93)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = c; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
+      g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(224,226,230,0.95)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = '#a3a8b0'; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
       const lines = words.replace(/\{me\}/g, this.s.nameOf(whose(i))).replace(/\{([0-3])\}/g, (_, k) => this.s.nameOf(this.map(k) ?? +k)).split('\n'), size = 38, step = 50; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 ${size}px ${font}`;
       const wide = Math.max(...lines.map((l) => g.measureText(l.replace(/\*/g, '')).width)), k = Math.min(1, (w - 90) / wide); g.font = `800 ${size * k}px ${font}`;
       lines.forEach((l, j) => { let tx = x + 45; const ty = y + h / 2 + (j - (lines.length - 1) / 2) * step * k; l.split('*').forEach((part, q) => { g.fillStyle = q % 2 ? '#d6336c' : '#23364d'; g.fillText(part, tx, ty); tx += g.measureText(part).width; }); });
       g.restore();
-      const o = u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * (0.4 + (R ? 0.03 * Math.sin((R.u * (R.n || 90)) / 5) : 0)); g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
+      const o = R ? [509.8, 399, 536.8, 435, 255] : u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * (R ? 0.62 + (R.mine ? 0.05 * Math.sin(R.waited / 7) : 0) : 0.5); g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
     }
     const p = ((near(u.prompt) || []).find((q) => q[5] === 0)); if (p) { if (p.length < 7) p.push(p[0] - 5.2, p[1] + 2, p[0] + 126.8, p[1] + 34);
       const x = X(p[6]), y = Y(p[7]), w = X(p[8]) - x, h = Y(p[9]) - y, cy = y + h / 2, r = h * 0.62; g.save(); g.globalAlpha = p[4] / 255; g.fillStyle = 'rgba(18,34,56,0.72)'; round(x, y, w, h, h / 2); g.fill();
@@ -392,7 +399,8 @@ export class RealTurn {
     const nm = (hud || this.o.title) && u.name[i]; if (nm) { const slot = this.o ? this.o.me : nm[5] ?? whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
     if (!this.o || !this.o.noCards) this.cards(g, i, font); else this.cards(g, i, font, true); this.boxes(g, i, font, whose);
     const strip = this.o && this.o.title && u.strip && u.strip[i]; if (strip) this.playOrder(g, strip, (this.s.s.board && this.s.s.board.order) || []);
-    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
+    let t = u.title[i]; if (this.stood && this.o) t = this.titleAt(i);
+    if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
     const N = u.num[i]; if (N && N.length > 1 && this.o && this.o.join && this.o.join(i)) { const v = this.o.num(null, 0, 2, i); if (v != null) text(String(v), Math.min(...N.map((r) => r[0])), N[0][1], Math.max(...N.map((r) => r[2])), N[0][3], N[0][4], '#2b63c9'); }
     else if (N) N.forEach((r, k) => { const v = this.o && this.o.num ? this.o.num(r[5], k, N.length, i) : r[5]; if (v != null) text(String(v), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9'); });
     // the tick: ours, uncovered as far as the game had drawn its own

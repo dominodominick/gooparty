@@ -388,7 +388,7 @@ __mods["js15/config.js"] = (() => {
 
 const GAME_TITLE = 'Party Island'; // placeholder name: pick your own
 
-const BUILD = '151'; // shown in the menu and in games; every player must have the same build
+const BUILD = '152'; // shown in the menu and in games; every player must have the same build
 
 const MAX_PLAYERS = 8;
 
@@ -1218,29 +1218,29 @@ const TRACE_CLIPS = [
   {"id":"spring-10","k":"spring","me":1,"n":576,"cuts":[341,485],"by":6,"parts":{"all":[60,483]},"at":"I10","to":"I16","dark":["all"],"inside":[]},
   {"id":"spring-12","k":"spring","me":2,"n":521,"cuts":[287,432],"by":4,"parts":{"all":[28,430]},"at":"I12","to":"I16","dark":["all"],"inside":[]},
   {"id":"spring","k":"spring","me":3,"n":835,"cuts":[684,829],"by":5,"parts":{"all":[413,827]},"at":"I34","to":"I39","dark":["all"],"inside":[]},
-  {"id":"blue-statue","k":"statue","me":1,"n":1576,"cuts":[523],"parts":{"all":[502,1574]},"at":"I28","to":"I47","dark":["all"],"talk":[[541,612,0]],"inside":[]},
-  {"id":"red-statue","k":"statue","me":0,"n":1430,"cuts":[6,7,9,503],"parts":{"all":[482,1428]},"at":"I45","to":"I26","dark":["all"],"talk":[[521,543,0]],"inside":[[7,1],[9,0]]},
-  {"id":"trex","k":"dino","me":3,"n":1221,"cuts":[1,488,933],"which":"trex","whole":1,"parts":{"all":[486,1220]},"at":"I33","to":"I23","dark":["all"],"talk":[[509,547,0]],"inside":[[1220,1]]},
-  {"id":"pterodactyl","k":"dino","me":1,"n":1635,"cuts":[465,777,778,779,780,781,782,783,784,785,786,787,788,790,791,792,793,794,795,796,797,798,799,800,801,897,985,1248,1393],"which":"ptero","whole":1,"parts":{"all":[463,1390]},"at":"I33","to":"I44","dark":["all"],"talk":[[486,516,0]],"inside":[]},
-  {"id":"tornado-none","k":"tornado0","me":0,"n":361,"cuts":[94,235],"parts":{"all":[92,233]},"at":"I21","to":"I21","dark":["all"],"talk":[[122,184,0]],"inside":[]},
-  {"id":"tornado","k":"tornado","me":1,"n":1536,"cuts":[1,715,1038,1514],"by":4,"last":1,"cpu":1,"parts":{"land":[713,834],"dice":[834,877],"go":[877,1511]},"at":"I21","to":"I21","other":3,"otherAt":"I23","otherTo":"I19","dark":["go"],"talk":[[743,782,0]],"inside":[]},
-  {"id":"ufo","k":"ufo","me":1,"n":1977,"cuts":[7,970,1337,1669,1793,1969],"last":1,"cpu":1,"parts":{"land":[968,1134],"dice":[1134,1177],"go":[1177,1967]},"at":"I16","to":"I25","other":3,"otherAt":"I25","otherTo":"I16","dark":["go"],"talk":[[998,1126,0]],"inside":[]},
+  {"id":"blue-statue","k":"statue","me":1,"n":1576,"cuts":[523],"parts":{"all":[502,1574]},"at":"I28","to":"I47","dark":["all"],"talk":[[541,612,0,565]],"inside":[]},
+  {"id":"red-statue","k":"statue","me":0,"n":1430,"cuts":[6,7,9,503],"parts":{"all":[482,1428]},"at":"I45","to":"I26","dark":["all"],"talk":[[521,543,0,543]],"inside":[[7,1],[9,0]]},
+  {"id":"trex","k":"dino","me":3,"n":1221,"cuts":[1,488,933],"which":"trex","whole":1,"parts":{"all":[486,1220]},"at":"I33","to":"I23","dark":["all"],"talk":[[509,547,0,533]],"inside":[[1220,1]]},
+  {"id":"pterodactyl","k":"dino","me":1,"n":1635,"cuts":[465,777,778,779,780,781,782,783,784,785,786,787,788,790,791,792,793,794,795,796,797,798,799,800,801,897,985,1248,1393],"which":"ptero","whole":1,"parts":{"all":[463,1390]},"at":"I33","to":"I44","dark":["all"],"talk":[[486,516,0,510]],"inside":[]},
+  {"id":"tornado-none","k":"tornado0","me":0,"n":361,"cuts":[94,235],"parts":{"all":[92,233]},"at":"I21","to":"I21","dark":["all"],"talk":[[122,184,0,146]],"inside":[]},
+  {"id":"tornado","k":"tornado","me":1,"n":1536,"cuts":[1,715,1038,1514],"by":4,"last":1,"cpu":1,"parts":{"land":[713,834],"dice":[834,877],"go":[877,1511]},"at":"I21","to":"I21","other":3,"otherAt":"I23","otherTo":"I19","dark":["go"],"talk":[[743,782,0,767]],"inside":[]},
+  {"id":"ufo","k":"ufo","me":1,"n":1977,"cuts":[7,970,1337,1669,1793,1969],"last":1,"cpu":1,"parts":{"land":[968,1134],"dice":[1134,1177],"go":[1177,1967]},"at":"I16","to":"I25","other":3,"otherAt":"I25","otherTo":"I16","dark":["go"],"talk":[[998,1126,0,1022]],"inside":[]},
   {"id":"skull","k":"skull","me":2,"n":1362,"cuts":[1,784,1116],"parts":{"all":[563,1109]},"at":"I29","to":"V0","dark":["all"],"inside":[[782,1],[1116,0]]},
   {"id":"inside","k":"spring","me":2,"n":600,"cuts":[1,589,592],"by":4,"parts":{"all":[416,599]},"at":"V1","to":"V4","dark":[],"inside":[[0,1]]},
-  {"id":"eruption","k":"eruption","me":1,"n":1847,"cuts":[1,733,865,1061,1288],"parts":{"all":[731,1846]},"at":"I35","to":"I35","dark":["all"],"talk":[[1528,1697,0]],"inside":[[1846,1]]},
-  {"id":"dragon-wall","k":"dragon","me":3,"n":1846,"cuts":[22,766,1003,1209,1577,1823],"win":1,"roll":6,"rest":1740,"cpu":1,"parts":{"land":[766,1003],"dice":[1003,1046],"go":[1046,1741]},"at":"I24","to":"I24","dark":[],"talk":[[953,996,1]],"inside":[]},
+  {"id":"eruption","k":"eruption","me":1,"n":1847,"cuts":[1,733,865,1061,1288],"parts":{"all":[731,1846]},"at":"I35","to":"I35","dark":["all"],"talk":[[1528,1697,0,1552]],"inside":[[1846,1]]},
+  {"id":"dragon-wall","k":"dragon","me":3,"n":1846,"cuts":[22,766,1003,1209,1577,1823],"win":1,"roll":6,"rest":1740,"cpu":1,"parts":{"land":[766,1003],"dice":[1003,1046],"go":[1046,1741]},"at":"I24","to":"I24","dark":[],"talk":[[953,996,1,977]],"inside":[]},
   {"id":"fireball","k":"dragon","me":0,"n":805,"cuts":[109,567],"win":0,"roll":1,"last":1,"cpu":0,"parts":{"land":[1,2],"dice":[2,3],"go":[3,565]},"at":"I24","to":"I23","dark":["go"],"inside":[]},
   {"id":"vine","k":"vine","me":0,"n":1930,"cuts":[1921],"counts":1317,"roll":6,"cpu":0,"vine":[1047,94,234,239],"parts":{"land":[1047,1078],"dice":[1078,1141],"go":[1141,1394]},"at":"I7","to":"I13","dark":[],"inside":[]},
-  {"id":"vine-1","k":"vine","me":0,"n":732,"cuts":[],"counts":551,"roll":1,"grab":99,"cpu":0,"vine":[61,308,450,459],"parts":{"land":[61,192],"dice":[192,369],"go":[369,608]},"at":"I7","to":"I8","dark":[],"talk":[[62,134,0]],"inside":[]},
-  {"id":"crates","k":"von","me":0,"n":1199,"cuts":[1048],"win":1,"roll":6,"rest":995,"cpu":0,"parts":{"land":[267,663],"dice":[663,691],"go":[691,997]},"at":"I49","to":"I49","dark":[],"talk":[[273,655,0]],"inside":[]},
+  {"id":"vine-1","k":"vine","me":0,"n":732,"cuts":[],"counts":551,"roll":1,"grab":99,"cpu":0,"vine":[61,308,450,459],"parts":{"land":[61,192],"dice":[192,369],"go":[369,608]},"at":"I7","to":"I8","dark":[],"talk":[[62,134,0,85]],"inside":[]},
+  {"id":"crates","k":"von","me":0,"n":1199,"cuts":[1048],"win":1,"roll":6,"rest":995,"cpu":0,"parts":{"land":[267,663],"dice":[663,691],"go":[691,997]},"at":"I49","to":"I49","dark":[],"talk":[[273,655,0,296]],"inside":[]},
   {"id":"barrels","k":"crates","me":0,"n":1542,"cuts":[716,1121,1454],"win":0,"which":"B2","parts":{"land":[715,836],"wait":[836,886],"go":[867,1453]},"at":"I42","to":"I43","dark":["go"],"inside":[]},
-  {"id":"spike","k":"spike","me":0,"n":1726,"cuts":[4,6,806,925,1132],"win":1,"roll":6,"rest":1435,"cpu":0,"parts":{"land":[805,925],"dice":[925,977],"go":[977,1436]},"at":"I61","to":"I61","dark":[],"talk":[[824,845,0]],"inside":[[4,1],[6,0]]},
-  {"id":"spike-back","k":"spike","me":3,"n":1893,"cuts":[591,710,905,1047,1136,1179,1595],"to":"I49","runners":[[0,"I60"],[2,"I59"]],"chase":1179,"win":0,"roll":4,"last":1,"cpu":1,"parts":{"land":[594,710],"dice":[710,753],"go":[753,1593]},"at":"I61","dark":["go"],"talk":[[609,633,0]],"inside":[]},
-  {"id":"summit","k":"final","me":0,"n":1643,"cuts":[14,248,491,830,1193],"win":1,"roll":6,"last":1,"rest":450,"cpu":0,"parts":{"land":[1,248],"dice":[248,268],"go":[268,1642],"win":[491,1642]},"at":"I78","to":"I79","dark":[],"talk":[[212,240,0],[1017,1192,1]],"inside":[]},
-  {"id":"duel","k":"duel","me":0,"n":986,"cuts":[113],"other":2,"parts":{"land":[109,810],"wait":[810,919],"go":[919,986]},"at":"I52","to":"I52","dark":["go"],"talk":[[282,421,0],[422,588,1],[589,730,2],[739,770,3]],"inside":[]},
-  {"id":"duel-won","k":"duelWon","me":0,"n":1104,"cuts":[3,5,370,512,874,1022],"parts":{"all":[0,499],"back":[499,1025]},"at":"I52","to":"I59","other":2,"otherAt":"I19","otherTo":"I12","dark":["back"],"talk":[[25,55,0],[56,74,1]],"inside":[[3,1],[5,0]]},
-  {"id":"duel-lost","k":"duelLost","me":1,"n":314,"cuts":[7,9,222],"parts":{"all":[0,222]},"at":"I39","to":"I39","dark":["all"],"talk":[[29,50,0]],"inside":[[7,1],[10,0],[222,1]]},
-  {"id":"rest-lost","k":"restLost","me":3,"n":313,"cuts":[5,7,222],"parts":{"all":[0,223]},"at":"I27","to":"I27","dark":["all"],"talk":[[27,56,0]],"inside":[[5,1],[8,0]]},
+  {"id":"spike","k":"spike","me":0,"n":1726,"cuts":[4,6,806,925,1132],"win":1,"roll":6,"rest":1435,"cpu":0,"parts":{"land":[805,925],"dice":[925,977],"go":[977,1436]},"at":"I61","to":"I61","dark":[],"talk":[[824,845,0,845]],"inside":[[4,1],[6,0]]},
+  {"id":"spike-back","k":"spike","me":3,"n":1893,"cuts":[591,710,905,1047,1136,1179,1595],"to":"I49","runners":[[0,"I60"],[2,"I59"]],"chase":1179,"win":0,"roll":4,"last":1,"cpu":1,"parts":{"land":[594,710],"dice":[710,753],"go":[753,1593]},"at":"I61","dark":["go"],"talk":[[609,633,0,633]],"inside":[]},
+  {"id":"summit","k":"final","me":0,"n":1643,"cuts":[14,248,491,830,1193],"win":1,"roll":6,"last":1,"rest":450,"cpu":0,"parts":{"land":[1,248],"dice":[248,268],"go":[268,1642],"win":[491,1642]},"at":"I78","to":"I79","dark":[],"talk":[[212,240,0,236],[1017,1192,1,1192]],"inside":[]},
+  {"id":"duel","k":"duel","me":0,"n":986,"cuts":[113],"other":2,"parts":{"land":[109,810],"wait":[810,919],"go":[919,986]},"at":"I52","to":"I52","dark":["go"],"talk":[[282,421,0,305],[422,588,1,442],[589,730,2,609],[739,770,3,761]],"inside":[]},
+  {"id":"duel-won","k":"duelWon","me":0,"n":1104,"cuts":[3,5,370,512,874,1022],"parts":{"all":[0,499],"back":[499,1025]},"at":"I52","to":"I59","other":2,"otherAt":"I19","otherTo":"I12","dark":["back"],"talk":[[25,55,0,49],[56,74,1,74]],"inside":[[3,1],[5,0]]},
+  {"id":"duel-lost","k":"duelLost","me":1,"n":314,"cuts":[7,9,222],"parts":{"all":[0,222]},"at":"I39","to":"I39","dark":["all"],"talk":[[29,50,0,50]],"inside":[[7,1],[10,0],[222,1]]},
+  {"id":"rest-lost","k":"restLost","me":3,"n":313,"cuts":[5,7,222],"parts":{"all":[0,223]},"at":"I27","to":"I27","dark":["all"],"talk":[[27,56,0,51]],"inside":[[5,1],[8,0]]},
   {"id":"leave","k":"leave","me":3,"n":796,"cuts":[138,703],"at":"V9","to":"I29","parts":{"all":[96,345]},"dark":[],"inside":[[0,1],[138,0],[701,1]]},
   {"id":"tornado","k":"roll","me":1,"n":1536,"cuts":[1,715,1038,1514],"dice":1,"parts":{"land":[90,91],"dice":[91,134],"go":[134,340]},"at":"I16","to":"I16","dark":[],"inside":[]},
   {"id":"barrels","k":"roll","me":0,"n":1542,"cuts":[716,1121,1454],"dice":2,"tier":1,"sum":215,"parts":{"land":[3,4],"dice":[4,20],"go":[20,274]},"at":"I31","to":"I31","dark":[],"inside":[]},
@@ -1252,12 +1252,12 @@ const TRACE_CLIPS = [
   {"id":"erupted","k":"erupted","me":2,"n":970,"cuts":[128,757],"parts":{"all":[101,355]},"at":"I27","to":"I22","dark":[],"inside":[]},
   {"id":"erupted","k":"eruptedAgain","me":2,"n":970,"cuts":[128,757],"parts":{"all":[355,584]},"at":"I22","to":"I18","dark":[],"inside":[]},
   {"id":"erupted","k":"eruptedEnd","me":2,"n":970,"cuts":[128,757],"parts":{"all":[584,755]},"at":"I18","to":"I18","dark":["all"],"inside":[]},
-  {"id":"rest","k":"rest","me":0,"n":249,"cuts":[11],"parts":{"land":[7,248]},"at":"I27","to":"I27","dark":["land"],"talk":[[180,204,0],[205,221,1]],"inside":[]},
-  {"id":"rest-won","k":"restWon","me":0,"n":614,"cuts":[1,3,381,523],"parts":{"all":[0,524]},"at":"I27","to":"I37","dark":["all"],"talk":[[23,68,0]],"inside":[[1,1],[3,0]]},
+  {"id":"rest","k":"rest","me":0,"n":249,"cuts":[11],"parts":{"land":[7,248]},"at":"I27","to":"I27","dark":["land"],"talk":[[180,204,0,203],[205,221,1,221]],"inside":[]},
+  {"id":"rest-won","k":"restWon","me":0,"n":614,"cuts":[1,3,381,523],"parts":{"all":[0,524]},"at":"I27","to":"I37","dark":["all"],"talk":[[23,68,0,48]],"inside":[[1,1],[3,0]]},
   {"id":"surprise","k":"shout","me":3,"n":661,"cuts":[258,383,599],"parts":{"all":[237,596]},"at":"V4","to":"I29","dark":["all"],"inside":[[0,1],[383,0]]},
   {"id":"crate","k":"crates","me":0,"n":1405,"cuts":[217,598,981,1312],"win":0,"which":"C3","parts":{"land":[597,718],"wait":[718,756],"go":[738,1312]},"at":"I42","to":"I43","dark":["go"],"inside":[[1312,1]]},
-  {"id":"volcano-fall","k":"von","me":3,"n":1101,"cuts":[681,1007],"win":0,"roll":1,"last":1,"cpu":1,"parts":{"land":[78,274],"dice":[274,316],"go":[316,1006]},"at":"I49","to":"V0","dark":["go"],"talk":[[78,265,0]],"inside":[[679,1],[1007,0]]},
-  {"id":"summit-miss","k":"final","me":1,"n":1038,"cuts":[172,406,665,948],"win":0,"roll":1,"last":1,"cpu":1,"parts":{"land":[151,406],"dice":[406,449],"go":[449,948],"miss":[665,948]},"at":"I78","to":"I78","dark":["go","miss"],"talk":[[372,399,0],[884,920,1]],"inside":[[948,1]]},
+  {"id":"volcano-fall","k":"von","me":3,"n":1101,"cuts":[681,1007],"win":0,"roll":1,"last":1,"cpu":1,"parts":{"land":[78,274],"dice":[274,316],"go":[316,1006]},"at":"I49","to":"V0","dark":["go"],"talk":[[78,265,0,102]],"inside":[[679,1],[1007,0]]},
+  {"id":"summit-miss","k":"final","me":1,"n":1038,"cuts":[172,406,665,948],"win":0,"roll":1,"last":1,"cpu":1,"parts":{"land":[151,406],"dice":[406,449],"go":[449,948],"miss":[665,948]},"at":"I78","to":"I78","dark":["go","miss"],"talk":[[372,399,0,396],[884,920,1,909]],"inside":[[948,1]]},
   {"id":"vine-4","k":"vine","me":3,"n":603,"cuts":[],"counts":403,"roll":4,"cpu":1,"vine":[13,144,296,359],"parts":{"land":[13,114],"dice":[114,157],"go":[157,470]},"at":"I7","to":"I11","dark":[],"inside":[]},
   {"id":"trex","k":"start","me":3,"n":1221,"cuts":[1,488,933],"parts":{"all":[1,91]},"at":"I27","to":"I27","dark":[],"inside":[[1220,1]]},
   {"id":"spring-1","k":"spring","me":0,"n":591,"cuts":[316,461],"by":5,"parts":{"all":[6,459]},"at":"I1","to":"I6","dark":["all"],"inside":[]},
@@ -1266,22 +1266,22 @@ const TRACE_CLIPS = [
   {"id":"spring-69","k":"spring","me":1,"n":504,"cuts":[264,414],"by":-4,"red":1,"parts":{"all":[6,412]},"at":"I69","to":"I65","dark":["all"],"inside":[]},
   {"id":"spring-77","k":"spring","me":3,"n":522,"cuts":[283,433],"by":-4,"red":1,"parts":{"all":[5,431]},"at":"I77","to":"I73","dark":["all"],"inside":[]},
   {"id":"skull-71","k":"skull","me":2,"n":647,"cuts":[9,227,553],"parts":{"all":[6,552]},"at":"I71","to":"V0","dark":["all"],"inside":[[225,1],[553,0]]},
-  {"id":"tornado-5","k":"tornado","me":2,"n":962,"cuts":[8,339,872],"by":5,"last":1,"cpu":1,"parts":{"land":[6,127],"dice":[127,170],"go":[170,870]},"at":"I21","to":"I21","other":3,"otherAt":"I19","otherTo":"I14","dark":["go"],"talk":[[37,96,0]],"inside":[]},
-  {"id":"tornado-6","k":"tornado","me":0,"n":956,"cuts":[8,389],"by":6,"last":1,"cpu":0,"parts":{"land":[6,136],"dice":[136,235],"go":[235,864]},"at":"I21","to":"I21","other":3,"otherAt":"I14","otherTo":"I8","dark":["go"],"talk":[[36,128,0]],"inside":[]},
-  {"id":"tornado-36","k":"tornado","me":2,"n":906,"cuts":[8,342],"by":5,"last":1,"cpu":1,"parts":{"land":[6,136],"dice":[136,178],"go":[178,814]},"at":"I36","to":"I36","other":1,"otherAt":"I35","otherTo":"I30","dark":["go"],"talk":[[36,72,0],[78,127,1]],"inside":[]},
-  {"id":"tornado-68","k":"tornado","me":1,"n":840,"cuts":[8,334,804,806,807],"by":5,"last":1,"cpu":1,"parts":{"land":[6,127],"dice":[127,170],"go":[170,801]},"at":"I68","to":"I68","other":3,"otherAt":"I70","otherTo":"I65","dark":["go"],"talk":[[36,102,0]],"inside":[]},
-  {"id":"tornado-72","k":"tornado","me":3,"n":874,"cuts":[8,329,803],"by":4,"last":1,"cpu":1,"parts":{"land":[6,128],"dice":[128,170],"go":[170,800]},"at":"I72","to":"I72","other":1,"otherAt":"I65","otherTo":"I60","dark":["go"],"talk":[[37,60,0],[68,99,1]],"inside":[]},
-  {"id":"ufo-16","k":"ufo","me":1,"n":1075,"cuts":[8,313,645,769,945],"last":1,"cpu":1,"parts":{"land":[6,127],"dice":[127,170],"go":[170,943]},"at":"I16","to":"I0","other":3,"otherAt":"I0","otherTo":"I16","dark":["go"],"talk":[[36,70,0]],"inside":[]},
-  {"id":"ufo-57","k":"ufo","me":2,"n":1058,"cuts":[7,336,668,792,968],"last":1,"cpu":1,"parts":{"land":[5,126],"dice":[126,169],"go":[169,966]},"at":"I57","to":"I59","other":3,"otherAt":"I59","otherTo":"I57","dark":["go"],"talk":[[35,56,0],[64,106,1]],"inside":[]},
+  {"id":"tornado-5","k":"tornado","me":2,"n":962,"cuts":[8,339,872],"by":5,"last":1,"cpu":1,"parts":{"land":[6,127],"dice":[127,170],"go":[170,870]},"at":"I21","to":"I21","other":3,"otherAt":"I19","otherTo":"I14","dark":["go"],"talk":[[37,96,0,61]],"inside":[]},
+  {"id":"tornado-6","k":"tornado","me":0,"n":956,"cuts":[8,389],"by":6,"last":1,"cpu":0,"parts":{"land":[6,136],"dice":[136,235],"go":[235,864]},"at":"I21","to":"I21","other":3,"otherAt":"I14","otherTo":"I8","dark":["go"],"talk":[[36,128,0,61]],"inside":[]},
+  {"id":"tornado-36","k":"tornado","me":2,"n":906,"cuts":[8,342],"by":5,"last":1,"cpu":1,"parts":{"land":[6,136],"dice":[136,178],"go":[178,814]},"at":"I36","to":"I36","other":1,"otherAt":"I35","otherTo":"I30","dark":["go"],"talk":[[36,72,0,61],[78,127,1,102]],"inside":[]},
+  {"id":"tornado-68","k":"tornado","me":1,"n":840,"cuts":[8,334,804,806,807],"by":5,"last":1,"cpu":1,"parts":{"land":[6,127],"dice":[127,170],"go":[170,801]},"at":"I68","to":"I68","other":3,"otherAt":"I70","otherTo":"I65","dark":["go"],"talk":[[36,102,0,61]],"inside":[]},
+  {"id":"tornado-72","k":"tornado","me":3,"n":874,"cuts":[8,329,803],"by":4,"last":1,"cpu":1,"parts":{"land":[6,128],"dice":[128,170],"go":[170,800]},"at":"I72","to":"I72","other":1,"otherAt":"I65","otherTo":"I60","dark":["go"],"talk":[[37,60,0,60],[68,99,1,91]],"inside":[]},
+  {"id":"ufo-16","k":"ufo","me":1,"n":1075,"cuts":[8,313,645,769,945],"last":1,"cpu":1,"parts":{"land":[6,127],"dice":[127,170],"go":[170,943]},"at":"I16","to":"I0","other":3,"otherAt":"I0","otherTo":"I16","dark":["go"],"talk":[[36,70,0,60]],"inside":[]},
+  {"id":"ufo-57","k":"ufo","me":2,"n":1058,"cuts":[7,336,668,792,968],"last":1,"cpu":1,"parts":{"land":[5,126],"dice":[126,169],"go":[169,966]},"at":"I57","to":"I59","other":3,"otherAt":"I59","otherTo":"I57","dark":["go"],"talk":[[35,56,0,56],[64,106,1,87]],"inside":[]},
   {"id":"vine-2","k":"vine","me":1,"n":467,"cuts":[],"counts":389,"roll":2,"cpu":1,"vine":[1,143,297,357],"parts":{"land":[1,101],"dice":[101,144],"go":[144,445]},"at":"I7","to":"I9","dark":[],"inside":[]},
   {"id":"spring-17","k":"spring","me":0,"n":498,"cuts":[263,408],"by":4,"parts":{"all":[4,406]},"at":"I17","to":"I21","dark":["all"],"inside":[]},
   {"id":"spring-44","k":"spring","me":1,"n":548,"cuts":[313,458],"by":5,"parts":{"all":[6,456]},"at":"I44","to":"I50","dark":["all"],"inside":[]},
   {"id":"spring-54","k":"spring","me":2,"n":572,"cuts":[337,482],"by":5,"parts":{"all":[68,480]},"at":"I54","to":"I59","dark":["all"],"inside":[]},
   {"id":"spring-66","k":"spring","me":3,"n":499,"cuts":[265,410],"by":4,"parts":{"all":[5,408]},"at":"I66","to":"I70","dark":["all"],"inside":[]},
   {"id":"inside-3","k":"spring","me":3,"n":540,"cuts":[301,445],"by":4,"parts":{"all":[6,444]},"at":"V3","to":"V7","dark":["all"],"inside":[[0,1],[445,0]]},
-  {"id":"blue-30","k":"statue","me":0,"n":1128,"cuts":[27,1038],"parts":{"all":[6,1036]},"at":"I30","to":"I47","dark":["all"],"talk":[[45,74,0]],"inside":[]},
-  {"id":"ptero-46","k":"dino","me":2,"n":1036,"cuts":[8,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,451,539,802,946],"which":"ptero","whole":1,"parts":{"all":[6,944]},"at":"I46","to":"I57","dark":["all"],"talk":[[30,61,0]],"inside":[]},
-  {"id":"trex-46","k":"dino","me":1,"n":859,"cuts":[8,471,770],"which":"trex","whole":1,"parts":{"all":[6,768]},"at":"I46","to":"I41","dark":["all"],"talk":[[30,52,0]],"inside":[]},
+  {"id":"blue-30","k":"statue","me":0,"n":1128,"cuts":[27,1038],"parts":{"all":[6,1036]},"at":"I30","to":"I47","dark":["all"],"talk":[[45,74,0,69]],"inside":[]},
+  {"id":"ptero-46","k":"dino","me":2,"n":1036,"cuts":[8,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,451,539,802,946],"which":"ptero","whole":1,"parts":{"all":[6,944]},"at":"I46","to":"I57","dark":["all"],"talk":[[30,61,0,53]],"inside":[]},
+  {"id":"trex-46","k":"dino","me":1,"n":859,"cuts":[8,471,770],"which":"trex","whole":1,"parts":{"all":[6,768]},"at":"I46","to":"I41","dark":["all"],"talk":[[30,52,0,52]],"inside":[]},
   {"id":"crate-1","k":"crates","me":1,"n":883,"cuts":[7,460,793],"cpu":1,"win":0,"which":"C1","parts":{"land":[6,126],"wait":[126,180],"go":[208,791]},"at":"I42","to":"I43","dark":["go"],"inside":[]},
   {"id":"crate-2","k":"crates","me":1,"n":891,"cuts":[3,469,802],"cpu":1,"win":0,"which":"C2","parts":{"land":[2,122],"wait":[122,184],"go":[211,800]},"at":"I42","to":"I43","dark":["go"],"inside":[]},
   {"id":"barrel-1","k":"crates","me":3,"n":887,"cuts":[7,464,797],"cpu":1,"win":0,"which":"B1","parts":{"land":[6,126],"wait":[126,180],"go":[205,795]},"at":"I42","to":"I43","dark":["go"],"inside":[]},
@@ -1289,10 +1289,10 @@ const TRACE_CLIPS = [
   {"id":"crates-ok","k":"crates","me":0,"n":476,"cuts":[17],"win":1,"roll":0,"which":"C","parts":{"land":[16,136],"wait":[136,176],"go":[183,372]},"at":"I42","to":"I43","dark":[],"inside":[]},
   {"id":"barrel-3","k":"crates","me":1,"n":890,"cuts":[5,467,800],"cpu":1,"win":0,"which":"B3","parts":{"land":[4,124],"wait":[124,178],"go":[217,798]},"at":"I42","to":"I43","dark":["go"],"inside":[]},
   {"id":"vine-5","k":"vine","me":1,"n":462,"cuts":[],"counts":388,"roll":5,"cpu":1,"vine":[1,143,291,356],"parts":{"land":[1,101],"dice":[101,144],"go":[144,461]},"at":"I7","to":"I12","dark":[],"inside":[]},
-  {"id":"ufo-76","k":"ufo","me":0,"n":1026,"cuts":[7,304,636,760,936],"last":1,"cpu":0,"parts":{"land":[5,126],"dice":[126,148],"go":[148,934]},"at":"I76","to":"I72","other":3,"otherAt":"I72","otherTo":"I76","dark":["go"],"talk":[[35,77,0],[85,107,1]],"inside":[]},
-  {"id":"duel-39","k":"duel","me":1,"n":602,"cuts":[11],"cpu":1,"other":2,"parts":{"land":[6,354],"wait":[354,413],"go":[414,598]},"at":"I39","to":"I39","dark":["go"],"talk":[[181,202,0],[203,227,1],[228,249,2],[256,313,3]],"inside":[]},
-  {"id":"first","k":"startFirst","me":0,"n":440,"cuts":[2],"parts":{"all":[0,303]},"at":"V9","to":"I0","dark":[],"talk":[[22,79,0],[80,117,1],[210,293,2]],"inside":[[0,1],[2,0]]},
-  {"id":"silver","k":"startDie","me":1,"n":265,"cuts":[22],"parts":{"all":[22,152]},"at":"I0","to":"I0","dark":[],"talk":[[109,142,0]],"inside":[]},
+  {"id":"ufo-76","k":"ufo","me":0,"n":1026,"cuts":[7,304,636,760,936],"last":1,"cpu":0,"parts":{"land":[5,126],"dice":[126,148],"go":[148,934]},"at":"I76","to":"I72","other":3,"otherAt":"I72","otherTo":"I76","dark":["go"],"talk":[[35,77,0,60],[85,107,1,107]],"inside":[]},
+  {"id":"duel-39","k":"duel","me":1,"n":602,"cuts":[11],"cpu":1,"other":2,"parts":{"land":[6,354],"wait":[354,413],"go":[414,598]},"at":"I39","to":"I39","dark":["go"],"talk":[[181,202,0,202],[203,227,1,221],[228,249,2,247],[256,313,3,280]],"inside":[]},
+  {"id":"first","k":"startFirst","me":0,"n":440,"cuts":[2],"parts":{"all":[0,303]},"at":"V9","to":"I0","dark":[],"talk":[[22,79,0,46],[80,117,1,99],[210,293,2,234]],"inside":[[0,1],[2,0]]},
+  {"id":"silver","k":"startDie","me":1,"n":265,"cuts":[22],"parts":{"all":[22,152]},"at":"I0","to":"I0","dark":[],"talk":[[109,142,0,133]],"inside":[]},
 ];
 
 return { TRACE_CLIPS };
@@ -1323,22 +1323,21 @@ function rollClip(dice, { add = false, partial = false } = {}) {
   return pickClip('roll', 'go', null, { dice: dice.length > 1 ? 2 : 1 }, tier ? { tier: { gold: 1, platinum: 2, silver: 2 }[tier] || 3 } : {});
 }
 const ms = (a, b) => scaledMs((b - a) * 1000 / 60);
-/** How long a sentence stays, in frames: in the real game until somebody presses a button; a computer presses after some 43 frames, too soon
- *  to be read by the others. Here nobody has to press: long enough to read it, longer on a player's own turn. */
-const READ = { me: 150, cpu: 90 };
-/** Where a moment stands still for its text boxes: [[frame, for how many more frames, ...], ...]. `pages`: more than one sentence for a box, one after the other: { box: how many }. */
-function talkHolds(clip, part, cpu = true, pages = {}) {
-  const c = TRACE_CLIPS[clip], P = c.parts[part], want = cpu ? READ.cpu : READ.me;
-  return (c.talk || []).filter(([a, z]) => z >= P[0] && z < P[1] - 1).map(([a, z, k]) => [z, Math.max(0, want * (pages[k] || 1) - (z - Math.max(a, P[0])))]).filter(([, n]) => n > 0);
+/** Where a moment waits for its text boxes: [[frame it waits on, frame it goes on from, how many sentences, which box], ...]. As in the real game a
+ *  box stays until somebody presses; how long it stayed in the recording does not matter (nothing moves meanwhile: those frames are left out).
+ *  `pages`: more than one sentence for a box, one after the other: { box: how many }. */
+function talkHolds(clip, part, pages = {}) {
+  const c = TRACE_CLIPS[clip], P = c.parts[part]; return (c.talk || []).filter(([, z]) => z >= P[0] && z < P[1] - 1).map(([, z, k, h]) => [Math.max(P[0], h), z, pages[k] || 1, k]);
 }
-const more = (holds) => holds.reduce((n, h) => n + h[1], 0);
+/** How many frames a part takes, the waiting not counted. */
+const talkLong = (P, holds) => P[1] - P[0] - (holds || []).reduce((n, h) => n + h[1] - h[0], 0);
 
 /** Hands copied moments to a list of events. `at`: { slot: where they were before } is read from the events themselves (move.from). */
 function withClips(events, spaceOf, cpu = () => true, now = {}) {
   const out = []; let i = 0;
   const after = (j) => { const m = events[j]; return m && m.t === 'move' && m.mode === 'walk' && m.count ? m.count.total : null; };          // (what is left to walk, once it is over)
   const give = (n, clip, ex = {}) => {
-    const first = events[i], c = TRACE_CLIPS[clip], P = c.parts[ex.part], holds = ex.len != null || ex.end != null ? [] : talkHolds(clip, ex.part, cpu(ex.me ?? first.slot)), len = ex.len != null ? ms(0, ex.len) : ms(P[0], (ex.end ?? P[1]) + more(holds));
+    const first = events[i], c = TRACE_CLIPS[clip], P = c.parts[ex.part], holds = ex.len != null || ex.end != null ? [] : talkHolds(clip, ex.part), len = ex.len != null ? ms(0, ex.len) : ex.end != null ? ms(P[0], ex.end) : ms(0, talkLong(P, holds));
     const group = events.slice(i, i + n); if (ex.split) group.splice(-1, 1, ...ex.split);
     group.forEach((e, k) => {
       if (k >= (ex.split ? n : group.length)) { out.push(e); return; }                    // (the rest of a run that was cut in two)
@@ -1346,6 +1345,7 @@ function withClips(events, spaceOf, cpu = () => true, now = {}) {
     });
     i += n;
   };
+  const rolled = (j) => { const d = events[j - 1]; return d && d.t === 'diceStop' ? { roll: [d.total], total: d.total } : {}; };               // (the number still standing there is what was rolled here)
   while (i < events.length) {
     const e = events[i], b = events[i + 1], c = events[i + 2], d = events[i + 3], at = spaceOf ? spaceOf(e, i, events) : null;
     const end = (m) => (m && m.path && m.path.length ? NAME(m.stopShort && m.to ? m.to : m.path[m.path.length - 1]) : null);
@@ -1375,8 +1375,8 @@ function withClips(events, spaceOf, cpu = () => true, now = {}) {
       if (k != null && won && b && b.mode === 'spring') { give(2, k, { part: 'all', me, at: NAME(b.from), to: end(b) }); const f = events[i]; if (!rest && f && f.mode === 'spring') { const q = pickClip('duelWon', 'back', null); if (q != null) give(1, q, { part: 'back', me: f.slot, at: NAME(f.from), to: end(f) }); } continue; }
       if (k != null && !won) { give(1, k, { part: 'all', me, at }); continue; }
     }
-    if (e.t === 'broken' && e.challenge === 'final') { k = pickClip('final', 'win', null); if (k != null) { give(b && b.t === 'move' ? 3 : 2, k, { part: 'win' }); continue; } }   // (their dice were enough, on a later turn: straight to the gate)
-    if (e.t === 'space' && e.fx === 'finalFail') { k = pickClip('final', 'miss', null); if (k != null) { give(1, k, { part: 'miss' }); continue; } }                    // (their dice were not enough, on a later turn)
+    if (e.t === 'broken' && e.challenge === 'final') { k = pickClip('final', 'win', null); if (k != null) { give(b && b.t === 'move' ? 3 : 2, k, { part: 'win', ...rolled(i) }); continue; } }   // (their dice were enough, on a later turn: straight to the gate)
+    if (e.t === 'space' && e.fx === 'finalFail') { k = pickClip('final', 'miss', null); if (k != null) { give(1, k, { part: 'miss', ...rolled(i) }); continue; } }                    // (their dice were not enough, on a later turn)
     if (e.t === 'diceStop' && e.purpose) {
       const roll = e.dice.map((q) => q.v), v = roll[0], win = (kind, q = {}) => pickClip(kind, 'go', at, { win: 1, ...q }, { roll: v }), lose = (kind) => pickClip(kind, 'go', at, { win: 0 }, { roll: v }), more = { part: 'go', roll, total: e.total, at };
       if (e.purpose === 'vine' && b && c && c.mode === 'walk') {
@@ -1417,7 +1417,7 @@ function vineSwing(clip, since = 717, first = false) {
 }
 const LAND = { vine: 'vine', dragon: 'dragon', crates: 'crates', volcanoOrNot: 'von', spike: 'spike', tornado: 'tornado', ufo: 'ufo', mgRest: 'rest', mg11: 'duel' };
 
-return { pickClip, rollClip, READ, talkHolds, withClips, landClip, SWING, vineSwing, LAND };
+return { pickClip, rollClip, talkHolds, talkLong, withClips, landClip, SWING, vineSwing, LAND };
 })();
 __mods["js15/game/boardGame.js"] = (() => {
 // Turn-by-turn Board Game Island rules. Pure logic: only the host runs it.
@@ -1433,7 +1433,7 @@ const { BRIDGE_RUN, BRIDGE_FPS } = __mods["js15/game/bridgeRun.js"];
 const { REC_INDEX } = __mods["js15/game/recIndex.js"];
 const { INTRO_MS, ROUND_MS } = __mods["js15/game/startTimings.js"];
 const { SEQUENCES } = __mods["js15/game/sequences.js"];
-const { withClips, pickClip, rollClip, LAND, talkHolds } = __mods["js15/game/traceClips.js"];
+const { withClips, pickClip, rollClip, LAND, talkHolds, talkLong } = __mods["js15/game/traceClips.js"];
 const { TRACE_CLIPS } = __mods["js15/game/traceIndex.js"];
 const { ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX, EXIT_POS, isChallenge, nodeAt, trackNodes, gapBetween, CROSSING_KINDS } = __mods["js15/game/boardData.js"];
 
@@ -1609,7 +1609,10 @@ const note = (slot, text, extra = {}) => ({ t: 'space', slot, text, dur: extra.w
 
 class BoardGame {
   static copied = true;                                                        // (moments copied from the real game take their events together: traceClips.js; the rule tests look at them one by one)
-  constructor({ slots, rng, isNpc = () => false }) {
+  static talkId = 0;                                                           // (each sentence of a text box has a number of its own, never used again)
+  /** `waits`: a text box stays until somebody presses (hostGame.js); without it nobody has to (the rule tests, the game behind the menu). */
+  constructor({ slots, rng, isNpc = () => false, waits = false }) {
+    this.waits = waits; this.talks = []; this.lag = 0; this.said = -1;
     this.players = [...slots];
     this.rng = rng; this.isNpc = isNpc;
     this.positions = {};
@@ -1731,13 +1734,32 @@ class BoardGame {
       turn: this.turn, current: this.over ? null : this.current(), over: this.over, winner: this.winner,
       phase: this.phase, control: this.over ? null : this._control(), spikeNeeds: this.spikeNeeds, broken: { ...this.broken }, eruptions: this.eruptions.length,
       volcanoReturn: Object.fromEntries(Object.entries(this.volcanoReturn).map(([k, v]) => [k, { ...v }])),
+      said: this.said, open: this.talks.filter((t) => t.open).map((t) => t.id),
     };
   }
+
+  // ---- the text boxes ----
+  /** Every sentence in these events waits for whoever's moment it is, and the game with it. `t`: when the events begin. */
+  _askNext(events, t) {
+    if (!this.waits) return; let at = t;
+    for (const e of events) {
+      const holds = (e.clip || e.talk || {}).holds, P = holds && (e.clip ? e.clip.frames : TRACE_CLIPS[e.talk.i].parts.all), long = P && talkLong(P, holds); let gone = 0;
+      for (const h of holds || []) { h[4] = BoardGame.talkId; for (let q = 0; q < h[2]; q++) this.talks.push({ id: BoardGame.talkId++, owner: e.clip ? e.clip.me : e.slot, at: at + (e.dur || 0) * (h[0] - P[0] - gone) / long }); gone += h[1] - h[0]; }
+      at += (e.dur || 0) + (e.hold || 0);
+    }
+  }
+  /** Somebody pressed "go on" at sentence `id`: only the player it belongs to can, or anybody if that is a computer. */
+  next(slot, id) {
+    const t = this.talks[0]; if (!t || t.id !== id || !this.players.includes(slot) || (t.owner !== slot && !t.open && !this.isNpc(t.owner))) return false;
+    this.talks.shift(); this.said = id; return true;
+  }
+  /** Somebody comes back into a running game: what was being said to them they do not see any more, so anybody may go on. */
+  openTalks(slot) { for (const t of this.talks) if (t.owner === slot) t.open = true; }
 
   // ---- input from players ----
   /** A human pressed Stop on the spinning dice. */
   requestStop(slot) {
-    if (this.over || this.phase !== 'rolling' || slot !== this.current()) return false;
+    if (this.over || this.phase !== 'rolling' || slot !== this.current() || this.talks.length) return false;
     this.stopRequested = true;
     return true;
   }
@@ -1745,7 +1767,7 @@ class BoardGame {
   /** A human picked crates (0) or barrels (1). */
   requestChoice(slot, option) {
     const n = this.step?.purpose === 'duel' ? this.step.options.length + 1 : 2;
-    if (this.over || this.phase !== 'choosing' || slot !== this.current() || !Number.isInteger(option) || option < 0 || option >= n) return false;
+    if (this.over || this.phase !== 'choosing' || this.talks.length || slot !== this.current() || !Number.isInteger(option) || option < 0 || option >= n) return false;
     this.choice = option;
     return true;
   }
@@ -1753,6 +1775,8 @@ class BoardGame {
   /** Called ~60x/second by the host. Returns { events, board } when something happened. */
   update(now) {
     if (this.over) return null;
+    if (this.talks.length && now - this.lag >= this.talks[0].at) { this.lag = now - this.talks[0].at; return null; }                       // (a text box is up: the game's clock stands still)
+    now -= this.lag;
     const cur = this.current(), npc = this.isNpc(cur);
     if (this.phase === 'waiting') return now >= this.readyAt ? this._begin(now) : null;
     if (this.phase === 'rolling') {
@@ -1775,8 +1799,8 @@ class BoardGame {
   _talk(slot, npc) {
     const T = this.told, tier = this.tiers[slot], die = tier && !T[tier], how = !npc && !T.how, first = !T.order && this.round === 1 && this.turn === 0;
     if (!die && !how && !first) return null; const last = [...(die ? ['die'] : []), ...(how ? ['how'] : [])], i = pickClip(first ? 'startFirst' : 'startDie', 'all', null); if (i == null || !last.length) return null;
-    if (tier) T[tier] = true; if (how) T.how = true; T.order = true; const c = TRACE_CLIPS[i], P = c.parts.all, k = c.talk[c.talk.length - 1][2], holds = talkHolds(i, 'all', npc && !first, { 0: first ? 0.6 : last.length, [k]: last.length });
-    return { i, holds, say: first ? [['done'], ['order'], last] : [last], tier: tier || null, place: this.turn + 1, dur: scaledMs((P[1] - P[0] + holds.reduce((n, h) => n + h[1], 0)) * 1000 / 60) };
+    if (tier) T[tier] = true; if (how) T.how = true; T.order = true; const c = TRACE_CLIPS[i], P = c.parts.all, k = c.talk[c.talk.length - 1][2], holds = talkHolds(i, 'all', { [k]: last.length });
+    return { i, holds, say: first ? [['done'], ['order'], last] : [last], tier: tier || null, place: this.turn + 1, dur: scaledMs(talkLong(P, holds) * 1000 / 60) };
   }
 
   /** Dice start spinning (or the crates/barrels choice appears). Nothing is decided yet. */
@@ -1788,6 +1812,7 @@ class BoardGame {
     if (!this.step) { // a brand-new turn: black fade, the player's name, then the dice
       const card = BoardGame.copied && TRACE_CLIPS[pickClip('start', 'all', null)], intro = card ? scaledMs((card.parts.all[1] - card.parts.all[0]) * 1000 / 60) : recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
       const talk = card && this._talk(slot, this.isNpc(slot)); events.push({ t: 'turnStart', slot, dur: talk ? talk.dur : intro, ...(talk ? { talk } : {}) });
+      if (talk) this._askNext(events, now);
       this.phaseAt = now + (talk ? talk.dur : intro); // CPU / auto-stop timers count from when the dice appear
     }
     if (this.step?.kind === 'choice') {
@@ -1873,7 +1898,7 @@ class BoardGame {
       const k = momentKey(e, e.t === 'space' && !e.fx ? spotType(this.positions[e.slot]) : null), q = k && !e.clip && !e.held && SEQUENCES[k];
       if (q) { const ms = Math.round(sequenceFrames(q, Math.round((e.dur || 0) * 60 / 1000)) * 1000 / 60); e.hold = Math.max(0, ms - (e.dur || 0)); }
     }
-    this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + (BoardGame.copied ? 0 : TIMING.gap);
+    this._askNext(events, now); this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + (BoardGame.copied ? 0 : TIMING.gap);
     return { events, board: this.snapshot() };
   }
 
@@ -1904,7 +1929,7 @@ class BoardGame {
    * works as if you had landed there (a space's effect, a challenge starting, the summit). Returns a turn result.
    */
   devJump(slot, at, now) {
-    if (this.over || this.phase !== 'rolling' || this.current() !== slot || this.step) return null;
+    now -= this.lag; if (this.over || this.talks.length || this.phase !== 'rolling' || this.current() !== slot || this.step) return null;
     const events = [{ t: 'devJump', slot, to: { ...at }, dur: 700 }];
     const from = { ...this.positions[slot] };
     this.stopRequested = false; this.rigNext = null;
@@ -2430,6 +2455,7 @@ class HostGame {
       seat.kind = 'human'; seat.connId = connId; seat.connected = true;
       const n = cleanName(name); if (n) seat.name = n;
       if (cleanMii(mii)) seat.mii = cleanMii(mii);
+      if (this.board) this.board.openTalks(old);
       return { ok: true, slot: old, reclaimed: true };
     }
     if (this.scene !== 'lobby') return { ok: false, code: 'started', reason: 'That game has already started.' };
@@ -2504,7 +2530,7 @@ class HostGame {
     }
     if (mode === 'pointerTest') { this.scene = 'pointerTest'; return { ok: true }; }
     this.scene = 'board';
-    this.board = new BoardGame({ slots: seated, rng: this.rng, isNpc: (i) => this.slots[i]?.kind === 'npc' });
+    this.board = new BoardGame({ slots: seated, rng: this.rng, isNpc: (i) => this.slots[i]?.kind === 'npc', waits: true });
     return { ok: true, events: this.board.start(now) };
   }
 
@@ -2522,6 +2548,12 @@ class HostGame {
   requestStop(connId) {
     const slot = this._slotOf(connId);
     return slot !== -1 && !!this.board && this.board.requestStop(slot);
+  }
+
+  /** The player pressed "go on" at a text box. */
+  next(connId, id) {
+    const slot = this._slotOf(connId);
+    return slot !== -1 && !!this.board && this.board.next(slot, id);
   }
 
   /** The player picked crates (0) or barrels (1). */
@@ -2872,6 +2904,7 @@ class Session {
       case 'ptr': this.game.setPointer(id, msg.x, msg.y, msg.b); return;
       case 'stop': this.game.requestStop(id); return;
       case 'choose': this.game.requestChoice(id, msg.o); return;
+      case 'next': if (this.game.next(id, msg.id)) this._said(msg.id); return;
       case 'name': if (this.game.setName(id, msg.name)) this._push(); return;
       default: return; // 'ping' etc.
     }
@@ -2925,6 +2958,7 @@ class Session {
         return;
       }
       case 'roster': this.roster = msg.roster; this.board = msg.roster.board; this.onChange?.(); return;
+      case 'said': this.said = msg.id; return;
       case 'turn': this.board = msg.board; this._deliverTurn({ events: msg.events, board: msg.board }); return;
       case 'ptrs':
         this.target = msg.p;
@@ -2984,6 +3018,12 @@ class Session {
     if (this.role === 'host') this.game.requestStop(HOST_ID);
     else this.net.send({ t: 'stop' });
   }
+
+  /** Go on from sentence `id` of a text box. The host decides whether you may; every screen goes on together. */
+  next(id) {
+    if (this.role === 'host') { if (this.game.next(HOST_ID, id)) this._said(id); } else this.net.send({ t: 'next', id });
+  }
+  _said(id) { this.said = id; this.net.broadcast({ t: 'said', id }); }
 
   /** Pick a path at the crates/barrels challenge: 0 or 1. */
   choose(option) {
@@ -4429,7 +4469,8 @@ class RealTurn {
     for (const x of this.crosses) { const on = i >= x.from && i < x.to; x.m.visible = on; if (on) x.m.material.opacity = i >= x.full ? 1 : (x.a + (255 - x.a) * (i - x.from) / Math.max(1, x.full - x.from)) / 255; }
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     { const T5 = this.d.things.find((t) => t.m === 'm001_42'), red = !!T5 && T5.on.some(([a, b]) => i >= a - 3 && i < b), grey = !o_ || o_.sky ? red : !!s.look.angry; s.board.sky.traverse((q) => { if (q.name === 'm001_42') q.visible = grey; if (q.name === 'm001_05') q.visible = !grey; }); }      // (the sky while the volcano has erupted)
-    if (this.fx) this.fx.show(i, this.eyeAt, this.flatCam, U, this.flatAt ?? i);
+    { const R = o_ && o_.read, at = this.d.fx && this.d.fx.at, n = 90; let f = i; if (R && this.fx && at[i + 1] > at[i] && i > n) f = i - n + Math.floor(R.waited) % n;       // (sparkles go on while a text box waits)
+      if (this.fx) this.fx.show(f, this.eyeAt, this.flatCam, U, this.flatAt ?? i); }
     if (this.crowd) this.crowd.show(i, on);
     const at = (L) => (L.filter(([f]) => f <= i).at(-1) || L[0])[1];
     if (this.d.panel) { const v = at(this.d.panel); for (const p of this.panels5) { const a = (v[p.k] || 0) / 255; p.o.visible = a > 0; p.o.material.opacity = a; p.o.renderOrder = a < 1 ? 1 + p.k / 10 : 0; } }     // (the number by the spike statue: the old one fades into the new)
@@ -4446,10 +4487,10 @@ class RealTurn {
   onward(name, f, w) {
     const c = miiClips()[name]; let more = this.stay;
     if (this.stood) { // (it stood still for a text box: what goes round and round goes on from where it was by then, until something else begins)
-      if (!(c && c.loop)) return f; const R = this.o && this.o.read;
+      const R = this.o && this.o.read;
       if (w.late !== name) { if (!R) { w.late = null; return f; } w.late = name; w.lateBy = R.base; } more -= w.lateBy;
     }
-    f += more; return c && c.loop ? f % c.n : f; }
+    f += more; return c && c.loop ? ((f % c.n) + c.n) % c.n : this.stood && c ? Math.max(0, Math.min(c.n, f)) : f; }
   /** A die: while it waits it spins on the way it was spinning; and it comes to rest on what was rolled here, not what was rolled there. */
   dieAt(t, i) {
     if (!t.flat || !/dice/.test(t.m) || !this.o) return; const T = this.T, M = t.model.root.matrix, D = (this.dieTmp ||= { a: new T.Matrix4(), q: new T.Quaternion(), p: new T.Vector3(), s: new T.Vector3(), v: new T.Vector3(), b: new T.Quaternion() });
@@ -4561,21 +4602,27 @@ class RealTurn {
     for (const o of parts) o.layers.set(0);
   }
 
+  /** A title goes away by itself, 99 frames after it came, whether or not the text box under it has been read. */
+  titleAt(i) {
+    const T = this.d.ui.title; let a = i; const K = this.titled ||= Object.keys(T).map(Number).sort((p, q) => p - q); a = K.filter((k, j) => k <= i && (!j || k - K[j - 1] > 4)).at(-1); if (a == null) return null;
+    const h = (this.o.holds || [])[0], age = i - a + (h && h[0] >= a ? this.stay : 0); if (age < 0 || age >= 99) return null; const t = T[a + Math.min(Math.floor(age), 20)] || T[i]; return t && [...t.slice(0, 4), age > 81 ? 255 * (99 - age) / 18 : t[4], t[5]];
+  }
+
   /** The text boxes and what a button does: where and when the game shows them, how strong, how its little sign beats; our words, our drawing. */
   boxes(g, i, font, whose) {
     const u = this.d.ui, X = (x) => x * 2, Y = (y) => y * 1.5, runs = (L, gap) => { const K = Object.keys(L || {}).map(Number).sort((a, b) => a - b), R = []; for (const k of K) if (R.length && k - R.at(-1)[1] <= gap) R.at(-1)[1] = k; else R.push([k, k]); return R; };
     this.said ||= runs(u.box, 6); this.asked ||= runs(Object.fromEntries(Object.entries(u.prompt || {}).filter(([, L]) => L.some((q) => q[5] === 0))), 40);
     const c = PLAYER_COLORS[whose(i)].hex, at = (L, k) => L.findIndex(([a, b]) => k >= a && k <= b), near = (L) => (L && (L[i] || L[i - 1] || L[i - 2])) || null, round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
     this.lines ||= [...this.said.map(([a]) => a), ...(this.d.next || [])].sort((a, b) => a - b);   // (when each sentence comes: with its box, or in the one already there)
-    const b = at(this.said, i) >= 0 && near(u.box), page = this.lines.filter((a) => a <= i).length - 1, R = this.o && this.o.read, own = this.o && this.o.words, W = own ? own[page] : [this.d.say[page]], words = W && W[W.length < 2 ? 0 : R ? Math.min(W.length - 1, Math.floor(R.u * W.length)) : (this.o.holds || []).some((h) => h[0] < i) ? W.length - 1 : 0];
+    const b = at(this.said, i) >= 0 && near(u.box), page = this.lines.filter((a) => a <= i).length - 1, R = this.o && this.o.read, own = this.o && this.o.words, W = own ? own[page] : [this.d.say[page]], words = W && W[W.length < 2 ? 0 : R ? Math.min(W.length - 1, R.k) : (this.o.holds || []).some((h) => h[3] === page && h[1] <= i) ? W.length - 1 : 0];
     if (b && words) {
       const x = X(b[0]), y = Y(b[1]), w = X(b[2]) - x, h = Y(b[3]) - y; g.save(); g.globalAlpha = b[4] / 255;
-      g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(255,255,255,0.93)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = c; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
+      g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(224,226,230,0.95)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = '#a3a8b0'; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
       const lines = words.replace(/\{me\}/g, this.s.nameOf(whose(i))).replace(/\{([0-3])\}/g, (_, k) => this.s.nameOf(this.map(k) ?? +k)).split('\n'), size = 38, step = 50; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 ${size}px ${font}`;
       const wide = Math.max(...lines.map((l) => g.measureText(l.replace(/\*/g, '')).width)), k = Math.min(1, (w - 90) / wide); g.font = `800 ${size * k}px ${font}`;
       lines.forEach((l, j) => { let tx = x + 45; const ty = y + h / 2 + (j - (lines.length - 1) / 2) * step * k; l.split('*').forEach((part, q) => { g.fillStyle = q % 2 ? '#d6336c' : '#23364d'; g.fillText(part, tx, ty); tx += g.measureText(part).width; }); });
       g.restore();
-      const o = u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * (0.4 + (R ? 0.03 * Math.sin((R.u * (R.n || 90)) / 5) : 0)); g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
+      const o = R ? [509.8, 399, 536.8, 435, 255] : u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * (R ? 0.62 + (R.mine ? 0.05 * Math.sin(R.waited / 7) : 0) : 0.5); g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
     }
     const p = ((near(u.prompt) || []).find((q) => q[5] === 0)); if (p) { if (p.length < 7) p.push(p[0] - 5.2, p[1] + 2, p[0] + 126.8, p[1] + 34);
       const x = X(p[6]), y = Y(p[7]), w = X(p[8]) - x, h = Y(p[9]) - y, cy = y + h / 2, r = h * 0.62; g.save(); g.globalAlpha = p[4] / 255; g.fillStyle = 'rgba(18,34,56,0.72)'; round(x, y, w, h, h / 2); g.fill();
@@ -4635,7 +4682,8 @@ class RealTurn {
     const nm = (hud || this.o.title) && u.name[i]; if (nm) { const slot = this.o ? this.o.me : nm[5] ?? whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
     if (!this.o || !this.o.noCards) this.cards(g, i, font); else this.cards(g, i, font, true); this.boxes(g, i, font, whose);
     const strip = this.o && this.o.title && u.strip && u.strip[i]; if (strip) this.playOrder(g, strip, (this.s.s.board && this.s.s.board.order) || []);
-    const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
+    let t = u.title[i]; if (this.stood && this.o) t = this.titleAt(i);
+    if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
     const N = u.num[i]; if (N && N.length > 1 && this.o && this.o.join && this.o.join(i)) { const v = this.o.num(null, 0, 2, i); if (v != null) text(String(v), Math.min(...N.map((r) => r[0])), N[0][1], Math.max(...N.map((r) => r[2])), N[0][3], N[0][4], '#2b63c9'); }
     else if (N) N.forEach((r, k) => { const v = this.o && this.o.num ? this.o.num(r[5], k, N.length, i) : r[5]; if (v != null) text(String(v), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9'); });
     // the tick: ours, uncovered as far as the game had drawn its own
@@ -5349,7 +5397,7 @@ __mods["js15/trace/stage.js"] = (() => {
 // recorded turn it lies in is shown frame by frame (realTurn.js) with our players in the recorded ones' places, on our board: the
 // Miis, the camera, the game's things and effects, the numbers and titles, all together and unbroken until the moment is over.
 const { TRACE_CLIPS } = __mods["js15/game/traceIndex.js"];
-const { pickClip, rollClip, landClip, SWING, BACK_AT } = __mods["js15/game/traceClips.js"];
+const { pickClip, rollClip, landClip, talkLong, SWING, BACK_AT } = __mods["js15/game/traceClips.js"];
 const { duelCard, duelCardCenter } = __mods["js15/game/duelLayout.js"];
 const { VOLCANO_OFFSET } = __mods["js15/game/boardLayout.js"];
 const { loadRealTurn, fetchTurn, RealTurn, loadShared } = __mods["js15/trace/realTurn.js"];
@@ -5429,8 +5477,8 @@ class Stage {
     if (ev.held) { ev.dur = ev.was; return null; }
     if (ev.clip) {
       const c = TRACE_CLIPS[ev.clip.i], ok = c && this.open(c, ev.clip.part, ev.clip, ev);
-      if (!ok) { this.failed = true; ev.dur = ev.was; this.close(); return null; }
-      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.stand(P, ev.clip.holds); this.go(0); this.wait = false;
+      if (!ok) { this.unsaid(ev.clip.holds, ev.clip.me); this.failed = true; ev.dur = ev.was; this.close(); return null; }
+      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.stand(P, ev.clip.holds, ev.clip.me); this.go(0); this.wait = false;
       const S = this.sw = ev.clip.swing ? { ...ev.clip.swing, off: this.tau != null ? Math.max(-60, Math.min(60, this.tau - ev.clip.swing.tau)) : 0 } : null, len = S ? S.len : P[1] - P[0]; if (S) this.tau ??= S.tau;
       return { t: 0, dur: ev.dur, step: (u) => { if (S) this.at = P[0] + u * len; else this.go(u); }, end: () => { this.at = S ? P[0] + S.len : P[1] - 1; this.settle(ev); }, traced: c.id };
     }
@@ -5457,17 +5505,28 @@ class Stage {
 
   /** Someone's turn starts: out of the black, their name on its strip, as the game shows it (over the board's own turn shot). */
   card(ev) {
-    const c = TRACE_CLIPS[ev.talk ? ev.talk.i : pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) return; this.stand(c.parts.all, ev.talk && ev.talk.holds); if (ev.talk) this.cur.o.words = ev.talk.say.map((L) => L.map((k) => SAY[k](this.s, ev)));
+    const c = TRACE_CLIPS[ev.talk ? ev.talk.i : pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) { this.unsaid(ev.talk && ev.talk.holds, ev.slot); return; } this.stand(c.parts.all, ev.talk && ev.talk.holds, ev.slot); if (ev.talk) this.cur.o.words = ev.talk.say.map((L) => L.map((k) => SAY[k](this.s, ev)));
     const f = document.querySelector('#fade'); if (f) f.style.opacity = '0'; this.s.blackIn = false; this.over = 0; this.wait = false; this.at = c.parts.all[0];
   }
-  /** A moment that stands still now and then, for a text box to be read (traceClips.js: talkHolds). */
-  stand(P, holds) { this.holds = holds || null; this.long = P[1] - P[0] + (holds || []).reduce((n, h) => n + h[1], 0); this.part = P; this.read = null; this.stood = 0; }
+  /** A moment that waits now and then, until somebody has read a text box (traceClips.js: talkHolds; [.., .., .., .., the number of its first sentence]). */
+  stand(P, holds, owner) { this.holds = holds || null; this.long = talkLong(P, holds); this.part = P; this.read = null; this.stood = 0; this.owner = owner; this.pressed = (holds || []).map(() => 0); }
+  /** This screen cannot show the box (its moment could not be fetched): whoever would have to press here goes straight on, or the game would wait for ever. */
+  unsaid(holds, owner) {
+    const s = this.s; for (const h of holds || []) for (let q = 0; h[4] != null && q < h[2]; q++) { this.read = { id: h[4] + q, owner }; if (s.mayNext()) s.s.next(h[4] + q); } this.read = null;
+  }
+  /** Has the host heard that somebody went on from this sentence? */
+  said(id) { const s = this.s.s; return id == null || Math.max(s.said ?? -1, (s.board && s.board.said) ?? -1) >= id; }
   /** Where it is when `u` of it (0 to 1) has gone by. */
-  go(u) { this.along(u * this.long); }
+  go(u) { const x = u * this.long, y = this.along(x); if (y < x && this.s.anim) this.s.anim.t = y / this.long * this.s.anim.dur; }
+  /** `x` frames on, the waiting not counted; not beyond a box nobody has pressed at. Gives back how far it got. */
   along(x) {
     const P = this.part; let f = P[0] + x; this.read = null; this.stood = 0;
-    for (const [at, n] of this.holds || []) { if (f <= at) break; if (f < at + n) { this.stood += f - at; this.read = { at, u: (f - at) / n, base: this.stood - (f - at), n }; f = at; break; } this.stood += n; f -= n; }
-    this.at = Math.min(P[1] - 1, f);
+    for (const [j, [at, on, n, , id]] of (this.holds || []).entries()) {
+      if (f < at) break; let k = 0; while (k < n && this.said(id == null ? null : id + k)) k++;
+      if (k < n) { this.read = { j, at, k, id: id + k, owner: this.owner, base: this.stood, waited: this.pressed[j] }; this.stood += this.pressed[j]; x -= f - at; f = at; break; }
+      this.stood += this.pressed[j] - (on - at); f += on - at;
+    }
+    this.at = Math.min(P[1] - 1, f); return x;
   }
   /** The dice come out and spin until Stop: at a challenge as it was there, on any other space one of the game's own rolls. */
   askRoll(ev) {
@@ -5497,7 +5556,7 @@ class Stage {
     const n = c.slots.length, z = duelCard(n); return c.slots.map((slot, i) => [...at(duelCardCenter(i, n).x * 640, z.w / 2, s.duelHover === i), slot == null ? -1 : slot, slot == null ? 0 : c.places[i]]);
   }
   /** Stay in a part until something happens: it plays once, then its last picture goes on by itself. */
-  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; this.holds = null; }
+  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; this.holds = null; this.read = null; }
 
   // ------------------------------------------------------------------------------------------ one moment
   open(c, part, clip, ev) {
@@ -5574,8 +5633,9 @@ class Stage {
     const k = this.cur; if (!k) return; const rt = k.rt, busy = !!this.s.anim; k.idle = busy ? 0 : (k.idle || 0) + dt * 60;
     if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
     else { this.waitKey = null; rt.stay = k.idle; } rt.spin = this.wait || !busy ? rt.stay : 0;
-    if (/^start/.test(k.c.k)) { this.over += dt * 60; this.along(this.over); rt.stay = 0; }
-    if (this.holds && !this.wait && busy) { rt.stay = this.stood; rt.stood = true; } else rt.stood = false; k.o.read = this.holds ? this.read : null; k.o.holds = this.holds;
+    if (this.read) this.pressed[this.read.j] += dt * 60;
+    if (/^start/.test(k.c.k)) { this.over = this.along(this.over + dt * 60); if (this.read && this.s.anim) this.s.anim.t = this.over / this.long * this.s.anim.dur; rt.stay = 0; }
+    if (this.holds && !this.wait && busy) { rt.stay = this.stood; rt.stood = true; } else rt.stood = false; k.o.read = this.holds ? this.read : null; k.o.holds = this.holds; this.s.showNext();
     rt.show(...this.swinging(dt)); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat && !(w.hold && this.at < w.hold)) w.pawn.traced = true;
   }
   /** On the vine they swing on and on (traceClips.js: SWING); when the die has come down they let go the next time they are at the back.
@@ -5610,7 +5670,7 @@ class Stage {
   }
   /** The moment is over: our board takes them from where they stand now. */
   close(keep = false) {
-    const k = this.cur; if (!k) return; const s = this.s, rt = k.rt, last = rt.aim && !k.o.flat ? { x: s.camera.position.x, y: s.camera.position.y, z: s.camera.position.z, ...{ tx: rt.aim.x, ty: rt.aim.y, tz: rt.aim.z } } : null, black = rt.d.black && rt.d.black[Math.floor(this.at)], T = s.T;
+    this.read = null; this.s.showNext(); const k = this.cur; if (!k) return; const s = this.s, rt = k.rt, last = rt.aim && !k.o.flat ? { x: s.camera.position.x, y: s.camera.position.y, z: s.camera.position.z, ...{ tx: rt.aim.x, ty: rt.aim.y, tz: rt.aim.z } } : null, black = rt.d.black && rt.d.black[Math.floor(this.at)], T = s.T;
     const stand = rt.who.map((w) => { const g = w.pawn.group, e = new T.Euler().setFromQuaternion(g.quaternion, 'YXZ'); return { p: w.pawn, x: g.position.x, y: g.position.y, z: g.position.z, yaw: e.y, seen: g.visible }; });
     this.cur = null; s.traced = null; rt.dispose();
     for (const q of stand) { const p = q.p; p.traced = false; if (k.o.flat) continue; p.fx = null; p.hop = null; p.scale = 1; p.groundY = null; p.group.rotation.set(0, q.yaw, 0); const c = s.restCentre(p); if (q.seen && Math.hypot(q.x - c.x, q.z - c.z) < 2.6) { p.x = q.x; p.y = q.y; p.z = q.z; s.adoptSpot(p); } else s.snapPawn(p, p); p.yaw = p.faceYaw = q.yaw; s.place(p); }
@@ -9489,6 +9549,7 @@ class BoardScene {
       if ((e.code === 'Backquote' || e.code === 'F2') && !e.repeat && this.s.offline) { e.preventDefault(); this.toggleDev(); return; }
       if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); if (this.devOpen) this.toggleDev(false); else this.setPaused(!this.paused); return; }
       if (this.paused) return;
+      if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.canNext()) { e.preventDefault(); this.doNext(); return; }
       if (e.code === 'Space' && !e.repeat && this.canStop()) { e.preventDefault(); this.doStop(); }
       // Offline games only (handy for trying things out): while it is your roll, keys 1-6 put you right before the
       // vine, the guardian, the pool, the cave, the boulder and the summit.
@@ -10706,7 +10767,7 @@ class BoardScene {
     a.t += dt * 1000;
     const u = Math.min(1, a.t / Math.max(1, a.dur));
     if (a.step) a.step(u);
-    if (u >= 1) { if (a.end) a.end(); this.anim = null; }
+    if (u >= 1 && a.t >= a.dur) { if (a.end) a.end(); this.anim = null; }                    // (a text box can have held it back: stage.js, go)
   }
 
   /** Nothing left to play: make sure what's on screen matches the host's truth, then show the HUD. */
@@ -11680,6 +11741,7 @@ class BoardScene {
       <div class="hud-bottom">
         <div id="turnmsg" class="turnmsg"></div><br>
         <button id="stop" class="btn big" data-act="stop" hidden>Stop</button>
+        <button id="next" data-act="next" aria-label="Next" hidden style="position:absolute;left:190px;top:481px;width:900px;height:193px;z-index:5;background:none;border:0;padding:0;cursor:pointer;pointer-events:auto"></button>
         <span id="choices" class="row" hidden></span>
       </div>
       <div id="pause" class="pause" hidden>
@@ -11719,6 +11781,7 @@ class BoardScene {
       else if (act === 'resume') this.setPaused(false);
       else if (this.paused && act !== 'lobby' && act !== 'leave') return;
       else if (act === 'stop') this.doStop();
+      else if (act === 'next') this.doNext();
       else if (act === 'choose') this.doChoose(Number(e.target.closest('[data-o]').dataset.o));
       else if (act === 'lobby') { this.setPaused(false); this.s.backToLobby(); }
       else if (act === 'leave') { this.setPaused(false); app.leave(); }
@@ -11833,6 +11896,16 @@ class BoardScene {
 
   setBanner(html) { this.bannerText = html; app.ui.querySelector('#banner').innerHTML = ''; } // (no captions for now: the final text boxes come later. The text is kept for the test scripts)
   clearBanner() { app.ui.querySelector('#banner').innerHTML = ''; }
+
+  /** A text box waits for you: it is yours, or a computer's (then anybody can go on). */
+  mayNext() {
+    const R = this.stage && this.stage.read, r = R && this.s.roster && this.s.roster.players[R.owner]; if (!R || R.id == null) return false;
+    return R.owner === this.s.mySlot || !!(r && r.kind === 'npc') || !!(this.s.board && this.s.board.open && this.s.board.open.includes(R.id));
+  }
+  canNext() { return !this.paused && this.mayNext() && this.stage.read.waited > 6 && !(this.nextSent && this.nextSent.id === this.stage.read.id && this.t - this.nextSent.t < 1); }
+  doNext() { if (!this.canNext()) return; const id = this.stage.read.id; this.nextSent = { id, t: this.t }; this.s.next(id); const b = app.ui.querySelector('#next'); if (b && b.blur) b.blur(); }
+  /** The box itself can be clicked, by whoever may go on. */
+  showNext() { const b = app.ui.querySelector('#next'), on = this.mayNext(); if (this.stage && this.stage.read) this.stage.read.mine = on; if (b && b.hidden === on) { b.hidden = !on; const home = app.ui; if (home.appendChild && b.parentNode !== home) home.appendChild(b); } }
 
   canStop() {
     const c = this.control;

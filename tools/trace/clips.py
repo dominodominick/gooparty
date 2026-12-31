@@ -64,14 +64,14 @@ for id, kind, more in SPEC:
         if max(far)[0] > 200: k = max(far)[1]; e['other'] = int(k); e['otherAt'] = t.space(k, L)[0]; e['otherTo'] = t.space(k, t.n - 1)[0]
     e['dark'] = [q for q, (a, b) in P.items() if t.black.get(b - 1, 0) > 0.9]                                       # (the parts that end all black: the turn is over with them)
     if e.get('grab'): X = t.at[me][L:]; e['grab'] = next(i for i in range(len(X)) if np.linalg.norm(X[i] - X[0]) > 5) - 2    # (they stand there first, reading: when they get hold of the vine)
-    box = {int(i): v[4] for i, v in t.J['ui']['box'].items()}; B_ = sorted(box); R_ = []                                # (the text boxes: [first frame, the last on which it is all there, which sentence])
+    box = {int(i): v[4] for i, v in t.J['ui']['box'].items()}; B_ = sorted(box); R_ = []                                # (the text boxes: [first frame, the last on which it is all there, which sentence, when its button is there])
     for i in B_:
         if R_ and i - R_[-1][1] <= 6: R_[-1][1] = i
         else: R_.append([i, i])
     G_ = sorted([a for a, _ in R_] + t.J['next']); T_ = []
     for j, a in enumerate(G_):
-        z = next(b for x, b in R_ if x <= a <= b); z = min(z, G_[j + 1] - 1) if j + 1 < len(G_) else z; full = [i for i in range(a, z + 1) if box.get(i, 0) >= 254]
-        if full and any(p0 <= full[-1] < p1 for p0, p1 in P.values()): T_.append([a, full[-1], j])
+        z = next(b for x, b in R_ if x <= a <= b); z = min(z, G_[j + 1] - 1) if j + 1 < len(G_) else z; full = [i for i in range(a, z + 1) if box.get(i, 0) >= 254]; sign = {int(k): v[4] for k, v in t.J['ui']['ok'].items()}; h = next((i for i in range(a + 10, z) if sign.get(i, 0) >= 200), z)     # (from here on the game waits for a button: nothing in the picture moves)
+        if full and any(p0 <= full[-1] < p1 for p0, p1 in P.values()): T_.append([a, full[-1], j, min(h, full[-1])])
     if T_: e['talk'] = T_
     e['inside'] = []; v = False
     for i in range(t.n):

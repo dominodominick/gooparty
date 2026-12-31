@@ -128,14 +128,20 @@ assert.ok(cy.board.tiers && Object.values(cy.board.tiers).includes('gold'), 'dic
 
 // let the game run: dice spin on their own, humans press Stop on their turn, NPCs stop themselves
 const humans = [host, ben2, cy];
-const rolledBy = new Set();
+const rolledBy = new Set(), boxes = { theirs: 0, cpu: 0 };
 for (let i = 0; i < 1500 && !host.game.board.over; i++) { // (until every seat has rolled: a busy machine is slower)
   await wait(8);
-  const cur = host.game.board.current();
+  const cur = host.game.board.current(), box = host.game.board.talks[0];
+  if (box) { // a text box: the others cannot press it away for its owner; a computer's anybody can
+    const own = humans.find((h) => h.mySlot === box.owner); boxes[own ? 'theirs' : 'cpu']++;
+    if (own) { for (const h of humans) if (h !== own) h.next(box.id); await wait(12); assert.equal(host.game.board.talks[0]?.id, box.id, 'still there'); own.next(box.id); } else cy.next(box.id);
+    await wait(12); assert.ok(host.game.board.said >= box.id); assert.ok(humans.every((h) => h.said >= box.id), 'every screen goes on');
+  }
   for (const h of humans) if (h.mySlot === cur) { h.stop(); h.choose(0); }
   for (const m of seen) for (const e of m.events) if (e.t === 'diceStop') rolledBy.add(e.slot);
   if (rolledBy.size === host.game.board.players.length && host.game.board.round >= 3) break;
 }
+assert.ok(boxes.theirs > 0 && boxes.cpu > 0, JSON.stringify(boxes));
 assert.equal(rolledBy.size, host.game.board.players.length, 'every seat (humans and CPUs) took turns');
 await wait(50);
 assert.deepEqual(cy.board.positions, host.game.board.snapshot().positions, 'client sees the same board as the host');
