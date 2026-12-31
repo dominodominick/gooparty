@@ -11,7 +11,7 @@ import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
 import { INTRO_MS, ROUND_MS } from './startTimings.js';
 import { SEQUENCES } from './sequences.js';
-import { withClips, pickClip, LAND } from './traceClips.js';
+import { withClips, pickClip, rollClip, LAND } from './traceClips.js';
 import { TRACE_CLIPS } from './traceIndex.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
@@ -66,6 +66,9 @@ const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 // `back`: when the vine is at the back of its swing (its swings take a second each way).
 export const VINE = { hang: 0.2, swing: 0.52, turns: [1.16, 2.16, 3.16, 4.16], letGo: 4.69, land: 4.97, cheer: 5.4, end: 6.7, back: 0.16 };
 
+/** Coming to rest on a plain space, in frames, the same every time in the recording: stands for 15, fades out over 17, black by then for 6. */
+export const TURN_END = { stand: 15, fade: 17, all: 38 };
+
 export const DUR = {
   diceStop: 3600, wonder: 2000, walkStep: 270, fastStep: 140, moveTail: 350, fly: 2600, drop: 0, banner: 1100, round: 2600, turnIntro: 2000, intro: INTRO_MS, roundTitle: ROUND_MS, eruption: 10000, meteorHit: 2200, minigame: 2200,
   cross: 1500,   // extra time for a step that crosses a gap (a jump over the pit, over the creek...)
@@ -93,11 +96,12 @@ export const DUR = {
 export const DROP = { shrink: 600, hold: 2500, fadeOut: 450, black: 250, fadeIn: 450, tail: 1650 };
 DUR.drop = Object.values(DROP).reduce((a, b) => a + b, 0);
 export const TIMING = {
-  npcRoll: 1300,     // a CPU lets the dice spin this long before stopping them
-  npcChoose: 1000,
-  npcDuel: 2400,     // a CPU picking a 1v1 opponent: long enough to watch its pointer go to a card and click it
+  // (the CPUs of the real game, in the recording: 43 frames after the dice appear, 27 times out of 31; 79 to 93 for crates or barrels; 60 for an opponent)
+  npcRoll: 717,      // a CPU lets the dice spin this long before stopping them
+  npcChoose: 1417,
+  npcDuel: 1000,     // a CPU picking a 1v1 opponent
   autoStop: 20000,   // if a human never presses Stop, the dice stop themselves
-  gap: 600,
+  gap: 600,          // (only without the copied moments: the real game waits for nothing between one thing and the next)
 };
 
 // ---- dice ------------------------------------------------------------------------------
@@ -374,9 +378,10 @@ export class BoardGame {
     const slot = this.current(), events = [];
     this.stopRequested = false;
     const kind = this.step?.kind;
-    const endTurn = kind === 'wheel' ? this._resolveWheel(slot, events)
+    const since = now - this.phaseAt, endTurn = kind === 'wheel' ? this._resolveWheel(slot, events)
       : kind === 'single' ? this._resolveSingle(slot, events)
       : kind === 'extra' ? this._resolveExtra(slot, events) : this._resolveMove(slot, events);
+    { const s = events.find((e) => e.t === 'diceStop' && e.purpose === 'vine'); if (s) s.since = Math.round(since); }     // (how long they have been swinging: traceClips.js)
     return this._commit(now, events, endTurn);
   }
 
@@ -420,6 +425,7 @@ export class BoardGame {
       events.push({ t: 'broken', slot: this.pendingBreak.slot, challenge: this.pendingBreak.challenge, dur: recordingMs('smash.spike', null, null, DUR.spikeBreak), later: true }); // (the real one: its recording)
       this.pendingBreak = null;
     }
+    const who = this.current();
     if (!this.over && endTurn) {
       this.step = null;
       const before = this.eruptions.length; // eruptions wear off after three other turns
@@ -432,27 +438,33 @@ export class BoardGame {
       }
     }
     this.phase = 'waiting';
-    events = this._copied(events);
+    events = this._copied(events, !this.over && endTurn ? who : null);
     for (const e of events) { // a moment the sequence editor made longer than the game's own: wait for it (moments.js)
       const k = momentKey(e, e.t === 'space' && !e.fx ? spotType(this.positions[e.slot]) : null), q = k && !e.clip && !e.held && SEQUENCES[k];
       if (q) { const ms = Math.round(sequenceFrames(q, Math.round((e.dur || 0) * 60 / 1000)) * 1000 / 60); e.hold = Math.max(0, ms - (e.dur || 0)); }
     }
-    this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + TIMING.gap;
+    this.readyAt = now + events.reduce((a, e) => a + (e.dur || 0) + (e.hold || 0), 0) + (BoardGame.copied ? 0 : TIMING.gap);
     return { events, board: this.snapshot() };
   }
 
   /** The copied moments of the real game these events play (traceClips.js), and the walks round them as long as they then are. */
-  _copied(events) {
+  _copied(events, ends = null) {
     if (!BoardGame.copied) return events;
     const at = (e, i, L) => { const m = L.slice(i).find((q) => q.t === 'move' && q.slot === e.slot); return spaceName(m ? m.from : this.positions[e.slot]); };
-    const out = withClips(events, at);
+    const out = withClips(events, at, (slot) => this.isNpc(slot));
     out.forEach((e, i) => {
       if (e.t === 'move' && e.dur == null) e.dur = move(e.slot, e.mode, e.path, e.count, false, e.from).dur;            // (the rest of a run a moment took the first steps of)
-      if (e.t === 'move' && e.mode === 'walk' && out[i + 1] && out[i + 1].clip && e.dur > DUR.moveTail * 2) e.dur -= DUR.moveTail; // (straight on into it)
+      if (e.t === 'move' && e.mode === 'walk' && out[i + 1] && out[i + 1].clip && e.dur > DUR.moveTail) e.dur -= DUR.moveTail; // (straight on into it)
       if (e.t === 'diceStop' && !e.purpose && !e.clip) { // (a roll on any space: as long as the game's own)
-        const c = TRACE_CLIPS[pickClip('roll', 'go', null, { dice: e.add ? 3 : e.partial ? 22 : e.dice.length > 1 ? 2 : 1 })]; if (c) e.dur = scaledMs((c.parts.go[1] - c.parts.go[0]) * 1000 / 60);
+        const c = TRACE_CLIPS[rollClip(e.dice, e)]; if (c) e.dur = scaledMs((c.parts.go[1] - c.parts.go[0]) * 1000 / 60);
       }
     });
+    if (ends != null) { // the turn is over: after a moment that did not end all black, the way the game goes to the next player
+      const later = (e) => e.t === 'eruption' && !e.clip && !e.held || e.t === 'roundStart'; let n = out.length; while (n && later(out[n - 1])) n--;
+      let k = n - 1; while (k >= 0 && (out[k].held || !out[k].dur)) { if (out[k].clip) break; k--; }
+      const c = k >= 0 && out[k].clip, dark = c && TRACE_CLIPS[c.i].dark.includes(c.part);
+      if (!dark) { if (n && out[n - 1].t === 'move' && out[n - 1].mode === 'walk' && !out[n - 1].held && out[n - 1].dur > DUR.moveTail) out[n - 1].dur -= DUR.moveTail; out.splice(n, 0, { t: 'turnEnd', slot: ends, dur: scaledMs(TURN_END.all * 1000 / 60) }); }
+    }
     return out;
   }
 

@@ -524,7 +524,6 @@ for (let i = 1; i < V.length; i++) {
   { const g = mk(); g.npcPick = 0; g.choice = 1; // a real pick always wins over a stale hint
     assert.equal(g._resolveChoice(0).events.find((e) => e.t === 'choiceStop').picked, 1); }
   { const g = mk(); g.npcPick = 7; assert.ok([0, 1].includes(g._resolveChoice(0).events.find((e) => e.t === 'choiceStop').picked), 'a bad hint is ignored'); }
-  assert.ok(TIMING.npcDuel > TIMING.npcChoose, 'a CPU takes longer over the 1v1 cards than over crates/barrels');
   { const g = new BoardGame({ slots: [0, 1, 2], rng: mulberry32(4), isNpc: () => true }); g.start(0);
     g.phase = 'choosing'; g.step = { kind: 'choice', purpose: 'duel', options: g.players.filter((x) => x !== g.current()) }; g.phaseAt = 1000;
     assert.equal(g.update(1000 + TIMING.npcDuel - 5), null, 'still looking at the cards');

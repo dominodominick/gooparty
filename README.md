@@ -351,6 +351,18 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 150: what lies between the copied moments, copied too
+
+62 turns of the recording were timed against ours, frame by frame. The moments themselves ran at the right speed; what lay between them did not.
+
+- **The camera while somebody runs** is the real one (`js15/game/runCam.js`, made by `tools/trace/runcam.py`). In the real game it depends on nothing but where they are, and every step from the start to the summit is in the recording (except across the vine and the pool, which are moments of their own). Ours was 100 to 380 units too near or far in places, 5 to 10 degrees too high or low, up to 50 degrees to the side. The roll's shot looks from the recorded side, and goes over into the run's as recorded.
+- **No more waiting between things.** Ours paused 0.6 s after every step of a turn; the real game does not.
+- **Coming to rest on a plain space:** 15 frames standing, 17 fading out, 6 black, then the next player (`TURN_END`).
+- **CPUs** stop the dice 43 frames after they appear, pick crates or barrels after 85 and an opponent after 60, as in the recording. The words at a challenge stay as long as they do on a computer's turn there; only the words of a 1 vs 1 stay longer when it is a player's turn.
+- **The vine:** they swing on while they wait to roll (they froze in the air), 121 frames a swing, and let go the first time they are at the back after the die has come down.
+- A roll plays at its own recorded length, whichever second die there is. Picking a crate or barrel shows the picked card flash. Thrown back onto another erupted space, they are thrown back again and then sit there dazed, as recorded.
+- **A stutter of about a quarter of a second** (in the test browser) at the start of every copied moment is gone: the twelve cheering guests' faces were drawn anew each time.
+
 ## Build 149: the board's moments, copied from the real game
 
 (Build 148 was thrown away. This one is made on 147.)

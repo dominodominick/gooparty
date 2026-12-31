@@ -99,7 +99,7 @@ export class RealTurn {
     const land = data.ground && !scene.look;            // (in a game the island already looks as it should: gameLook.js)
     this.ground = land ? gameGround(T, scene.board.island, data.ground) : null; this.water = land ? gameWater(T, scene.board.island, data.ground) : null;
     this.fx = data.fx ? new FxDraw(T, data.fx) : null; if (this.fx) { scene.scene3d.add(this.fx.near); this.flat.add(this.fx.flat); }
-    this.crowd = data.crowd && data.crowd.length ? new Crowd(scene, data.crowd) : null;
+    this.crowd = data.crowd && data.crowd.length && !(o && o.flat) ? new Crowd(scene, data.crowd) : null;
     this.clouds = []; if (data.clouds && !scene.look) scene.board.sky.traverse((o) => { if (!o.isMesh || !/^mr001m010/.test(o.material.name)) return; const was = o.material, m = o.material = was.clone(); m.map = m.map.clone(); m.map.needsUpdate = true; m.map.matrixAutoUpdate = false; this.clouds.push({ o, was, map: m.map, order: o.renderOrder }); if (/_2/.test(was.name)) o.renderOrder = 55; /* (the lower layer of clouds is laid over everything below it) */ });
     this.panels5 = []; if (data.panel && (!o || o.panel)) scene.board.island.traverse((o) => { const k = o.isMesh && /^mr001m086_([2-5])$/.exec(o.material.name || ''); if (k && !this.panels5.some((p) => p.o === o)) { const was = o.material, m = o.material = was.clone(); m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; this.panels5.push({ o, was, vis: o.visible, k: k[1] }); } });
     // spaces crossed out: a grey frame and a bar over the space's picture, our drawing, as strong as recorded
@@ -132,9 +132,10 @@ export class RealTurn {
     c.width = r.domElement.width; c.height = r.domElement.height; c.getContext('2d').drawImage(r.domElement, 0, 0); return (this.shots[k] = c);
   }
   /** Show frame i of the recording. */
-  show(i) {
-    i = Math.max(0, Math.min(this.n - 1, Math.floor(i))); const x = this.d.mix[i], old = x && this.before(x[0]);
-    this.pose(i); this.drawOver(i, old, x && x[1]);
+  /** (`j`: a moment later or earlier for the dice and all that is written on the picture: the vine swings on while the die flies.) */
+  show(i, j = null) {
+    this.flatAt = j == null ? null : Math.max(0, Math.min(this.n - 1, Math.floor(j))); i = Math.max(0, Math.min(this.n - 1, Math.floor(i))); const x = this.d.mix[i], old = x && this.before(x[0]);
+    this.pose(i); this.drawOver(this.flatAt ?? i, old, x && x[1]);
   }
   pose(i) {
     const s = this.s, T = this.T; this.i = i; const o_ = this.o, X = o_ && o_.at ? o_.at(i) : null;          // (a moment set down somewhere else: Miis, camera and things together)
@@ -147,11 +148,11 @@ export class RealTurn {
       if (X) this.m4.premultiply(X);
       this.m4.decompose(this.p, this.q, this.z); g.position.copy(this.p); g.quaternion.copy(this.q); g.scale.copy(this.z).multiplyScalar(WP_NECK / MII_NECK);
       Object.assign(w.pawn, { x: this.p.x, y: this.p.y, z: this.p.z });
-      w.pose(w.w.c[i].map((c) => [this.d.clips[c[0]], this.stay ? this.onward(this.d.clips[c[0]], c[1]) : c[1], c[2]])); this.look(w, i);
+      w.pose(w.w.c[i].map((c) => [this.d.clips[c[0]], this.stay && this.flatAt == null ? this.onward(this.d.clips[c[0]], c[1]) : c[1], c[2]])); this.look(w, i);
       this.face(w.pawn, w.w.face[i]); g.visible = !(w.w.away || []).some(([a, b]) => i >= a && i < b);          // (off the picture, or not where the island is)
     }
-    for (const t of this.things) {
-      let on = false, k = 0, last = -1; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; k += i - a; break; } if (i >= b) last = k + b - a - 1; else break; k += b - a; }
+    const here = i; for (const t of this.things) {
+      const i = t.flat && this.flatAt != null ? this.flatAt : here; let on = false, k = 0, last = -1; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; k += i - a; break; } if (i >= b) last = k + b - a - 1; else break; k += b - a; }
       // (off the picture the game leaves a piece out; a hole of a few frames is only a moment that could not be read)
       t.model.root.visible = on || (last >= 0 && i - t.on.filter(([, b]) => b <= i).at(-1)[1] < 4 && i < t.on.at(-1)[1]);
       if (!on) k = Math.max(0, last);
@@ -169,7 +170,7 @@ export class RealTurn {
     for (const x of this.crosses) { const on = i >= x.from && i < x.to; x.m.visible = on; if (on) x.m.material.opacity = i >= x.full ? 1 : (x.a + (255 - x.a) * (i - x.from) / Math.max(1, x.full - x.from)) / 255; }
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     { const T5 = this.d.things.find((t) => t.m === 'm001_42'), red = !!T5 && T5.on.some(([a, b]) => i >= a - 3 && i < b), grey = !o_ || o_.sky ? red : !!s.look.angry; s.board.sky.traverse((q) => { if (q.name === 'm001_42') q.visible = grey; if (q.name === 'm001_05') q.visible = !grey; }); }      // (the sky while the volcano has erupted)
-    if (this.fx) this.fx.show(i, v, this.flatCam, U);
+    if (this.fx) this.fx.show(i, v, this.flatCam, U, this.flatAt ?? i);
     if (this.crowd) this.crowd.show(i);
     const at = (L) => (L.filter(([f]) => f <= i).at(-1) || L[0])[1];
     if (this.d.panel) { const v = at(this.d.panel); for (const p of this.panels5) { const a = (v[p.k] || 0) / 255; p.o.visible = a > 0; p.o.material.opacity = a; p.o.renderOrder = a < 1 ? 1 + p.k / 10 : 0; } }     // (the number by the spike statue: the old one fades into the new)

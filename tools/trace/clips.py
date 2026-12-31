@@ -49,6 +49,9 @@ for id, kind, more in SPEC:
         P['go'] = [up, run if run and run < E and not more.get('last') else E]
         if more.get('win') and run:                                              # (the count of what is left to walk comes back)
             NU = t.J['ui']['num']; e['rest'] = next((i for i in range(off + 100, run) if str(i) in NU and not any(str(i - q) in NU for q in range(1, 30))), run - 2)
+    if kind in ('spike', 'von', 'dragon', 'tornado', 'ufo', 'final', 'vine') and th and 'cpu' not in e: e['cpu'] = int(40 <= th[0][1] - th[0][0] <= 46)   # (a computer's turn there: nobody reading or making up their mind)
+    if kind == 'vine' and th:                                                 # (from getting hold of the vine: thrown, gone, the back of the swing they let go from, 31 frames before they are down)
+        W = t.when(me, (10,), L) - L - 31; e['vine'] = [L, th[0][1] - L, th[0][2] - L, W]
     P.update(more.get('parts', {})); e['parts'] = P
     e['at'] = t.space(me, L)[0]; e['to'] = t.space(me, max(v[1] for v in P.values()) - 1)[0] if P else None
     e.update({k: more[k] for k in ('at', 'to') if k in more})
@@ -56,6 +59,7 @@ for id, kind, more in SPEC:
         far = [(float(np.hypot(*(t.at[k][t.n - 1] - t.at[k][L])[[0, 2]])), k) for k in t.st if k != me]
         if kind == 'ufo': far = [(900 if t.space(k, L)[0] == e['to'] and t.space(k, t.n - 1)[0] == e['at'] else 0, k) for k in t.st if k != me]   # (it is two who change places)
         if max(far)[0] > 200: k = max(far)[1]; e['other'] = int(k); e['otherAt'] = t.space(k, L)[0]; e['otherTo'] = t.space(k, t.n - 1)[0]
+    e['dark'] = [q for q, (a, b) in P.items() if t.black.get(b - 1, 0) > 0.9]                                       # (the parts that end all black: the turn is over with them)
     e['inside'] = []; v = False
     for i in range(t.n):
         if t.volcano[i] != v: v = t.volcano[i]; e['inside'].append([i, int(v)])

@@ -1,6 +1,6 @@
 import { direct, setPawnFace } from './director.js';
 import { SPRING, springSecs, REACT_CAM, FIREBALL, STATUE_FLIGHT } from '../game/realTimings.js';
-import { presetAt, shotAround, placeOnPath, GAME_UNIT, TARGET_UP } from '../game/boardCamera.js';
+import { presetAt, shotAround, placeOnPath, GAME_UNIT, TARGET_UP, runShot, turnShot, startOver } from '../game/boardCamera.js';
 import { spotOffset, nodeFace, STEP_ASIDE_MS, RUN_CLIP, waitsAside, sideOffset } from '../game/realWalk.js';
 import { app } from '../app.js';
 import { PLAYER_COLORS, VIRTUAL, BUILD } from '../config.js';
@@ -15,7 +15,7 @@ import { parseMii, GUEST_MIIS } from '../world/miic.js';
 import { loadMiiRenderer, miiFace } from '../world/miiHead.js';
 import { tileCanvas } from '../world/tileArt.js';
 import { ChallengeFX } from './challengeFx.js';
-import { spacesToGo, DROP, ERUPTION_STRETCHES } from '../game/boardGame.js';
+import { spacesToGo, DROP, ERUPTION_STRETCHES, TURN_END } from '../game/boardGame.js';
 import { ERUPTION } from '../world/eruptionData.js';
 import { ERUPTION_FPS, METEOR_LAND, METEOR_SIZE, clipFrame, setMat, burstCanvas, smokeCanvas, eruptionSchedule } from '../world/eruption.js';
 import { esc } from '../util/dom.js';
@@ -30,6 +30,7 @@ import { SCENE_CAMS } from '../world/sceneCams.js';
 import { rootTravels, loadMoreClips, clipLength } from '../world/clipTable.js';
 import { makeRopeBridge } from '../game/ropeBridge.js';
 import { INTRO, flyMs, ROUND } from '../game/startTimings.js';
+import { warmCrowd } from '../trace/crowd.js';
 import { Stage } from '../trace/stage.js';
 import { replay, loadRecordings, recordingsLoaded, recordingsPending, fitLegs, holdRecording, hasRecording, posePawn, moveSample, moveCam } from './replay.js';
 
@@ -482,6 +483,7 @@ export class BoardScene {
     loadMiiRenderer().then((F) => {
       if (!F || this.headToken !== token || this.left || !this.pawns || !this.renderer) return;
       this.miiRenderer = F;
+      setTimeout(() => warmCrowd(this), 200);                                    // (the cheering guests' faces, before anybody needs them)
       for (const p of Object.values(this.pawns)) {
         try { if (p.group.userData.wp) shadeLikeFace(this.T, p.group.userData.wp, F); } catch (e) { /* the body keeps its plain materials */ }
         if (!p.mii) continue;
@@ -573,6 +575,9 @@ export class BoardScene {
     switch (ev.t) {
       case 'intro': this.anim = this.beginIntro(ev); break;
       case 'roundStart': this.anim = this.beginRoundIntro(ev); break;
+      case 'turnEnd': { // the turn is over on a plain space: they stand there, then to black, as the game goes from one player to the next
+        const f = app.ui.querySelector('#fade'); this.anim = { t: 0, dur: ev.dur, step: (u) => { if (f) f.style.opacity = String(clamp01((u * TURN_END.all - TURN_END.stand) / TURN_END.fade)); }, end: () => { if (f) f.style.opacity = '1'; this.blackIn = true; } }; break;
+      }
       case 'turnStart': this.shownRound = this.s.board && this.s.board.round; for (const p of Object.values(this.pawns || {})) p.wonder = false; this.arrangeForTurn(ev.slot); this.anim = this.beginTurnStart(ev); break;
       case 'eruption': {
         if (ev.dur && ev.stretches && this.board) { this.anim = this.eruptionCutscene(ev); break; }
@@ -669,12 +674,6 @@ export class BoardScene {
   /** Stop looking around (something is happening to them now). */
   stopWondering(slot) { const p = this.pawns && this.pawns[slot]; if (p) p.wonder = false; }
 
-  /** The turn is over: a moment on the last space, then to black, as the game goes from one player to the next (17 frames, then 18). */
-  turnEnds(dt) {
-    const b = this.s.board, over = this.idle && b && !b.over && !this.control && !this.queue.length && !this.anim && this.camSlot != null && this.shownTurn != null && b.phase === 'waiting' && (b.current !== this.camSlot || this.shownRound !== b.round);
-    this.endFor = over ? (this.endFor || 0) + dt * 60 : 0; if (!over || this.endFor < 17 || (this.stage && this.stage.black)) return;
-    const f = app.ui.querySelector('#fade'); if (f) f.style.opacity = String(clamp01((this.endFor - 17) / 18)); this.blackIn = true;
-  }
   /** Between turns: fade to black, show whose turn it is, fade back in. The camera cuts while it's black. */
   /**
    * While the dice spin: the roller as the real game recorded them rolling on that space (pm011_07; eager at the dragon
@@ -1422,7 +1421,7 @@ export class BoardScene {
     this.drawMinimap();
     this.updateHudLive();
     if (this.devOpen || this.devPending) this.devTick();
-    if (this.look) { this.look.update(dt); this.turnEnds(dt); }
+    if (this.look) { this.look.update(dt); }
     if (this.stage) this.stage.show(dt);
     this.lightMiis();
     if (this.stage && this.stage.cur) this.stage.draw(this.renderer); else { this.renderer.render(this.scene3d, this.camera); if (this.look) this.look.wash(this.renderer); }
@@ -1996,6 +1995,7 @@ export class BoardScene {
     const pawn = this.pawns[this.camSlot];
     if (!pawn) return;
     const volcano = pawn.track === 'volcano';
+    if (this.copiedCamera(dt, pawn)) return;
     this.setAmbience(this.camHold && this.camHold.up ? (this.camHold.x > VOLCANO_OFFSET.x / 2 ? 'volcano' : 'island') : pawn.track); // (a recorded camera: wherever it is)
     // The chase camera sits behind the pawn along the way it is walking (so it follows the path round every bend).
     if (!this.cam || this.camTrack !== pawn.track) { const d0 = this.pathDir(pawn); pawn.faceYaw = Math.atan2(d0.x, d0.z); } // a fresh place: start looking down the path
@@ -2034,6 +2034,33 @@ export class BoardScene {
     const up = this.camHold && this.camHold.up; // (a recorded camera: the real one's own up, so it rolls as it did)
     if (this.camera.up) { if (up) this.camera.up.set(up[0], up[1], up[2]); else this.camera.up.set(0, 1, 0); }
     this.camera.lookAt(this.cam.tx, this.cam.ty, this.cam.tz);
+  }
+
+  /**
+   * The board's camera between the copied moments: the roll's shot, and the run's, which depends on nothing but where they are
+   * (both copied: runCam.js). When they set off, the one goes over into the other as recorded. False: the older cameras are to do it.
+   */
+  copiedCamera(dt, pawn) {
+    const ev = this.lastEv, run = !!(this.anim && this.anim.legs && !this.anim.arrived); if (!this.look || this.camPreset || !ev) return false;
+    if (ev.t === 'intro' || ev.t === 'roundStart' || (ev.t === 'move' && ev.mode !== 'walk') || (this.camHold && !['move', 'turnStart', 'diceStart', 'diceStop', 'turnEnd'].includes(ev.t))) { this.cc = null; return false; }
+    if (this.camHold) { this.camHold = null; this.rcFrom = null; }
+    this.rolling = this.diceGroup.visible || !!this.wheel; this.setAmbience(pawn.track);
+    const q = pawn.fx && pawn.fx.x != null ? pawn.fx : pawn, off = pawn.track === 'volcano' ? VOLCANO_OFFSET : { x: 0, y: 0, z: 0 }, x = (q.x - off.x) / GAME_UNIT, z = (q.z - off.z) / GAME_UNIT;
+    const near = run && pawn.legNear != null ? pawn.legNear : pawn.idx, roll = this.rolling || this.staged || ev.t === 'turnStart'; let c = this.cc;
+    if (!c || c.who !== pawn || c.track !== pawn.track || this.snapCamera) c = this.cc = { who: pawn, track: pawn.track, f: Infinity, k: pawn.idx, lead: 0, turn: null };
+    const G = (this.gamePos ||= {})[pawn.track] ||= this.pos[pawn.track].map((p) => ({ x: p.x - off.x, z: p.z - off.z }));
+    let s;
+    if (roll) { s = c.turn = turnShot(pawn.track, pawn.idx, G); if (!s) return false; c.k = pawn.idx; c.f = -1; c.lead = 0; }
+    else {
+      s = runShot(pawn.track, near, x, z); if (!s) return false;
+      c.f += c.f >= 0 || run ? dt * 60 : 0; c.lead = Math.max(0, Math.min(1, c.lead + (run ? 1 : -1) * dt * 60 / 3));   // (it looks a little ahead of whoever runs: there after three frames)
+      const [wd, wp] = c.turn && Number.isFinite(c.f) ? (c.f < 0 ? [0, 0] : startOver(c.track, c.k, c.f)) : [1, 1], T = c.turn;
+      if (wd < 1 || wp < 1) { const y = Math.min(1, Math.max(0, c.f) / 10), dy = (((s.yaw - T.yaw) % 360) + 540) % 360 - 180; s = { ...s, d: T.d + (s.d - T.d) * wd, p: T.p + (s.p - T.p) * wp, yaw: T.yaw + dy * y }; }
+      s = { ...s, ox: s.ox * c.lead, oy: 150 + (s.oy - 150) * c.lead, oz: s.oz * c.lead };
+    }
+    s = { ...s, oy: s.oy + 10 };                                                 // (the game's Miis are placed 10 over the ground; ours stand on it)
+    this.cam = shotAround(q.x, q.y, q.z, s); this.camTrack = pawn.track; this.snapCamera = false; this.camStop = null; this.rc = { d: s.d, p: s.p, yaw: s.yaw }; this.rcBlend = null; this.rcFrom = null; this.rcName = roll ? 'turn' : 'follow'; this.rcWho = pawn;
+    this.camera.position.set(this.cam.x, this.cam.y, this.cam.z); if (this.camera.up) this.camera.up.set(0, 1, 0); this.camera.lookAt(this.cam.tx, this.cam.ty, this.cam.tz); return true;
   }
 
   /**

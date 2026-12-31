@@ -31,9 +31,9 @@ export class FxDraw {
     this.near = mesh('effects'); this.flat = mesh('dice effects');
   }
 
-  show(i, cam, flatCam, unit) {
+  show(at, cam, flatCam, unit, flatAt = at) {
     for (const [m, flat] of [[this.near, 0], [this.flat, 1]]) {
-      const A = m.geometry.attributes, q = this.q, N = this.count, h = HALF; let n = 0;
+      const i = flat ? flatAt : at, A = m.geometry.attributes, q = this.q, N = this.count, h = HALF; let n = 0;
       for (let k = this.at[i]; k < this.at[i + 1]; k++) {
         const how = q[k + 24 * N]; if ((how >> 2 & 1) !== flat) continue;
         const rg = q[k + 20 * N], ba = q[k + 21 * N], r1 = q[k + 22 * N], b1 = q[k + 23 * N];

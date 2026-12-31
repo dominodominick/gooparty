@@ -201,15 +201,15 @@ try {
       lifted: [...document.querySelectorAll('#duel .pbox')].map((el) => el.classList.contains('hover')), watching: !!document.querySelector('#duel .duel-row.watching'),
       own: document.body.classList.contains('own-pointer'), title: document.querySelector('#duel .duel-title')?.textContent } : null;
   }, cpu);
-  await p2.waitForTimeout(450);
+  await p2.waitForTimeout(200);
   const early = await look();
   assert.ok(early, 'the cards stay up while the CPU thinks'); assert.ok(early.watching, 'I can only watch'); assert.equal(early.own, false, 'my mouse cursor stays');
   assert.ok(/picking/.test(early.title), early.title);
   assert.ok(await paintedAt(p2, early.ptr) > 300, 'the CPU\'s pointer is drawn on my screen');
   await p2.screenshot({ path: path.join(shots, 'duel-cpu-looking.png') });
-  await p2.waitForTimeout(Math.max(0, 2150 - (Date.now() - t0)));
+  await p2.waitForTimeout(Math.max(0, 900 - (Date.now() - t0)));
   const late = await look();
-  assert.ok(late, 'still choosing after 2 seconds');
+  assert.ok(late, 'still choosing after 0.9 seconds');
   assert.ok(late.pick >= 0 && late.pick < late.n - 1, 'it picks a real opponent, not the ? card');
   assert.equal(late.on, late.pick, 'the pointer is on the card the CPU picks');
   assert.equal(late.ptr.buttons, 1, 'and shows the click');
@@ -217,7 +217,7 @@ try {
   assert.ok(await paintedAt(p2, late.ptr) > 300);
   await p2.screenshot({ path: path.join(shots, 'duel-cpu-clicking.png') });
   await until(p2, () => !!window.__duel, 'the CPU\'s pick');
-  assert.ok(Date.now() - t0 >= 2200, 'the cards were up long enough to watch');
+  assert.ok(Date.now() - t0 >= 950, 'the cards were up long enough to watch');
   assert.deepEqual(await p2.evaluate(() => window.__duel), { slot: cpu, opp: late.slots[late.pick] }, 'it challenges the player whose card it clicked');
   assert.deepEqual(await p2.evaluate(() => window.__errors), [], 'no errors on the page'); assert.deepEqual(g2.problems, []);
 

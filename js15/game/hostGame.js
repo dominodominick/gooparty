@@ -9,7 +9,7 @@ export const HOST_ID = 'host';
 // Placeholder NPC behaviour: wander and click. Difficulty only changes speed for now.
 const NPC_SPEED = { Easy: 0.3, Normal: 0.55, Hard: 0.9 };
 // A CPU's 1v1 pick, in seconds: it looks at another card until `look`, then moves to its pick and presses from `click` (TIMING.npcDuel ends it).
-const NPC_DUEL = { look: 0.8, click: 1.9 };
+const NPC_DUEL = { look: 0.3, click: 0.8 };
 
 const clamp01 = (v) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5));
 const round3 = (v) => Math.round(v * 1000) / 1000;

@@ -10,6 +10,8 @@
 //   blends    the follow shot moves with the Mii along the path (no lag); turn <-> follow blends in a straight line over 1 s
 // Game units are 0.016 of ours (the same map: the start space is (-1500, 30, 6280) there, (-24, 0.48, 100.48) here).
 
+import { RUN, TURN_YAW, START } from './runCam.js';
+
 export const GAME_UNIT = 0.016;
 export const TARGET_UP = 160;
 export const TURN = { d: 500, p: 35 };
@@ -117,7 +119,8 @@ export function presetAt(name, i, u = 0) {
 
 /** Camera position and the point it looks at, in our units, for a shot {d, p, yaw} at a Mii standing at (x, y, z). */
 export function shotAround(x, y, z, s) {
-  const ty = y + TARGET_UP * GAME_UNIT, d = s.d * GAME_UNIT, p = s.p * Math.PI / 180, w = s.yaw * Math.PI / 180;
+  if (s.oy != null) { x += s.ox * GAME_UNIT; z += s.oz * GAME_UNIT; }
+  const ty = y + (s.oy != null ? s.oy : TARGET_UP) * GAME_UNIT, d = s.d * GAME_UNIT, p = s.p * Math.PI / 180, w = s.yaw * Math.PI / 180;
   return { x: x + d * Math.cos(p) * Math.sin(w), y: ty + d * Math.sin(p), z: z + d * Math.cos(p) * Math.cos(w), tx: x, ty, tz: z };
 }
 
@@ -131,4 +134,26 @@ export function placeOnPath(P, x, z, near = null) {
     if (d < best.d) best = { i, u, d };
   }
   return best;
+}
+
+// ---- the running camera, copied (runCam.js, tools/trace/runcam.py): it depends on nothing but where they are ----
+const spot = (track, k) => (track === 'volcano' ? 'V' : 'I') + k;
+const REST = { ox: 0, oy: 150, oz: 0 };                 // (standing still, it looks at a point 150 over them; running, a little ahead)
+/** The recorded shot for a Mii at (x, z) in game units, on the way from space `k` (or near it): { d, p, yaw, ox, oy, oz }. */
+export function runShot(track, k, x, z) {
+  let best = null, bd = Infinity, rows = null, at = 0;
+  for (const q of [k, k - 1, k + 1, k - 2, k + 2]) { const L = RUN[spot(track, q)]; if (!L) continue; for (let i = 0; i < L.length; i++) { const d = (L[i][0] - x) ** 2 + (L[i][1] - z) ** 2; if (d < bd - 1e-9) { bd = d; best = L[i]; rows = L; at = i; } } if (bd < 900 && q === k) break; }
+  if (!best) return null; let n = null, nd = Infinity;
+  for (const j of [at - 1, at + 1]) { const r = rows[j]; if (!r || (j > at ? r[8] : best[8])) continue; const d = (r[0] - x) ** 2 + (r[1] - z) ** 2; if (d < nd) { nd = d; n = r; } }
+  let u = 0; if (n) { const vx = n[0] - best[0], vz = n[1] - best[1]; u = Math.max(0, Math.min(1, ((x - best[0]) * vx + (z - best[1]) * vz) / (vx * vx + vz * vz || 1))); }
+  const m = (i) => (n ? best[i] + (n[i] - best[i]) * u : best[i]); return { d: m(2), p: m(3), yaw: n ? lerpAngle(best[4], n[4], u) : best[4], ox: m(5), oy: m(6), oz: m(7) };
+}
+/** The shot of a space somebody stands on: the running camera's as they pass it, looking straight over them. */
+export function restShot(track, k, P) { const c = P[k], s = c && runShot(track, k, c.x / GAME_UNIT, c.z / GAME_UNIT); return s && { ...s, ...REST }; }
+/** The roll's shot on a space: from the recorded side; where nobody rolled in the recording, the side the running camera is on. */
+export function turnShot(track, k, P) { const y = TURN_YAW[spot(track, k)], s = y == null ? restShot(track, k, P) : null; return y == null && !s ? null : { d: TURN.d, p: TURN.p, yaw: y != null ? y : s.yaw, ...REST }; }
+/** How far the roll's shot has gone over into the run's, `f` frames after they set off from space `k`: [distance, pitch], 0 to 1. */
+export function startOver(track, k, f) {
+  let L = null, bd = Infinity; for (const n in START) { if (n[0] !== spot(track, 0)[0] || START[n].length < 8) continue; const d = Math.abs(Number(n.slice(1)) - k); if (d < bd) { bd = d; L = START[n]; } }
+  if (!L) return [1, 1]; if (f >= L.length - 1) return [1, 1]; const i = Math.max(0, Math.floor(f)), u = Math.max(0, f - i), a = L[i], b = L[i + 1]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
 }

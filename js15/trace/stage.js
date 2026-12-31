@@ -2,7 +2,7 @@
 // recorded turn it lies in is shown frame by frame (realTurn.js) with our players in the recorded ones' places, on our board: the
 // Miis, the camera, the game's things and effects, the numbers and titles, all together and unbroken until the moment is over.
 import { TRACE_CLIPS } from '../game/traceIndex.js';
-import { pickClip } from '../game/traceClips.js';
+import { pickClip, rollClip, landClip, SWING, BACK_AT } from '../game/traceClips.js';
 import { duelCard, duelCardCenter } from '../game/duelLayout.js';
 import { VOLCANO_OFFSET } from '../game/boardLayout.js';
 import { loadRealTurn, fetchTurn, RealTurn, loadShared } from './realTurn.js';
@@ -13,7 +13,7 @@ const U = 0.016;
 // which of the game's own things belong to a kind of moment (the rest of the board stays ours)
 const THINGS = {
   spring: /^op001_jump|^op001_dice/, statue: /^m001_3[01]$/, dino: /^mr001_0[12]$|^op001_(dice1|cloud)/, tornado: /^op001_(tornado|dice2)/, tornado0: /^op001_tornado/,
-  ufo: /^m001_8[23]$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/,
+  ufo: /^m001_8[23]$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/, eruptedAgain: /^m001_44$|^m001_41$/, eruptedEnd: /^m001_44$|^m001_41$/,
   dragon: /^m001_35|^op001_dice0/, vine: /^m001_20$|^op001_dice0/, von: /^m001_36$|^op001_dice0/, crates: /^m001_2[3-9]$/, spike: /^m001_5[0-2]$|^op001_dice0/, final: /^m001_6[0-2]$|^m001_43$|^op001_dice0/,
   duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, start: /^$/, spikeBreak: /^m001_5[0-2]$/,
 };
@@ -76,13 +76,14 @@ export class Stage {
       const c = TRACE_CLIPS[ev.clip.i], ok = c && this.open(c, ev.clip.part, ev.clip, ev);
       if (!ok) { this.failed = true; ev.dur = ev.was; this.close(); return null; }
       this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.at = P[0]; this.wait = false;
-      return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; this.settle(ev); }, traced: c.id };
+      const S = this.sw = ev.clip.swing ? { ...ev.clip.swing, off: this.tau != null ? Math.max(-60, Math.min(60, this.tau - ev.clip.swing.tau)) : 0 } : null, len = S ? S.len : P[1] - P[0]; if (S) this.tau ??= S.tau;
+      return { t: 0, dur: ev.dur, step: (u) => { this.at = S ? P[0] + u * len : Math.min(P[1] - 1, P[0] + u * len); }, end: () => { this.at = S ? P[0] + S.len : P[1] - 1; this.settle(ev); }, traced: c.id };
     }
     this.failed = false;
     if (ev.t === 'turnStart') { this.close(); this.card(ev); return null; }
     if (ev.t === 'diceStart') return this.askRoll(ev);
     if (ev.t === 'choiceStart') { // (straight to the choice, with no landing before it)
-      const k = ev.slots ? 'duel' : 'crates', p = s.pawns[ev.slot], here = p && nm(p.track, p.idx), c = TRACE_CLIPS[pickClip(k, 'wait', here)];
+      const k = ev.slots ? 'duel' : 'crates', p = s.pawns[ev.slot], here = p && nm(p.track, p.idx), c = TRACE_CLIPS[landClip(k, here, true, 'wait')];
       if (!(this.cur && this.cur.c.k === k) && c && this.open(c, 'wait', { me: ev.slot, at: here, to: null }, ev)) this.clean(ev);
     }
     if (ev.t === 'choiceStart' && ev.left != null) this.star = ev.left;
@@ -110,17 +111,17 @@ export class Stage {
     const p = s.pawns[ev.slot]; if (!p) return null;
     const ask = () => { s.control = { type: 'roll', slot: ev.slot, dice: ev.dice, label: ev.label, landed: ev.landed, wheel: ev.wheel }; s.stopSent = false; s.camSlot = ev.slot; s.staged = false; s.refreshHud(); return { t: 0, dur: 0 }; };
     if (kind) {
-      const here = nm(p.track, p.idx), cur = this.cur && this.cur.c.k === kind && this.cur.c.parts.dice ? this.cur.c : TRACE_CLIPS[pickClip(kind, 'dice', here)];
+      const here = nm(p.track, p.idx), cur = this.cur && this.cur.c.k === kind && this.cur.c.parts.dice ? this.cur.c : TRACE_CLIPS[landClip(kind, here, true, 'dice')];
       if (!cur || !this.open(cur, 'dice', { me: ev.slot, at: here, to: null, others: ev.wheel ? ev.wheel.slots : null }, ev)) { this.close(); return null; }
       this.clean(ev); this.hold('dice'); return ask();
     }
-    const tier = (ev.dice.find((d) => d.kind === 'bonus') || {}).tier, want = ev.add ? { dice: 3 } : { dice: tier ? 2 : 1 }, c = TRACE_CLIPS[pickClip('roll', 'dice', null, want, tier ? { tier: { gold: 1, platinum: 2, silver: 2 }[tier] || 3 } : {})];
+    const tier = (ev.dice.find((d) => d.kind === 'bonus') || {}).tier, c = TRACE_CLIPS[rollClip(ev.dice, ev)];
     if (!c || !this.open(c, 'dice', { me: ev.slot, tier, dice: ev.landed ? ev.landed.map((d) => d.v) : null }, ev)) { this.close(); return null; }
     s.clearDice(); s.clearBanner(); this.hold('dice'); const a = ask(); s.staged = true; return a;
   }
   /** Stop: the dice are thrown up and come to rest on what was rolled; the numbers come together. */
   landRoll(ev) {
-    if (ev.partial) { const c = TRACE_CLIPS[pickClip('roll', 'dice', null, { dice: 22 })]; if (c) this.open(c, 'go', { me: ev.slot }, ev); }          // (doubles: the game's own, with the fist pump)
+    if (ev.partial) { const c = TRACE_CLIPS[rollClip(ev.dice, ev)]; if (c) this.open(c, 'go', { me: ev.slot }, ev); }          // (doubles: the game's own, with the fist pump)
     const s = this.s, k = this.cur, P = k.c.parts.go; s.control = null; s.stopSent = false; s.refreshHud(); k.o.rolled = ev.dice.map((d) => d.v); k.o.total = ev.total; this.wait = false; this.at = P[0];
     return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; if (!ev.partial) s.staged = false; } };
   }
@@ -149,7 +150,7 @@ export class Stage {
     if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
     // the others who are chased back with them: each as the one who was recorded on (or nearest to) their space
     const pair = []; if (clip.runners && c.runners) { const L = clip.runners.slice(); for (const [rec, from] of c.runners) { const n = (x) => Math.abs(Number(x.slice(1)) - Number(from.slice(1))); L.sort((a, b) => n(a[1]) - n(b[1])); const q = L.shift(); if (!q) break; map[rec] = q[0]; pair.push([rec, from, q[1]]); } }
-    this.cur.rt = new RealTurn(s, d, o); s.traced = this;
+    this.cur.rt = new RealTurn(s, d, o); s.traced = this; if (c.k === 'vine' && (clip.part === 'land' || this.tau == null)) this.tau = clip.part === 'land' ? 0 : 107;
     for (const [rec, from, ours] of pair) if (from !== ours) { const w = this.cur.rt.who.find((q) => q.rec === rec), p = s.pos.island[Number(ours.slice(1))]; let best = 0, bd = Infinity; for (let i = c.chase; i < c.n; i++) { const dx = w.m[i * 12 + 3] * U - p.x, dz = w.m[i * 12 + 11] * U - p.z, q = dx * dx + dz * dz; if (q < bd) { bd = q; best = i; } } w.hold = best; }
     return true;
   }
@@ -209,7 +210,16 @@ export class Stage {
     if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
     else { this.waitKey = null; rt.stay = k.idle; }
     if (k.c.k === 'start') { const [a, b] = k.c.parts.all; this.over += dt * 60; this.at = Math.min(b - 1, a + this.over); rt.stay = 0; }
-    rt.show(this.at); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat && !(w.hold && this.at < w.hold)) w.pawn.traced = true;
+    rt.show(...this.swinging(dt)); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat && !(w.hold && this.at < w.hold)) w.pawn.traced = true;
+  }
+  /** On the vine they swing on and on (traceClips.js: SWING); when the die has come down they let go the next time they are at the back.
+   *  [the frame for everything on the board, the frame for the die and all that is written]. */
+  swinging(dt) {
+    const c = this.cur.c, V = c.vine; if (c.k !== 'vine' || !V) { if (c.k !== 'roll') this.tau = null; return [this.at]; }
+    const [L, up, gone, back] = V, S = this.sw, loop = (r) => { while (r > back) r -= SWING; return r; };
+    if (!S) { this.tau += dt * 60; return [L + loop(this.tau), this.at]; }
+    const t = this.at - c.parts.go[0]; this.tau = null; const tau = S.tau + t + S.off * Math.max(0, 1 - t / 30); let r = back - (S.back - tau); while (r + SWING <= back && r < BACK_AT - 1) r += SWING;
+    const i = L + Math.max(0, r), flat = t < gone - up + 2 ? L + up + t : Math.max(L + gone + 2, i); return [i, flat];
   }
   /** The strip, the map and the count of spaces left: there when the game has them there. */
   hud(k, i) {
