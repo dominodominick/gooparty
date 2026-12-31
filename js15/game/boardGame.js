@@ -11,7 +11,7 @@ import { BRIDGE_RUN, BRIDGE_FPS } from './bridgeRun.js';
 import { REC_INDEX } from './recIndex.js';
 import { INTRO_MS, ROUND_MS } from './startTimings.js';
 import { SEQUENCES } from './sequences.js';
-import { withClips, pickClip, rollClip, LAND } from './traceClips.js';
+import { withClips, pickClip, rollClip, LAND, talkHolds } from './traceClips.js';
 import { TRACE_CLIPS } from './traceIndex.js';
 import {
   ISLAND, VOLCANO, FINAL_IDX, FINISH_IDX, VOLCANO_SPACE_IDX, VOLCANO_CHALLENGE_IDX, SPIKE_IDX,
@@ -197,7 +197,7 @@ export class BoardGame {
     for (const s of slots) this.positions[s] = { track: 'island', idx: 0 };
     this.round = 0; this.order = []; this.curves = {}; this.tiers = {}; this.turn = 0;
     this.over = false; this.winner = null;
-    this.spikeNeeds = SPIKE_START;
+    this.spikeNeeds = SPIKE_START; this.told = {};   // (what the text boxes have said already in this game)
     this.eruptions = [];          // active volcano eruptions: { left: turns remaining, fresh }
     this.volcanoReturn = {};      // slot -> the island spot a player in the volcano comes back out at
     this.broken = {};             // walls broken for good: { dragon: true, spike: true }
@@ -349,6 +349,17 @@ export class BoardGame {
     return null;
   }
 
+  /**
+   * What a text box says before a turn, as in the real game: the order of play before the very first one, each kind of bonus die the first
+   * time somebody has it, and how to roll the first time a player (not a computer) does. Null: nothing new, straight to the dice.
+   */
+  _talk(slot, npc) {
+    const T = this.told, tier = this.tiers[slot], die = tier && !T[tier], how = !npc && !T.how, first = !T.order && this.round === 1 && this.turn === 0;
+    if (!die && !how && !first) return null; const last = [...(die ? ['die'] : []), ...(how ? ['how'] : [])], i = pickClip(first ? 'startFirst' : 'startDie', 'all', null); if (i == null || !last.length) return null;
+    if (tier) T[tier] = true; if (how) T.how = true; T.order = true; const c = TRACE_CLIPS[i], P = c.parts.all, k = c.talk[c.talk.length - 1][2], holds = talkHolds(i, 'all', npc && !first, { 0: first ? 0.6 : last.length, [k]: last.length });
+    return { i, holds, say: first ? [['done'], ['order'], last] : [last], tier: tier || null, place: this.turn + 1, dur: scaledMs((P[1] - P[0] + holds.reduce((n, h) => n + h[1], 0)) * 1000 / 60) };
+  }
+
   /** Dice start spinning (or the crates/barrels choice appears). Nothing is decided yet. */
   _begin(now) {
     const slot = this.current();
@@ -357,8 +368,8 @@ export class BoardGame {
     this.phaseAt = now;
     if (!this.step) { // a brand-new turn: black fade, the player's name, then the dice
       const card = BoardGame.copied && TRACE_CLIPS[pickClip('start', 'all', null)], intro = card ? scaledMs((card.parts.all[1] - card.parts.all[0]) * 1000 / 60) : recordingMs('turn.start', spaceName(this.positions[slot]), null, DUR.turnIntro); // (the real game's turn start: its recording)
-      events.push({ t: 'turnStart', slot, dur: intro });
-      this.phaseAt = now + intro; // CPU / auto-stop timers count from when the dice appear
+      const talk = card && this._talk(slot, this.isNpc(slot)); events.push({ t: 'turnStart', slot, dur: talk ? talk.dur : intro, ...(talk ? { talk } : {}) });
+      this.phaseAt = now + (talk ? talk.dur : intro); // CPU / auto-stop timers count from when the dice appear
     }
     if (this.step?.kind === 'choice') {
       this.phase = 'choosing';
@@ -381,7 +392,7 @@ export class BoardGame {
     const since = now - this.phaseAt, endTurn = kind === 'wheel' ? this._resolveWheel(slot, events)
       : kind === 'single' ? this._resolveSingle(slot, events)
       : kind === 'extra' ? this._resolveExtra(slot, events) : this._resolveMove(slot, events);
-    { const s = events.find((e) => e.t === 'diceStop' && e.purpose === 'vine'); if (s) s.since = Math.round(since); }     // (how long they have been swinging: traceClips.js)
+    { const s = events.find((e) => e.t === 'diceStop' && e.purpose === 'vine'); if (s) { s.since = Math.round(since); if (this.vineNew) s.firstVine = true; } }     // (how long they have been swinging: traceClips.js)
     return this._commit(now, events, endTurn);
   }
 
@@ -451,7 +462,8 @@ export class BoardGame {
   _copied(events, ends = null) {
     if (!BoardGame.copied) return events;
     const at = (e, i, L) => { const m = L.slice(i).find((q) => q.t === 'move' && q.slot === e.slot); return spaceName(m ? m.from : this.positions[e.slot]); };
-    const out = withClips(events, at, (slot) => this.isNpc(slot));
+    const v = events.find((e) => e.t === 'space' && e.land === 'vine'), firstVine = !!v && !this.told.vine; if (v) this.told.vine = true; if (v) this.vineNew = firstVine;
+    const out = withClips(events, at, (slot) => this.isNpc(slot), { firstVine });
     out.forEach((e, i) => {
       if (e.t === 'move' && e.dur == null) e.dur = move(e.slot, e.mode, e.path, e.count, false, e.from).dur;            // (the rest of a run a moment took the first steps of)
       if (e.t === 'move' && e.mode === 'walk' && out[i + 1] && out[i + 1].clip && e.dur > DUR.moveTail) e.dur -= DUR.moveTail; // (straight on into it)

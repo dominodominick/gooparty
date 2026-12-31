@@ -28,6 +28,7 @@ class Turn:
                 if k - k0 > 20: s.up.append((F[k0], F[min(u, k - 1)], F[k - 1] + 1, t['m'][6:]))
                 k0 = k
         s.up.sort()
+        s.g = lambda i, D=dict(map(tuple, J.get('pace') or [])): i + sum(v - 1 for k, v in D.items() if k < i)         # (a frame of the recording -> the turn's: even.py)
         s.cam = f32(J['cam']).reshape(-1, 9)[:, :3]; d = np.abs(np.diff(s.cam, axis=0)).max(1); s.cuts = [int(i) + 1 for i in np.where(d > 250)[0]]
     def when(s, me, states, a=0): return next((i for i in range(a, s.n) if s.st[me][i] in states), None)
     def dark(s, a, b=None): return next((i for i in range(a, b or s.n) if s.black.get(i, 0) > 0.96), None)
@@ -38,7 +39,8 @@ class Turn:
 out = []
 for id, kind, more in SPEC:
     if not os.path.exists(T + id + '.json.gz.bin'): print('no such turn yet:', id); continue
-    t = Turn(id); me = str(more['me']) if 'me' in more else next((k for k, s in t.st.items() if 10 in s and 11 in s), next(iter(t.st)))
+    t = Turn(id); more = {k: t.g(v) if k in ('L', 'sum', 'counts', 'chase') else {q: [t.g(x) for x in w] for q, w in v.items()} if k == 'parts' else v for k, v in more.items()}   # (written down as frames of the recording)
+    me = str(more['me']) if 'me' in more else next((k for k, s in t.st.items() if 10 in s and 11 in s), next(iter(t.st)))
     L = more.get('L') or t.when(me, (10,)) or 0; e = dict(id=id, k=kind, me=int(me), n=t.n, cuts=t.cuts); e.update({k: v for k, v in more.items() if k not in ('me', 'L', 'parts')})
     done = t.when(me, (15,), L); E = t.dark((done or L) + 1); E = t.n - 1 if E is None else E
     th = [q for q in t.up if q[1] >= L]
@@ -52,6 +54,7 @@ for id, kind, more in SPEC:
     if kind in ('spike', 'von', 'dragon', 'tornado', 'ufo', 'final', 'vine') and th and 'cpu' not in e: e['cpu'] = int(40 <= th[0][1] - th[0][0] <= 46)   # (a computer's turn there: nobody reading or making up their mind)
     if kind == 'vine' and th:                                                 # (from getting hold of the vine: thrown, gone, the back of the swing they let go from, 31 frames before they are down)
         W = t.when(me, (10,), L) - L - 31; e['vine'] = [L, th[0][1] - L, th[0][2] - L, W]
+    if kind.startswith('start'): P = {}
     P.update(more.get('parts', {})); e['parts'] = P
     e['at'] = t.space(me, L)[0]; e['to'] = t.space(me, max(v[1] for v in P.values()) - 1)[0] if P else None
     e.update({k: more[k] for k in ('at', 'to') if k in more})
@@ -60,6 +63,16 @@ for id, kind, more in SPEC:
         if kind == 'ufo': far = [(900 if t.space(k, L)[0] == e['to'] and t.space(k, t.n - 1)[0] == e['at'] else 0, k) for k in t.st if k != me]   # (it is two who change places)
         if max(far)[0] > 200: k = max(far)[1]; e['other'] = int(k); e['otherAt'] = t.space(k, L)[0]; e['otherTo'] = t.space(k, t.n - 1)[0]
     e['dark'] = [q for q, (a, b) in P.items() if t.black.get(b - 1, 0) > 0.9]                                       # (the parts that end all black: the turn is over with them)
+    if e.get('grab'): X = t.at[me][L:]; e['grab'] = next(i for i in range(len(X)) if np.linalg.norm(X[i] - X[0]) > 5) - 2    # (they stand there first, reading: when they get hold of the vine)
+    box = {int(i): v[4] for i, v in t.J['ui']['box'].items()}; B_ = sorted(box); R_ = []                                # (the text boxes: [first frame, the last on which it is all there, which sentence])
+    for i in B_:
+        if R_ and i - R_[-1][1] <= 6: R_[-1][1] = i
+        else: R_.append([i, i])
+    G_ = sorted([a for a, _ in R_] + t.J['next']); T_ = []
+    for j, a in enumerate(G_):
+        z = next(b for x, b in R_ if x <= a <= b); z = min(z, G_[j + 1] - 1) if j + 1 < len(G_) else z; full = [i for i in range(a, z + 1) if box.get(i, 0) >= 254]
+        if full and any(p0 <= full[-1] < p1 for p0, p1 in P.values()): T_.append([a, full[-1], j])
+    if T_: e['talk'] = T_
     e['inside'] = []; v = False
     for i in range(t.n):
         if t.volcano[i] != v: v = t.volcano[i]; e['inside'].append([i, int(v)])

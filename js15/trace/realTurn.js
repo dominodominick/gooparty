@@ -120,6 +120,7 @@ export class RealTurn {
 
   dispose() {
     for (const t of this.rocks || []) t.dispose(); for (const x of this.crosses) { x.o.remove(x.m); x.m.material.dispose(); } if (this.crossT) this.crossT.dispose();
+    this.clearWay(null);
     const s = this.s; s.camera.up.set(0, 1, 0); s.board.sky.traverse((q) => { if (q.name === 'm001_42') q.visible = !!(s.look && s.look.angry); if (q.name === 'm001_05') q.visible = !(s.look && s.look.angry); }); s.board.sky.scale.setScalar(this.skyWas); this.miis.dispose(); for (const p of this.panels5) { p.o.material.dispose(); p.o.material = p.was; p.o.visible = p.vis; p.o.renderOrder = 0; } s.board.island.visible = true; for (const { move } of this.loops) move.show(true); s.sun.position.copy(this.sunWas); for (const o of this.hidden) o.visible = true; s.scene3d.remove(this.world); if (this.fx) { s.scene3d.remove(this.fx.near); this.fx.dispose(); } if (this.crowd) this.crowd.dispose(); if (this.ground) this.ground.dispose(); if (this.water) this.water.dispose(); for (const c of this.clouds) { c.map.dispose(); c.o.material.dispose(); c.o.material = c.was; c.o.renderOrder = c.order; } for (const t of this.things) t.model.dispose(); this.canvas.remove();
     for (const w of this.who) { if (w.head0) { w.pawn.head.position.copy(w.head0.p); w.pawn.head.quaternion.identity(); w.pawn.head.scale.copy(w.head0.s); } w.pawn.group.visible = true; w.pawn.group.matrixAutoUpdate = true; w.pawn.group.rotation.order = 'XYZ'; if (w.pawn.fx) w.pawn.fx = null; }
     [s.camera.fov, s.camera.near, s.camera.far, s.scene3d.fog.near, s.scene3d.fog.far] = this.fovWas; s.scene3d.fog.color.setHex(this.fovWas[5]); s.camera.updateProjectionMatrix();
@@ -134,65 +135,86 @@ export class RealTurn {
   /** Show frame i of the recording. */
   /** (`j`: a moment later or earlier for the dice and all that is written on the picture: the vine swings on while the die flies.) */
   show(i, j = null) {
-    this.flatAt = j == null ? null : Math.max(0, Math.min(this.n - 1, Math.floor(j))); i = Math.max(0, Math.min(this.n - 1, Math.floor(i))); const x = this.d.mix[i], old = x && this.before(x[0]);
-    this.pose(i); this.drawOver(this.flatAt ?? i, old, x && x[1]);
+    this.flatAt = j == null ? null : Math.max(0, Math.min(this.n - 1, Math.floor(j))); const whole = Math.max(0, Math.min(this.n - 1, i)); i = Math.floor(whole + 1e-6); this.on = this.cutAfter(i) ? 0 : Math.max(0, whole - i); this.onFlat = j == null ? this.on : Math.max(0, Math.min(1, j - this.flatAt)); const x = this.d.mix[i], old = x && this.before(x[0]);
+    this.pose(i, this.on < 0.01 ? 0 : this.on);
+    // (what is written changes from one recorded frame to the next, not in between: on a fast screen it need not be drawn again)
+    const f = this.flatAt ?? i, o = this.o, live = !o || o.read || o.cards, as = o && `${o.rolled}|${o.left}|${o.total}|${o.landed}`; if (!live && this.drawn === f && this.drawnAs === as) return; this.drawn = f; this.drawnAs = live ? null : as; this.drawOver(f, old, x && x[1]);
   }
-  pose(i) {
+  /** The next frame is another shot (or there is none): nothing lies between the two. */
+  cutAfter(i) {
+    if (i >= this.n - 1) return true; const c = this.cam, o = i * 9; for (let k = 0; k < 3; k++) if (Math.abs(c[o + 9 + k] - c[o + k]) > 250) return true; return false;
+  }
+  /** Frame `i`, or a little on from it (`on`, 0 to 1: a screen does not show its pictures exactly when the game did): between it and the next one. */
+  pose(i, on = 0) {
+    if (this.flatAt == null) this.onFlat = on; const mid = (a, o, k, len, n = 12) => { const M = this.midM ||= new Float32Array(12); let far = false; for (let q = 0; q < n; q++) { M[q] = a[o + q] + (a[k + q] - a[o + q]) * on; if (n === 12 && (q & 3) === 3 && Math.abs(a[k + q] - a[o + q]) > len) far = true; } return far ? null : M; };
+    const clip = (c, d) => c.map((q, j) => { const e = d && d.length === c.length && d[j][0] === q[0] && d[j][1] >= q[1] && d[j][1] - q[1] < 6 ? d[j] : null; return e && on ? [q[0], q[1] + (e[1] - q[1]) * on, q[2] + (e[2] - q[2]) * on] : q; });
     const s = this.s, T = this.T; this.i = i; const o_ = this.o, X = o_ && o_.at ? o_.at(i) : null;          // (a moment set down somewhere else: Miis, camera and things together)
     if (o_) { this.world.matrixAutoUpdate = false; this.world.matrix.makeScale(U, U, U); if (X) this.world.matrix.premultiply(X); this.world.matrixWorldNeedsUpdate = true; }
     for (const w of this.who) {
       if (w.hold && i < w.hold) continue;                                                      // (a runner further on: still standing there, until the others come past)
-      const g = w.pawn.group, a = w.m, o = i * 12; if (o_ && o_.flat) { w.pose(w.w.c[i].map((c) => [this.d.clips[c[0]], this.stay ? this.onward(this.d.clips[c[0]], c[1]) : c[1], c[2]])); this.look(w, i); this.face(w.pawn, w.w.face[i]); continue; }
-      g.visible = true;
-      this.m4.set(a[o] * U, a[o + 1] * U, a[o + 2] * U, a[o + 3] * U, a[o + 4] * U, a[o + 5] * U, a[o + 6] * U, a[o + 7] * U, a[o + 8] * U, a[o + 9] * U, a[o + 10] * U, a[o + 11] * U, 0, 0, 0, 1);
+      const g = w.pawn.group, a = w.m, o = i * 12; if (o_ && o_.flat) { w.pose(clip(w.w.c[i], w.w.c[i + 1]).map((c) => [this.d.clips[c[0]], this.stay ? this.onward(this.d.clips[c[0]], c[1], w) : c[1], c[2]])); this.look(w, i, on); this.face(w.pawn, w.w.face[i]); continue; }
+      g.visible = true; const M = on && mid(a, o, o + 12, 250), e = M || a, v = M ? 0 : o;
+      this.m4.set(e[v] * U, e[v + 1] * U, e[v + 2] * U, e[v + 3] * U, e[v + 4] * U, e[v + 5] * U, e[v + 6] * U, e[v + 7] * U, e[v + 8] * U, e[v + 9] * U, e[v + 10] * U, e[v + 11] * U, 0, 0, 0, 1);
       if (X) this.m4.premultiply(X);
       this.m4.decompose(this.p, this.q, this.z); g.position.copy(this.p); g.quaternion.copy(this.q); g.scale.copy(this.z).multiplyScalar(WP_NECK / MII_NECK);
       Object.assign(w.pawn, { x: this.p.x, y: this.p.y, z: this.p.z });
-      w.pose(w.w.c[i].map((c) => [this.d.clips[c[0]], this.stay && this.flatAt == null ? this.onward(this.d.clips[c[0]], c[1]) : c[1], c[2]])); this.look(w, i);
+      w.pose(clip(w.w.c[i], w.w.c[i + 1]).map((c) => [this.d.clips[c[0]], this.stay && this.flatAt == null ? this.onward(this.d.clips[c[0]], c[1], w) : c[1], c[2]])); this.look(w, i, on);
       this.face(w.pawn, w.w.face[i]); g.visible = !(w.w.away || []).some(([a, b]) => i >= a && i < b);          // (off the picture, or not where the island is)
     }
-    const here = i; for (const t of this.things) {
-      const i = t.flat && this.flatAt != null ? this.flatAt : here; let on = false, k = 0, last = -1; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; k += i - a; break; } if (i >= b) last = k + b - a - 1; else break; k += b - a; }
+    const here = i, along = on; for (const t of this.things) {
+      const i = t.flat && this.flatAt != null ? this.flatAt : here, more = t.flat ? this.onFlat : along; let on = false, last_ = false, k = 0, last = -1; for (const [a, b] of t.on) { if (i >= a && i < b) { on = true; last_ = i === b - 1; k += i - a; break; } if (i >= b) last = k + b - a - 1; else break; k += b - a; }
       // (off the picture the game leaves a piece out; a hole of a few frames is only a moment that could not be read)
       t.model.root.visible = on || (last >= 0 && i - t.on.filter(([, b]) => b <= i).at(-1)[1] < 4 && i < t.on.at(-1)[1]);
       if (!on) k = Math.max(0, last);
-      const a = t.mats, o = a.length > 12 ? k * 12 : 0;
+      let a = t.mats, o = a.length > 12 ? k * 12 : 0; const go = on && !last_ && more > 0.01 ? more : 0, kc = go && t.c && k + 1 < t.c.length && t.c[k + 1][0] === t.c[k][0] && t.c[k + 1][1] >= t.c[k][1] && t.c[k + 1][1] - t.c[k][1] < 6 ? t.c[k][1] + (t.c[k + 1][1] - t.c[k][1]) * go : t.c && t.c[k][1];
+      if (go && a.length > 12 && o + 24 <= a.length && Math.abs(a[o + 15] - a[o + 3]) + Math.abs(a[o + 19] - a[o + 7]) + Math.abs(a[o + 23] - a[o + 11]) < 400) { const M = this.midT ||= new Float32Array(12); this.between(a, o, go, M); a = M; o = 0; }
       t.model.root.matrix.set(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8], a[o + 9], a[o + 10], a[o + 11], 0, 0, 0, 1); t.model.root.matrixWorldNeedsUpdate = true;
-      if (t.c) t.model.pose(t.c[k][0], t.c[k][1]); else t.model.pose(null, 0); if (t.lava && t.c) t.lava.at(t.c[k][1]);
+      if (t.c) t.model.pose(t.c[k][0], kc); else t.model.pose(null, 0); if (t.lava && t.c) t.lava.at(kc);
       this.dieAt(t, i);
-      const R = this.d.rig; if (R && R.m === t.m && i >= R.on[0] && i < R.on[1]) t.model.bend(R.bones, this.rig ||= f32(R.m12), (i - R.on[0]) * R.bones.length * 12);   // (bones the game moved itself)
+      const R = this.d.rig; if (R && R.m === t.m && i >= R.on[0] && i < R.on[1]) { const r = this.rig ||= f32(R.m12), w = R.bones.length * 12, at = (i - R.on[0]) * w; if (more > 0.01 && i + 1 < R.on[1]) { const M = this.midR ||= new Float32Array(w); for (let q = 0; q < w; q++) M[q] = r[at + q] + (r[at + w + q] - r[at + q]) * more; t.model.bend(R.bones, M, 0); } else t.model.bend(R.bones, r, at); }   // (bones the game moved itself)
     }
     if (o_ && o_.flat) { if (this.fx) this.fx.show(i, s.camera, this.flatCam, U); return; }                      // (only the dice, over the board as it is)
-    const c = this.cam, o = i * 9, v = s.camera, fov = this.d.fov ? this.d.fov[i] : 50; if (v.fov !== fov) { v.fov = fov; v.updateProjectionMatrix(); } v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); const aim = this.p.set(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); if (X) { v.position.applyMatrix4(X); aim.applyMatrix4(X); v.up.transformDirection(X); } this.aim = { x: aim.x, y: aim.y, z: aim.z }; v.lookAt(aim); v.updateMatrixWorld();
+    let c = this.cam, o = i * 9; const v = s.camera, fov = this.d.fov ? this.d.fov[i] + (on && i + 1 < this.n ? (this.d.fov[i + 1] - this.d.fov[i]) * on : 0) : 50; this.eye(X, i);
+    if (on) { // (which way it looks, not how far: that number jumps about in the recording)
+      const M = this.midC ||= new Float32Array(9), far = (k) => Math.hypot(c[k + 3] - c[k], c[k + 4] - c[k + 1], c[k + 5] - c[k + 2]) || 1, A = far(o), B = far(o + 9); for (let k = 0; k < 9; k++) M[k] = c[o + k] + (c[o + 9 + k] - c[o + k]) * on;
+      for (let k = 0; k < 3; k++) M[3 + k] = M[k] + A * ((c[o + 3 + k] - c[o + k]) / A * (1 - on) + (c[o + 12 + k] - c[o + 9 + k]) / B * on); c = M; o = 0;
+    } if (v.fov !== fov) { v.fov = fov; v.updateProjectionMatrix(); } v.up.set(c[o + 6], c[o + 7], c[o + 8]); v.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); const aim = this.p.set(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U); if (X) { v.position.applyMatrix4(X); aim.applyMatrix4(X); v.up.transformDirection(X); } this.aim = { x: aim.x, y: aim.y, z: aim.z }; v.lookAt(aim); v.updateMatrixWorld();
     for (const t of this.things) if (!t.flat) t.model.face(v);
+    if (X || this.shot) this.clearWay(X ? i : null);
     if (this.d.rays) for (const t of this.things) for (const m of t.model.meshes || []) if (m.material.name === 'mr001m059' && m.material.userData.strength) m.material.userData.strength.value = this.d.rays[i] / 255;   // (the light rays swell and fade)
     if (o_) { const at_ = o_.inside(i) ? 'volcano' : 'island'; if (s.ambience !== at_) s.setAmbience(at_); } else { const inside = this.things.some((t) => t.m === 'm001_10' && t.model.root.visible); s.board.island.visible = !inside; setLamps(inside ? 'volcano' : 'island'); if (inside) s.sun.position.set(-375, 874, -308); else s.sun.position.set(-250, 1000, 750); }   // (inside the volcano the island is not there)
     for (const x of this.crosses) { const on = i >= x.from && i < x.to; x.m.visible = on; if (on) x.m.material.opacity = i >= x.full ? 1 : (x.a + (255 - x.a) * (i - x.from) / Math.max(1, x.full - x.from)) / 255; }
     for (const { move, t } of this.loops) { let at = null, k = 0; for (const [a, b] of t ? t.on : []) { if (i >= a - 3 && i < b) { at = t.c[Math.min(t.c.length - 1, k + Math.max(0, i - a))][1]; break; } k += b - a; } move.show(at !== null); if (at !== null) move.at(at); }
     { const T5 = this.d.things.find((t) => t.m === 'm001_42'), red = !!T5 && T5.on.some(([a, b]) => i >= a - 3 && i < b), grey = !o_ || o_.sky ? red : !!s.look.angry; s.board.sky.traverse((q) => { if (q.name === 'm001_42') q.visible = grey; if (q.name === 'm001_05') q.visible = !grey; }); }      // (the sky while the volcano has erupted)
-    if (this.fx) this.fx.show(i, v, this.flatCam, U, this.flatAt ?? i);
-    if (this.crowd) this.crowd.show(i);
+    if (this.fx) this.fx.show(i, this.eyeAt, this.flatCam, U, this.flatAt ?? i);
+    if (this.crowd) this.crowd.show(i, on);
     const at = (L) => (L.filter(([f]) => f <= i).at(-1) || L[0])[1];
     if (this.d.panel) { const v = at(this.d.panel); for (const p of this.panels5) { const a = (v[p.k] || 0) / 255; p.o.visible = a > 0; p.o.material.opacity = a; p.o.renderOrder = a < 1 ? 1 + p.k / 10 : 0; } }     // (the number by the spike statue: the old one fades into the new)
     if (this.d.lava) for (const t of this.things) if (t.m === 'm001_41') for (const m of t.model.meshes) m.material.opacity = at(this.d.lava) / 255;
     if (!o_ || o_.sky) { s.scene3d.fog.color.set(this.d.haze ? at(this.d.haze) : 0x96cdff); this.tint = this.d.tint ? at(this.d.tint) : 0; }
-    if (this.d.smoke) { const w = this.d.smoke.filter(([f]) => f <= i).at(-1) || this.d.smoke[0]; for (const t of this.things) if (t.m === 'm001_43') for (const m of t.model.meshes) m.material.map.offset.y = (w[1] + (i - w[0]) / 450) % 1; }   // (the volcano's smoke rises)
-    if (this.water) { const w = (this.d.sea || []).filter(([f]) => f <= i).at(-1) || (this.d.sea || [])[0] || [0, 0]; this.water.at(w[1] + i - w[0]); }
-    if (this.clouds.length) this.turnClouds(i);
+    if (this.d.smoke) { const w = this.d.smoke.filter(([f]) => f <= i).at(-1) || this.d.smoke[0]; for (const t of this.things) if (t.m === 'm001_43') for (const m of t.model.meshes) m.material.map.offset.y = (w[1] + (i + on - w[0]) / 450) % 1; }   // (the volcano's smoke rises)
+    if (this.water) { const w = (this.d.sea || []).filter(([f]) => f <= i).at(-1) || (this.d.sea || [])[0] || [0, 0]; this.water.at(w[1] + i + on - w[0]); }
+    if (this.clouds.length) this.turnClouds(i + on);
     void T;
   }
 
   /** The die that picks a player: on each side the Mii the recording has there, on their colour. */
   /** Waiting (for a roll, for the next thing to happen): the animation goes on by itself, round and round if it is one that does. */
-  onward(name, f) { const c = miiClips()[name]; f += this.stay; return c && c.loop ? f % c.n : f; }
+  onward(name, f, w) {
+    const c = miiClips()[name]; let more = this.stay;
+    if (this.stood) { // (it stood still for a text box: what goes round and round goes on from where it was by then, until something else begins)
+      if (!(c && c.loop)) return f; const R = this.o && this.o.read;
+      if (w.late !== name) { if (!R) { w.late = null; return f; } w.late = name; w.lateBy = R.base; } more -= w.lateBy;
+    }
+    f += more; return c && c.loop ? f % c.n : f; }
   /** A die: while it waits it spins on the way it was spinning; and it comes to rest on what was rolled here, not what was rolled there. */
   dieAt(t, i) {
     if (!t.flat || !/dice/.test(t.m) || !this.o) return; const T = this.T, M = t.model.root.matrix, D = (this.dieTmp ||= { a: new T.Matrix4(), q: new T.Quaternion(), p: new T.Vector3(), s: new T.Vector3(), v: new T.Vector3(), b: new T.Quaternion() });
     t.throws ||= this.throwsOf(t); const th = t.throws.find((q) => i >= q.from && i < q.to); if (!th || !t.model.root.visible) return;
-    if (this.stay && i > th.from && i < th.up) { // (as far round as it turns in one frame, once for every frame waited)
+    if (this.spin && i > th.from && i < th.up) { // (as far round as it turns in one frame, once for every frame waited)
       const a = t.mats, k = (i - th.from) + th.k0, read = (o, q) => { D.a.set(a[o], a[o + 1], a[o + 2], 0, a[o + 4], a[o + 5], a[o + 6], 0, a[o + 8], a[o + 9], a[o + 10], 0, 0, 0, 0, 1); D.a.decompose(D.p, q, D.s); };
       read((k - 1) * 12, D.b); read(k * 12, D.q); const one = D.b.invert().multiply(D.q); if (one.w < 0) one.set(-one.x, -one.y, -one.z, -one.w); const ang = 2 * Math.acos(Math.min(1, one.w)), l = Math.hypot(one.x, one.y, one.z);
-      if (l > 1e-5) { D.q.setFromAxisAngle(D.v.set(one.x / l, one.y / l, one.z / l), ang * this.stay); M.multiply(D.a.makeRotationFromQuaternion(D.q)); }
+      if (l > 1e-5) { D.q.setFromAxisAngle(D.v.set(one.x / l, one.y / l, one.z / l), ang * this.spin); M.multiply(D.a.makeRotationFromQuaternion(D.q)); }
     }
     const want = this.o.die && /dice0/.test(t.m) ? this.o.die(th.x, th.n) : null; if (want) M.multiply(D.a.makeRotationFromQuaternion(turnTo(T, want, th.v)));
     const red = this.o.die && t.m === 'op001_dice21' ? this.o.die(th.x, th.n) : null, R = red && turnRed(T, red, th.v, D.a); if (R) M.multiply(R);
@@ -224,11 +246,40 @@ export class RealTurn {
     for (const { map } of this.clouds) map.matrix.set(c, -n, 0.5 - 0.5 * (c - n), n, c, 0.5 - 0.5 * (n + c), 0, 0, 1);
   }
 
+  /** A shot set down on another space than its own can lead right through a statue or a rock that did not stand in its way there: whatever is
+   *  in the way at some time is left out for as long as the shot lasts (it does not come and go). */
+  clearWay(i) {
+    const T = this.T; if (i != null && this.shot && i >= this.shot[0] && i < this.shot[1]) return;
+    for (const o of this.gone || []) o.visible = true; this.gone = []; this.shot = null; if (i == null) return;
+    const L = this.s.stage ? (this.s.stage.nearList ||= []) : []; if (!L.length) { // (every piece of the island small enough to stand in the way, and the room it takes; a statue is one piece)
+      const boxes = new Map(), size = new T.Vector3(), whole = new Set(Object.values(this.s.statues || {}).map((q) => q && (q.root || q.group || (q.isObject3D ? q : null))).filter(Boolean));
+      const not = new Set([this.world, this.s.camera, this.s.board.sky, this.s.diceGroup, ...Object.values(this.s.pawns).map((q) => q.group)]);
+      for (const c of this.s.scene3d.children) if (!not.has(c) && !(this.fx && c === this.fx.near)) c.traverse((o) => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || /^space_/.test(o.name)) return; let p = o, k = o; while (p) { if (whole.has(p) || /^m001_3[01]$/.test(p.name)) k = p; p = p.parent; } const b = new T.Box3().setFromObject(o); if (boxes.has(k)) boxes.get(k).union(b); else boxes.set(k, b); });
+      for (const [o, box] of boxes) { box.getSize(size); if (Math.max(size.x, size.y, size.z) < 16) L.push({ o, box, wide: box.clone().expandByScalar(1.5) }); }
+    }
+    let f = i, g = i; while (f > 0 && !this.cutAfter(f - 1)) f--; while (!this.cutAfter(g)) g++; this.shot = [f, g + 1];
+    const c = this.cam, eye = new T.Vector3(), aim = new T.Vector3(), ray = new T.Ray(), hit = new T.Vector3(), out = new Set();
+    for (let k = f; k <= g; k += 3) {
+      const X = this.o.at(k); if (!X) continue; const o = k * 9; eye.set(c[o] * U, c[o + 1] * U, c[o + 2] * U).applyMatrix4(X); aim.set(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U).applyMatrix4(X); const far = eye.distanceTo(aim); ray.origin.copy(eye); ray.direction.copy(aim).sub(eye).normalize();
+      for (const n of L) if (!out.has(n.o) && (n.wide.containsPoint(eye) || (ray.intersectBox(n.box, hit) && hit.distanceTo(eye) < far * 0.6))) out.add(n.o);
+    }
+    for (const o of out) if (o.visible) { o.visible = false; this.gone.push(o); }
+  }
+  /** The camera of frame `i` itself: the effects' squares are measured from it, so that is where they lie. */
+  eye(X, i) {
+    const T = this.T, c = this.cam, o = i * 9, E = this.eyeAt ||= new T.Object3D(); E.isCamera = true; E.up.set(c[o + 6], c[o + 7], c[o + 8]); E.position.set(c[o] * U, c[o + 1] * U, c[o + 2] * U); const aim = (this.eyeTo ||= new T.Vector3()).set(c[o + 3] * U, c[o + 4] * U, c[o + 5] * U);
+    if (X) { E.position.applyMatrix4(X); aim.applyMatrix4(X); E.up.transformDirection(X); } E.lookAt(aim); E.updateMatrixWorld(true);
+  }
+  /** A piece between two frames: its place along the way, its turn the short way round (the dice spin fast). */
+  between(a, o, u, out) {
+    const T = this.T, D = (this.btw ||= { a: new T.Matrix4(), p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3(), p2: new T.Vector3(), q2: new T.Quaternion(), s2: new T.Vector3() }), get = (o, p, q, s) => D.a.set(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8], a[o + 9], a[o + 10], a[o + 11], 0, 0, 0, 1).decompose(p, q, s);
+    get(o, D.p, D.q, D.s); get(o + 12, D.p2, D.q2, D.s2); D.a.compose(D.p.lerp(D.p2, u), D.q.slerp(D.q2, u), D.s.lerp(D.s2, u)); const e = D.a.elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) out[r * 4 + c] = e[c * 4 + r];
+  }
   /** Where the head is turned to on top of the animation (at the camera, at whoever's turn it is): about the head's own bone, as recorded. */
-  look(w, i) {
+  look(w, i, on = 0) {
     const h = w.pawn.head; if (!h) return; const T = this.T;
     if (!w.head0) w.head0 = { p: h.position.clone(), s: h.scale.clone(), hook: h.parent, a: w.w.look ? f32(w.w.look) : null, ax: new T.Vector3(), q: new T.Quaternion(), R: new T.Matrix4(), M: new T.Matrix4(), L: new T.Matrix4() };
-    const o = w.head0, x = o.a ? o.a[i * 3] : 0, y = o.a ? o.a[i * 3 + 1] : 0, z = o.a ? o.a[i * 3 + 2] : 0, ang = Math.hypot(x, y, z);
+    const o = w.head0, L = (k) => (o.a ? o.a[i * 3 + k] + (on && i + 1 < this.n ? (o.a[i * 3 + 3 + k] - o.a[i * 3 + k]) * on : 0) : 0), x = L(0), y = L(1), z = L(2), ang = Math.hypot(x, y, z);
     h.position.copy(o.p); h.quaternion.identity(); h.scale.copy(o.s); if (ang < 0.005) return;
     o.q.setFromAxisAngle(o.ax.set(x / ang, y / ang, z / ang), ang); o.R.makeRotationFromQuaternion(o.q);
     if (o.hook.name === 'head') o.M.identity(); else { o.hook.updateMatrix(); o.M.copy(o.hook.matrix); }     // (from the hook the head hangs on to its bone)
@@ -273,7 +324,7 @@ export class RealTurn {
     this.said ||= runs(u.box, 6); this.asked ||= runs(Object.fromEntries(Object.entries(u.prompt || {}).filter(([, L]) => L.some((q) => q[5] === 0))), 40);
     const c = PLAYER_COLORS[whose(i)].hex, at = (L, k) => L.findIndex(([a, b]) => k >= a && k <= b), near = (L) => (L && (L[i] || L[i - 1] || L[i - 2])) || null, round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
     this.lines ||= [...this.said.map(([a]) => a), ...(this.d.next || [])].sort((a, b) => a - b);   // (when each sentence comes: with its box, or in the one already there)
-    const b = at(this.said, i) >= 0 && near(u.box), words = this.d.say[this.lines.filter((a) => a <= i).length - 1];
+    const b = at(this.said, i) >= 0 && near(u.box), page = this.lines.filter((a) => a <= i).length - 1, R = this.o && this.o.read, own = this.o && this.o.words, W = own ? own[page] : [this.d.say[page]], words = W && W[W.length < 2 ? 0 : R ? Math.min(W.length - 1, Math.floor(R.u * W.length)) : (this.o.holds || []).some((h) => h[0] < i) ? W.length - 1 : 0];
     if (b && words) {
       const x = X(b[0]), y = Y(b[1]), w = X(b[2]) - x, h = Y(b[3]) - y; g.save(); g.globalAlpha = b[4] / 255;
       g.shadowColor = 'rgba(10,30,60,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = 'rgba(255,255,255,0.93)'; round(x, y, w, h, 34); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 6; g.strokeStyle = c; round(x + 3, y + 3, w - 6, h - 6, 31); g.stroke();
@@ -281,7 +332,7 @@ export class RealTurn {
       const wide = Math.max(...lines.map((l) => g.measureText(l.replace(/\*/g, '')).width)), k = Math.min(1, (w - 90) / wide); g.font = `800 ${size * k}px ${font}`;
       lines.forEach((l, j) => { let tx = x + 45; const ty = y + h / 2 + (j - (lines.length - 1) / 2) * step * k; l.split('*').forEach((part, q) => { g.fillStyle = q % 2 ? '#d6336c' : '#23364d'; g.fillText(part, tx, ty); tx += g.measureText(part).width; }); });
       g.restore();
-      const o = u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * 0.4; g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
+      const o = u.ok && u.ok[i]; if (o) { const cx = X(o[0] + o[2]) / 2, cy = Y(o[1] + o[3]) / 2, r = (X(o[2]) - X(o[0])) * (0.4 + (R ? 0.03 * Math.sin((R.u * (R.n || 90)) / 5) : 0)); g.save(); g.globalAlpha = o[4] / 255; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - r * 0.32, cy - r * 0.5); g.lineTo(cx + r * 0.55, cy); g.lineTo(cx - r * 0.32, cy + r * 0.5); g.fill(); g.restore(); }
     }
     const p = ((near(u.prompt) || []).find((q) => q[5] === 0)); if (p) { if (p.length < 7) p.push(p[0] - 5.2, p[1] + 2, p[0] + 126.8, p[1] + 34);
       const x = X(p[6]), y = Y(p[7]), w = X(p[8]) - x, h = Y(p[9]) - y, cy = y + h / 2, r = h * 0.62; g.save(); g.globalAlpha = p[4] / 255; g.fillStyle = 'rgba(18,34,56,0.72)'; round(x, y, w, h, h / 2); g.fill();
@@ -340,6 +391,7 @@ export class RealTurn {
     const whose = (at) => (this.o ? this.o.me : (this.d.turnOf.filter(([f]) => f <= at).at(-1) || [0, 0])[1]);
     const nm = (hud || this.o.title) && u.name[i]; if (nm) { const slot = this.o ? this.o.me : nm[5] ?? whose(i), y = Y(nm[1]), h = Y(nm[3]) - y, w = X(nm[2]) - X(nm[0]), G = g.createLinearGradient(X(nm[0]), 0, X(nm[2]), 0), c = PLAYER_COLORS[slot].hex; G.addColorStop(0, c + '00'); G.addColorStop(0.2, c); G.addColorStop(0.8, c); G.addColorStop(1, c + '00'); g.fillStyle = G; g.fillRect(X(nm[0]), y, w, h); if (h > 40) { g.fillStyle = '#fff'; g.font = `800 ${h * 0.6}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.s.nameOf ? this.s.nameOf(slot) : `Player ${slot + 1}`, 640, y + h / 2); } }
     if (!this.o || !this.o.noCards) this.cards(g, i, font); else this.cards(g, i, font, true); this.boxes(g, i, font, whose);
+    const strip = this.o && this.o.title && u.strip && u.strip[i]; if (strip) this.playOrder(g, strip, (this.s.s.board && this.s.s.board.order) || []);
     const t = u.title[i]; if (t && TITLES[t[5]]) text(TITLES[t[5]], ...t.slice(0, 5), t[5] === '1217f961' || t[5] === '79da5c04' ? '#c9402b' : t[5] === '0e24a320' ? '#c98a00' : '#2b63c9', '#fff', 0.62);
     const N = u.num[i]; if (N && N.length > 1 && this.o && this.o.join && this.o.join(i)) { const v = this.o.num(null, 0, 2, i); if (v != null) text(String(v), Math.min(...N.map((r) => r[0])), N[0][1], Math.max(...N.map((r) => r[2])), N[0][3], N[0][4], '#2b63c9'); }
     else if (N) N.forEach((r, k) => { const v = this.o && this.o.num ? this.o.num(r[5], k, N.length, i) : r[5]; if (v != null) text(String(v), ...r.slice(0, 5), r[6] === 2 ? '#2f9a3c' : r[6] === 8 ? '#d23434' : '#2b63c9'); });
@@ -349,6 +401,14 @@ export class RealTurn {
     if (black) { g.fillStyle = `rgba(${black[1]},${black[2]},${black[3]},${black[0]})`; g.fillRect(0, 0, 1280, 720); }
   }
 
+  /** The order of play in the middle of the picture, before the first turn: the game's place and size, opening from a line; our drawing. */
+  playOrder(g, r, order) {
+    const k = (r[3] - r[1]) / 128, n = order.length; if (k < 0.01 || !n) return; const x0 = r[0] * 2, w = (r[2] - r[0]) * 2, h = 192; g.save(); g.translate(0, 180 * 1.5); g.scale(1, k); g.globalAlpha = r[4] / 255;
+    g.fillStyle = 'rgba(30,30,34,0.45)'; g.beginPath(); g.roundRect(x0 + 8, -h / 2 + 8, w - 16, h - 16, h / 2); g.fill(); g.lineWidth = 9; g.strokeStyle = '#f2f4f6'; g.stroke();
+    const step = (w - 70) / n, R = Math.min(56, step * 0.42);
+    order.forEach((slot, j) => { const x = x0 + 35 + step * (j + 0.5), f = this.faceOf(slot); g.fillStyle = PLAYER_COLORS[slot].hex; g.beginPath(); g.arc(x, 0, R, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); if (f) g.drawImage(f, x - R * 0.85, -R * 0.85, R * 1.7, R * 1.7); if (j) { g.fillStyle = '#fff'; g.beginPath(); const a = x - step / 2; g.moveTo(a - 4, -8); g.lineTo(a + 5, 0); g.lineTo(a - 4, 8); g.fill(); } });
+    g.restore();
+  }
   /** Round the edge: spaces left, whose turn, the map. The game's places, sizes and moments (each opens from a line and closes to one); our drawing. */
   panels(g, P, i, font) {
     const X = (x) => x * 2, Y = (y) => y * 1.5, open = (r, full, draw) => { const k = (r[3] - r[1]) / full; if (k < 0.01) return; g.save(); g.translate(0, Y(63.2)); g.scale(1, k); draw(); g.restore(); };

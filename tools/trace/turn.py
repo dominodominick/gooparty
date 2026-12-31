@@ -365,7 +365,7 @@ for i in sorted(mix):
 J['black'] = {i: [round(v, 4), *c_] for i, (v, c_) in black.items()}
 
 # --- what is written on the screen: [x0, y0, x1, y1, see-through ...]
-U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box', 'ok', 'prompt', 'band', 'big', 'card', 'glow', 'place', 'vs')}; other = collections.defaultdict(list)
+U = {k: {} for k in ('num', 'name', 'title', 'sign', 'left', 'order', 'map', 'marks', 'box', 'ok', 'prompt', 'band', 'big', 'card', 'glow', 'place', 'vs', 'strip')}; other = collections.defaultdict(list)
 turnof = []; orders = []; left = []; titles = collections.OrderedDict(); used = -1
 for i in range(n):
     L = [u for u in D[i].get('ui', []) if u[5] > 0]
@@ -383,6 +383,7 @@ for i in range(n):
         elif (w, h_) == (256, 256) and 100 < r[2] - r[0] < 156 and r[0] > 440 and u[6]: U['map'][i] = X
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] > 240 and u[6] and 5 < r[2] - r[0] < 18: U['marks'].setdefault(i, []).append([round((r[0] + r[2]) / 2, 1), round((r[1] + r[3]) / 2, 1), slot_of(u[10])])
         elif (w, h_) == (64, 64) and r[0] > 440 and r[1] < 110 and u[6] and u[5] == 255 and u[9] == 561146: dots.append((r[0], r[2] - r[0], slot_of(u[10])))
+        elif (w, h_) == (32, 32) and 170 < r[0] < 440 and 178 < r[3] < 250 and r[1] >= 110: a = U['strip'].setdefault(i, [*X]); U['strip'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3]), max(a[4], u[5])]   # (the order of play, in the middle of the picture before the first turn)
         elif (w, h_) == (32, 32) and r[0] > 440 and r[1] < 110: a = U['order'].setdefault(i, [r[0], r[1], r[2], r[3]]); U['order'][i] = [min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3])]
         elif w >= 400 and h_ < 128 and u[6]: U['title'][i] = [*X, u[4]]; titles.setdefault(u[4], [i, w, h_])
         elif (w, h_) == (464, 960) and u[6]: U['big'][i] = [*X, int(round(u[6][1] * 10))]                       # (1 vs 1, 1 vs Rest: the name of the minigame to come)

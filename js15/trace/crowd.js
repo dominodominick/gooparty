@@ -29,11 +29,11 @@ export class Crowd {
       m.root.matrixAutoUpdate = false; this.scene.add(m.root); return { m, hands, c: w.c || 'np001_01_1', on: w.on, at: f32(w.m), f: f32(w.f) };
     });
   }
-  show(i) {
+  show(i, on = 0) {
     this.on = false;
     for (const w of this.who) {
       const k = i - w.on[0], v = i >= w.on[0] && i < w.on[1]; w.m.root.visible = v; if (!v) continue; this.on = true;
-      w.m.root.matrix.set(...w.at.subarray(k * 12, k * 12 + 12), 0, 0, 0, 1); w.m.root.matrixWorldNeedsUpdate = true; w.m.pose(w.c, w.f[k]);
+      w.m.root.matrix.set(...w.at.subarray(k * 12, k * 12 + 12), 0, 0, 0, 1); w.m.root.matrixWorldNeedsUpdate = true; w.m.pose(w.c, on && w.f[k + 1] > w.f[k] ? w.f[k] + (w.f[k + 1] - w.f[k]) * on : w.f[k]);
     }
   }
   dispose() { for (const w of this.who) { w.m.dispose(); w.hands.forEach((h) => h.dispose()); } }

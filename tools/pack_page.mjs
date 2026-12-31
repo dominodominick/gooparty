@@ -2,7 +2,7 @@
 // Usage: node tools/bundle.mjs && node tools/pack_page.mjs   ->   dist/page/{game,viewer}/index.html, dist/page/packs/moments-N.bin
 import fs from 'node:fs'; import path from 'node:path';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), A = path.join(root, 'assets/board-game-island'), out = path.join(root, 'dist/page');
-const always = [...fs.readFileSync(path.join(root, 'js15/game/traceIndex.js'), 'utf8').matchAll(/"id":"([^"]+)","k":"(?:roll|start)"/g)].map((m) => m[1]);   // (every turn needs these: the first file)
+const always = [...fs.readFileSync(path.join(root, 'js15/game/traceIndex.js'), 'utf8').matchAll(/"id":"([^"]+)","k":"(?:roll|start\w*)"/g)].map((m) => m[1]);   // (every turn needs these: the first file)
 const bins = fs.readdirSync(path.join(A, 'turns')).filter((f) => f.endsWith('.bin')).sort((a, b) => always.includes(b.split('.')[0]) - always.includes(a.split('.')[0]) || (a < b ? -1 : 1)).map((f) => `turns/${f}`);
 const where = {}, packs = []; let cur = [], size = 0;
 const close = () => { if (cur.length) { packs.push(Buffer.concat(cur)); cur = []; size = 0; } };

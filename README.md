@@ -351,6 +351,17 @@ The hand-built island is gone. The game now runs on the converted Wii Party map 
   sinks away. The game's "broken" message did not say who broke it, so the scene had no player to animate and
   only waited, then hid the wall.
 
+## Build 151: even steps, nothing blinks, and text boxes that can be read
+
+- **The jitter was in the copies.** While the recording was made the game now and then stood still for a frame, or got one further than was read: 1,685 times and 193 times in the 69 copied turns. Those frames were copied as if they belonged to the game. Its animations count its steps, so they say which frames are which: `tools/trace/even.py` leaves out the ones on which nothing went on, puts the missing ones between their neighbours, and gives everything read a step early or late back to its own step. What was measured as 124, 125, 130 or 136 frames from landing to the dice is now 120 or 121 nearly everywhere; the vine swings in 120.
+- **The flicker was, too:** a number, a title, a box, the strip or a piece of the scenery could not be read for a frame or two, some thousands of times. Filled in from the frames on both sides.
+- **Between two recorded frames** the picture now moves on smoothly, so it is as smooth on a screen of 120 or 144 pictures a second as on one of 60.
+- **The running camera** was worked out again with the camera and the runner in step, from passes that go together, and it goes by how far along a step they are, so it no longer jumps from one recorded frame to another further on. When somebody stopped, it was somewhere else for one or two frames. Five steps nobody ran in the recording (7, 42, 78 and two in the volcano) are a straight line between their neighbours: those are not copied.
+- **Text boxes.** The three that were missing are in: the order of play before the first turn (with everybody's face in the middle of the picture), each bonus die the first time somebody has it, and how to roll the first time a player does. A box explains the vine the first time. In the real game a box stays until somebody presses, and a computer presses after 43 frames; here it stays 90 frames on a computer's turn and 150 on a player's (`READ` in `js15/game/traceClips.js`), while everybody goes on standing there.
+- A turn's start had an older recording playing under it and took 0.7 s too long.
+- A copied shot that is set down on another space leaves out whatever would stand in its way there (the camera went through the blue statue).
+- The number markers over the players' heads are gone: the real game has none, and between the copied moments they only blinked.
+
 ## Build 150: what lies between the copied moments, copied too
 
 62 turns of the recording were timed against ours, frame by frame. The moments themselves ran at the right speed; what lay between them did not.

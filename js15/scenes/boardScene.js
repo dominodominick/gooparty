@@ -664,7 +664,7 @@ export class BoardScene {
       }
       default: break;
     }
-    if (this.anim) { // the real game's recording of this moment, if there is one (replay.js); otherwise its sequence (director.js)
+    if (this.anim && !(ev.t === 'turnStart' && this.stage && this.stage.cur)) { // the real game's recording of this moment, if there is one (replay.js); otherwise its sequence (director.js); a turn's start copied whole (stage.js: card) needs neither
       const r = replay(this, this.anim, ev);
       if (r !== this.anim) this.anim = r;
       else if (this.anim.dur > 0 && !this.anim.moment && (!recordingsLoaded() || this.seqEdit || this.seqRecord)) this.anim = direct(this, this.anim, ev); // (the old sequences only without the recordings)
@@ -752,12 +752,11 @@ export class BoardScene {
     this.clearBanner();
     if (this.fx) this.fx.reset();
     const blackIn = this.blackIn; this.blackIn = false; // coming straight from the black round screen: no fade-in
-    const real = hasRecording('turn.start'); // (the real game simply cuts to the roller: its recording plays the camera and them)
+    const copied = !!(this.stage && this.stage.cur), real = copied || hasRecording('turn.start'); // (the real game simply cuts to the roller: its recording plays the camera and them)
     const a = { t: 0, dur: ev.dur, cut: false };
     a.step = (u) => {
       const o = real ? (blackIn ? Math.max(0, 1 - u / 0.15) : 0) : blackIn ? (u < 0.675 ? 1 : 1 - (u - 0.675) / 0.325) : u < 0.175 ? u / 0.175 : u < 0.675 ? 1 : 1 - (u - 0.675) / 0.325;
-      fade.style.opacity = String(clamp01(o));
-      nm.style.opacity = String(clamp01(o));
+      if (!copied) { fade.style.opacity = String(clamp01(o)); nm.style.opacity = String(clamp01(o)); }   // (a copied start comes out of the black by itself: stage.js, card)
       if (!a.cut && (u >= 0.2 || real)) { a.cut = true; this.camSlot = ev.slot; this.snapCamera = true; this.clearDice(); this.staged = true; this.shownTurn = ev.slot; this.refreshHud(); }
     };
     a.end = () => { fade.style.opacity = '0'; nm.style.opacity = '0'; this.camSlot = ev.slot; };
@@ -1000,6 +999,7 @@ export class BoardScene {
   }
 
   setBadges(on) { // the pawns' number markers would draw on top of the dice
+    if (this.look) on = false;   // (the real game has none; coming and going between its copied moments they only blink)
     for (const k of Object.keys(this.pawns || {})) if (this.pawns[k].badge) this.pawns[k].badge.visible = on;
   }
 
@@ -2052,7 +2052,7 @@ export class BoardScene {
     let s;
     if (roll) { s = c.turn = turnShot(pawn.track, pawn.idx, G); if (!s) return false; c.k = pawn.idx; c.f = -1; c.lead = 0; }
     else {
-      s = runShot(pawn.track, near, x, z); if (!s) return false;
+      s = runShot(pawn.track, near, x, z, G.game ||= G.map((q) => ({ x: q.x / GAME_UNIT, z: q.z / GAME_UNIT }))); if (!s) return false;
       c.f += c.f >= 0 || run ? dt * 60 : 0; c.lead = Math.max(0, Math.min(1, c.lead + (run ? 1 : -1) * dt * 60 / 3));   // (it looks a little ahead of whoever runs: there after three frames)
       const [wd, wp] = c.turn && Number.isFinite(c.f) ? (c.f < 0 ? [0, 0] : startOver(c.track, c.k, c.f)) : [1, 1], T = c.turn;
       if (wd < 1 || wp < 1) { const y = Math.min(1, Math.max(0, c.f) / 10), dy = (((s.yaw - T.yaw) % 360) + 540) % 360 - 180; s = { ...s, d: T.d + (s.d - T.d) * wd, p: T.p + (s.p - T.p) * wp, yaw: T.yaw + dy * y }; }

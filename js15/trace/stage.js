@@ -15,12 +15,20 @@ const THINGS = {
   spring: /^op001_jump|^op001_dice/, statue: /^m001_3[01]$/, dino: /^mr001_0[12]$|^op001_(dice1|cloud)/, tornado: /^op001_(tornado|dice2)/, tornado0: /^op001_tornado/,
   ufo: /^m001_8[23]$|^op001_dice2/, skull: /^m001_81$/, shout: /^m001_8|^m001_1[12]$/, leave: /^m001_8|^m001_1[12]$/, eruption: /^m001_4[0-4]$|^op001_dice/, erupted: /^m001_44$|^m001_41$/, eruptedAgain: /^m001_44$|^m001_41$/, eruptedEnd: /^m001_44$|^m001_41$/,
   dragon: /^m001_35|^op001_dice0/, vine: /^m001_20$|^op001_dice0/, von: /^m001_36$|^op001_dice0/, crates: /^m001_2[3-9]$/, spike: /^m001_5[0-2]$|^op001_dice0/, final: /^m001_6[0-2]$|^m001_43$|^op001_dice0/,
-  duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, start: /^$/, spikeBreak: /^m001_5[0-2]$/,
+  duel: /^$/, duelWon: /^op001_jump/, duelLost: /^$/, rest: /^$/, restWon: /^op001_jump/, restLost: /^$/, roll: /^op001_dice0/, start: /^$/, startDie: /^$/, startFirst: /^$/, spikeBreak: /^m001_5[0-2]$/,
 };
 const nm = (track, idx) => `${track === 'volcano' ? 'V' : 'I'}${idx}`;
 
+// what our text boxes say before a turn (js15/game/boardGame.js: _talk)
+const PLACE = (n) => `${n}${n > 3 ? 'th' : ['st', 'nd', 'rd'][n - 1]}`;
+const SAY = {
+  done: () => 'The *order of play* is set!',
+  order: (s, ev) => { const N = (s.s.board && s.s.board.order || []).map((q) => s.nameOf(q)), L = [`*${N[0]}* goes first,`], rest = N.slice(1).map((n, i, A) => n + (i < A.length - 2 ? ', ' : i === A.length - 2 ? ' and ' : '.')); let l = 'then '; for (const w of rest) { if ((l + w).length > 34) { L.push(l.trimEnd()); l = ''; } l += w; } L.push(l); return N.length > 1 ? L.join('\n') : L[0]; },
+  die: (s, ev) => `{me} came in *${PLACE(ev.talk.place)} place*\nand gets a *${ev.talk.tier} die*!`,
+  how: () => 'Press *Stop*, or the *space bar*,\nto throw the dice!',
+};
 const ROLLS = { vine: 'vine', dragon: 'dragon', volcanoOrNot: 'von', spike: 'spike', final: 'final', tornado: 'tornado', ufo: 'ufo' };
-const ALWAYS = new Set(TRACE_CLIPS.filter((c) => c.k === 'roll' || c.k === 'start').map((c) => c.id)), KEEP = 8;   // (every turn has these; and how many others stay unpacked)
+const ALWAYS = new Set(TRACE_CLIPS.filter((c) => c.k === 'roll' || /^start/.test(c.k)).map((c) => c.id)), KEEP = 8;   // (every turn has these; and how many others stay unpacked)
 
 const ORDER = [...new Set(TRACE_CLIPS.map((c) => c.id))].sort((a, b) => ALWAYS.has(b) - ALWAYS.has(a));
 let early = null;
@@ -62,7 +70,7 @@ export class Stage {
   notYet(ev) {
     let c = ev && ev.clip ? TRACE_CLIPS[ev.clip.i] : null; if (!c && ev && ev.t === 'diceStart' && ROLLS[ev.purpose] && !this.cur) c = this.pickFor(ROLLS[ev.purpose], 'dice', ev.slot);
     if (!c || !this.shared) return false; const t = this.turns.get(c.id); if (t && t.data) { this.since = 0; return false; }
-    this.fetch(c.id); const now = performance.now(); if (!this.since) this.since = now; if (now - this.since < (this.have.has(c.id) ? 1500 : 5000)) return true; this.since = 0; return false;
+    this.fetch(c.id); const now = performance.now(); if (!this.since) this.since = now; if (now - this.since < (this.have.has(c.id) ? 4000 : 6000)) return true; this.since = 0; return false;
   }
   pickFor(k, part, slot) { const p = this.s.pawns[slot], i = pickClip(k, part, p ? nm(p.track, p.idx) : null); return i == null ? null : TRACE_CLIPS[i]; }
 
@@ -75,9 +83,9 @@ export class Stage {
     if (ev.clip) {
       const c = TRACE_CLIPS[ev.clip.i], ok = c && this.open(c, ev.clip.part, ev.clip, ev);
       if (!ok) { this.failed = true; ev.dur = ev.was; this.close(); return null; }
-      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.at = P[0]; this.wait = false;
+      this.failed = false; const P = ev.clip.frames; this.clean(ev); if (ev.left != null) this.star = ev.left; this.span = P; this.stand(P, ev.clip.holds); this.go(0); this.wait = false;
       const S = this.sw = ev.clip.swing ? { ...ev.clip.swing, off: this.tau != null ? Math.max(-60, Math.min(60, this.tau - ev.clip.swing.tau)) : 0 } : null, len = S ? S.len : P[1] - P[0]; if (S) this.tau ??= S.tau;
-      return { t: 0, dur: ev.dur, step: (u) => { this.at = S ? P[0] + u * len : Math.min(P[1] - 1, P[0] + u * len); }, end: () => { this.at = S ? P[0] + S.len : P[1] - 1; this.settle(ev); }, traced: c.id };
+      return { t: 0, dur: ev.dur, step: (u) => { if (S) this.at = P[0] + u * len; else this.go(u); }, end: () => { this.at = S ? P[0] + S.len : P[1] - 1; this.settle(ev); }, traced: c.id };
     }
     this.failed = false;
     if (ev.t === 'turnStart') { this.close(); this.card(ev); return null; }
@@ -102,8 +110,17 @@ export class Stage {
 
   /** Someone's turn starts: out of the black, their name on its strip, as the game shows it (over the board's own turn shot). */
   card(ev) {
-    const c = TRACE_CLIPS[pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) return;
+    const c = TRACE_CLIPS[ev.talk ? ev.talk.i : pickClip('start', 'all', null)]; if (!c || !this.open(c, 'all', { me: ev.slot }, ev)) return; this.stand(c.parts.all, ev.talk && ev.talk.holds); if (ev.talk) this.cur.o.words = ev.talk.say.map((L) => L.map((k) => SAY[k](this.s, ev)));
     const f = document.querySelector('#fade'); if (f) f.style.opacity = '0'; this.s.blackIn = false; this.over = 0; this.wait = false; this.at = c.parts.all[0];
+  }
+  /** A moment that stands still now and then, for a text box to be read (traceClips.js: talkHolds). */
+  stand(P, holds) { this.holds = holds || null; this.long = P[1] - P[0] + (holds || []).reduce((n, h) => n + h[1], 0); this.part = P; this.read = null; this.stood = 0; }
+  /** Where it is when `u` of it (0 to 1) has gone by. */
+  go(u) { this.along(u * this.long); }
+  along(x) {
+    const P = this.part; let f = P[0] + x; this.read = null; this.stood = 0;
+    for (const [at, n] of this.holds || []) { if (f <= at) break; if (f < at + n) { this.stood += f - at; this.read = { at, u: (f - at) / n, base: this.stood - (f - at), n }; f = at; break; } this.stood += n; f -= n; }
+    this.at = Math.min(P[1] - 1, f);
   }
   /** The dice come out and spin until Stop: at a challenge as it was there, on any other space one of the game's own rolls. */
   askRoll(ev) {
@@ -122,7 +139,7 @@ export class Stage {
   /** Stop: the dice are thrown up and come to rest on what was rolled; the numbers come together. */
   landRoll(ev) {
     if (ev.partial) { const c = TRACE_CLIPS[rollClip(ev.dice, ev)]; if (c) this.open(c, 'go', { me: ev.slot }, ev); }          // (doubles: the game's own, with the fist pump)
-    const s = this.s, k = this.cur, P = k.c.parts.go; s.control = null; s.stopSent = false; s.refreshHud(); k.o.rolled = ev.dice.map((d) => d.v); k.o.total = ev.total; this.wait = false; this.at = P[0];
+    const s = this.s, k = this.cur, P = k.c.parts.go; s.control = null; s.stopSent = false; s.refreshHud(); k.o.rolled = ev.dice.map((d) => d.v); k.o.total = ev.total; this.wait = false; this.holds = null; this.at = P[0];
     return { t: 0, dur: ev.dur, step: (u) => { this.at = Math.min(P[1] - 1, P[0] + u * (P[1] - P[0])); }, end: () => { this.at = P[1] - 1; if (!ev.partial) s.staged = false; } };
   }
   /** The cards to pick from, where the game has them; the one pointed at a little larger, as there. */
@@ -133,24 +150,25 @@ export class Stage {
     const n = c.slots.length, z = duelCard(n); return c.slots.map((slot, i) => [...at(duelCardCenter(i, n).x * 640, z.w / 2, s.duelHover === i), slot == null ? -1 : slot, slot == null ? 0 : c.places[i]]);
   }
   /** Stay in a part until something happens: it plays once, then its last picture goes on by itself. */
-  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; }
+  hold(part, more = {}) { const P = this.cur.c.parts[part]; Object.assign(this.cur.o, { noCards: false, cards: null, ...more }); this.wait = P; this.at = P[0]; this.holds = null; }
 
   // ------------------------------------------------------------------------------------------ one moment
   open(c, part, clip, ev) {
     const s = this.s, T = this.turns.get(c.id), d = T && T.data; if (!d || !s.look) { if (this.shared) this.fetch(c.id); return false; }
+    if (this.cur && this.cur.c !== c && this.cur.c.grab && c.k === 'vine' && this.tau != null) this.tau -= this.cur.c.grab;        // (counted from getting hold of it)
     if (this.cur && this.cur.c === c && part !== 'back' && this.cur.part0 === (c.k === 'roll') && this.cur.me === clip.me && (clip.other == null || this.cur.other === clip.other)) { this.tell(clip); return true; }
     this.close(true);
     const me = clip.me, other = clip.other ?? null, map = part === 'back' ? { [c.other]: me } : { [c.me]: me }; if (other != null && c.other != null) map[c.other] = other;
     const all = Object.keys(s.pawns).map(Number), others = clip.others && clip.others.length ? clip.others : other != null ? [other] : all.filter((q) => q !== me);
     const o = {
-      map, me, others, use: THINGS[c.k], hud: false, flat: c.k === 'roll' || c.k === 'start', title: c.k === 'start', noCards: false, inside: (i) => { let v = 0; for (const [f, on] of c.inside || []) if (f <= i) v = on; return !!v; },
+      map, me, others, use: THINGS[c.k], hud: false, flat: c.k === 'roll' || /^start/.test(c.k), title: /^start/.test(c.k), noCards: false, inside: (i) => { let v = 0; for (const [f, on] of c.inside || []) if (f <= i) v = on; return !!v; },
       at: (i) => this.where(i), num: (v, k, n, i) => this.number(v, k, n, i), die: (x, n) => this.dieShows(x, n), join: (i) => c.k === 'roll' && !!c.sum && i >= c.sum, crossAt: null, sky: /^erupt/.test(c.k), panel: c.k === 'spike',
     };
     this.cur = { c, o, me, other, part, part0: c.k === 'roll' }; this.tell(clip); this.places(c, clip);
     if (this.toAt) o.crossAt = [this.toAt[0] === 'V' ? 'volcano' : 'island', Number(this.toAt.slice(1))];
     // the others who are chased back with them: each as the one who was recorded on (or nearest to) their space
     const pair = []; if (clip.runners && c.runners) { const L = clip.runners.slice(); for (const [rec, from] of c.runners) { const n = (x) => Math.abs(Number(x.slice(1)) - Number(from.slice(1))); L.sort((a, b) => n(a[1]) - n(b[1])); const q = L.shift(); if (!q) break; map[rec] = q[0]; pair.push([rec, from, q[1]]); } }
-    this.cur.rt = new RealTurn(s, d, o); s.traced = this; if (c.k === 'vine' && (clip.part === 'land' || this.tau == null)) this.tau = clip.part === 'land' ? 0 : 107;
+    this.cur.rt = new RealTurn(s, d, o); s.traced = this; if (c.k === 'vine' && (clip.part === 'land' || this.tau == null)) this.tau = clip.part === 'land' ? 0 : 100;
     for (const [rec, from, ours] of pair) if (from !== ours) { const w = this.cur.rt.who.find((q) => q.rec === rec), p = s.pos.island[Number(ours.slice(1))]; let best = 0, bd = Infinity; for (let i = c.chase; i < c.n; i++) { const dx = w.m[i * 12 + 3] * U - p.x, dz = w.m[i * 12 + 11] * U - p.z, q = dx * dx + dz * dz; if (q < bd) { bd = q; best = i; } } w.hold = best; }
     return true;
   }
@@ -208,8 +226,9 @@ export class Stage {
   show(dt) {
     const k = this.cur; if (!k) return; const rt = k.rt, busy = !!this.s.anim; k.idle = busy ? 0 : (k.idle || 0) + dt * 60;
     if (this.wait) { const [a, b] = this.wait, t = (this.waited = this.waitKey === this.wait ? this.waited + dt * 60 : 0); this.waitKey = this.wait; const last = b - 1; rt.stay = Math.max(0, t - (last - a)); this.at = Math.min(last, a + t); }
-    else { this.waitKey = null; rt.stay = k.idle; }
-    if (k.c.k === 'start') { const [a, b] = k.c.parts.all; this.over += dt * 60; this.at = Math.min(b - 1, a + this.over); rt.stay = 0; }
+    else { this.waitKey = null; rt.stay = k.idle; } rt.spin = this.wait || !busy ? rt.stay : 0;
+    if (/^start/.test(k.c.k)) { this.over += dt * 60; this.along(this.over); rt.stay = 0; }
+    if (this.holds && !this.wait && busy) { rt.stay = this.stood; rt.stood = true; } else rt.stood = false; k.o.read = this.holds ? this.read : null; k.o.holds = this.holds;
     rt.show(...this.swinging(dt)); this.hud(k, Math.floor(this.at)); for (const w of rt.who) if (!k.o.flat && !(w.hold && this.at < w.hold)) w.pawn.traced = true;
   }
   /** On the vine they swing on and on (traceClips.js: SWING); when the die has come down they let go the next time they are at the back.
@@ -217,14 +236,14 @@ export class Stage {
   swinging(dt) {
     const c = this.cur.c, V = c.vine; if (c.k !== 'vine' || !V) { if (c.k !== 'roll') this.tau = null; return [this.at]; }
     const [L, up, gone, back] = V, S = this.sw, loop = (r) => { while (r > back) r -= SWING; return r; };
-    if (!S) { this.tau += dt * 60; return [L + loop(this.tau), this.at]; }
+    if (!S) { const P = c.parts.land; if (this.part === P && !this.wait) this.tau = this.at - P[0]; else this.tau += dt * 60; return [L + loop(this.tau), this.at]; }
     const t = this.at - c.parts.go[0]; this.tau = null; const tau = S.tau + t + S.off * Math.max(0, 1 - t / 30); let r = back - (S.back - tau); while (r + SWING <= back && r < BACK_AT - 1) r += SWING;
     const i = L + Math.max(0, r), flat = t < gone - up + 2 ? L + up + t : Math.max(L + gone + 2, i); return [i, flat];
   }
   /** The strip, the map and the count of spaces left: there when the game has them there. */
   hud(k, i) {
     const u = k.rt.d.ui, ui = this.ui ||= ['#left', '#order', '.wp-map'].map((q) => document.querySelector('#ui ' + q) || document.querySelector(q)), on = [u.left, u.order, u.map].map((L) => !!(L && (L[i] || L[i - 1] || L[i - 2] || L[i - 3])));
-    ui.forEach((el, j) => { if (el) el.style.visibility = (k.o.flat && k.c.k !== 'start') || on[j] ? '' : 'hidden'; });
+    ui.forEach((el, j) => { if (el) el.style.visibility = (k.o.flat && !/^start/.test(k.c.k)) || on[j] ? '' : 'hidden'; });
   }
   /** Already all black (a copied turn ends that way). */
   get black() { const k = this.cur, v = k && !k.o.flat && k.rt.d.black && k.rt.d.black[Math.floor(this.at)]; return !!(v && v[0] > 0.9); }

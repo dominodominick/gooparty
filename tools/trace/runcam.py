@@ -5,6 +5,8 @@ from one space to the next one real pass is kept: where they were, how far off, 
 point over them. When a run begins the roll's shot goes over into that: how far along (distance, pitch) after how many frames, space by space."""
 import json, os, pickle, sys, zlib
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from even import own_clock, pick, blend
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); B = open(R + '/js15/game/boardMap.js').read(); B = json.loads(B[B.index('{'):B.rindex('}') + 1])
 P = {'I': np.array(B['island'])[:, :3], 'V': np.array(B['volcano'])[:, :3]}
 files = {int(os.path.basename(f)[:3]): f for f in sys.argv[1:]}
@@ -32,8 +34,25 @@ def shot(c, p):
 def ang(a, b): return (a - b + 540) % 360 - 180
 
 
+def in_step(r):
+    """The run put back into the game's own time (as even.py does with the turns): the camera and whoever runs are read a step apart now and then."""
+    p, c, st = np.array(r['p'], float), np.array(r['c'], float), np.array(r['st']); n = len(p); r['p'], r['c'] = p, c
+    if n < 6: return
+    v = c[:, 3:6] - c[:, :3]; D = np.linalg.norm(v, axis=1); good = np.abs(D - 600) > 0.06                       # (now and then the point looked at is written down nearer, on the same line: 600 away)
+    for i in range(n):
+        w = [D[k] for k in range(max(0, i - 6), min(n, i + 7)) if good[k] and k != i]
+        if len(w) > 3 and abs(D[i] - np.median(w)) > 25: a = [k for k in range(i - 1, max(-1, i - 8), -1) if good[k] and abs(D[k] - np.median(w)) <= 25][:1]; b = [k for k in range(i + 1, min(n, i + 8)) if good[k] and abs(D[k] - np.median(w)) <= 25][:1]; c[i, 3:6] = c[i, :3] + v[i] / D[i] * (np.mean([D[k] for k in a + b]) if a or b else np.median(w))
+    far = np.linalg.norm(c[:, 3:6] - p, axis=1) > 700; K = np.where(~far)[0]                                    # (another camera of the game, read for a frame or two)
+    if far.any() and len(K) > 3: c[far] = np.stack([np.interp(np.where(far)[0], K, c[K, j]) for j in range(6)], 1)
+    s = np.linalg.norm(np.diff(p, axis=0), axis=1); g = []
+    for i in range(n - 1):
+        w = [x for x in s[max(0, i - 6):i + 7] if 1 < x < 250]; m = np.median(w) if len(w) > 3 else 0; g.append(1 if not m or s[i] > 250 or st[i] != 9 else min(3, int(round(s[i] / m))))
+    G = np.concatenate([[0], np.cumsum(g)]).astype(int); N = int(G[-1]) + 1; X = np.concatenate([c[:, :3], (c[:, 3:6] - c[:, :3]) / np.linalg.norm(c[:, 3:6] - c[:, :3], axis=1)[:, None] * 400], 1)
+    J = [int(i) for i in np.where(np.linalg.norm(np.diff(c[:, :3], axis=0), axis=1) > 200)[0]]; r['p'] = blend(p, pick(own_clock(p, G, 250, J), N), 250, p); r['c'] = blend(c, pick(own_clock(X, G, 200, J), N), 200, X); r['st'] = [int(st[a]) for a, _, _ in pick(G, N)]
+
+
 for r in runs:
-    r['p'] = np.array(r['p'], float); r['c'] = np.array(r['c'], float); r['shot'] = np.array([shot(c, p) for c, p in zip(r['c'], r['p'])]); n = len(r['p'])
+    in_step(r); r['shot'] = np.array([shot(c, p) for c, p in zip(r['c'], r['p'])]); n = len(r['p'])
     # (now and then another camera of the game is read for a few frames: 600 away exactly; and one frame from elsewhere where two files meet)
     r['ok'] = np.abs(r['shot'][:, 0] - 600) > 0.06
     for i in range(1, n - 1):
@@ -62,14 +81,62 @@ for ri, r in enumerate(runs):
                 while s > 0 and r['st'][s - 1] == 9: s -= 1
                 fresh = 0 if r['shot'][s][0] < 510 and abs(r['shot'][s][1] - 35) < 2 else 5 if r['cold'] and s == 0 else 200                        # (began with the roll's shot, or already on the way)
                 best.setdefault((r['t'], k), []).append((min(a - s + fresh, 75), float(r['ok'][a:b + 1].mean()), ri, a, b))
-STEPS = {}
-for key, L in best.items():
-    _, _, ri, a, b = max(L); r = runs[ri]; rows = []; lastc = None
+def rows_of(ri, a, b):
+    r = runs[ri]; rows = []; lastc = None; s = a
+    while s > 0 and r['st'][s - 1] == 9: s -= 1
+    e = b
+    while e < len(r['st']) - 1 and r['st'][e + 1] == 9: e += 1
+    lead = lambda i: r['shot'][min(max(i, s + 5), max(s + 5, e - 2), len(r['shot']) - 1)][[3, 5]]                                       # (the look ahead comes in the first frames of a run: boardScene.js does that itself)
     for i in range(a, b + 1):
         if not r['ok'][i]: continue
-        cut = lastc is not None and (np.linalg.norm(r['c'][i][:3] - r['c'][lastc][:3]) > 120 + 60 * (i - lastc)); lastc = i
-        rows.append([round(float(r['p'][i][0]), 1), round(float(r['p'][i][2]), 1), *[round(float(x), 1) for x in r['shot'][i][:3]], *[round(float(x)) for x in r['shot'][i][3:]], int(cut)])
-    STEPS[key[0] + str(key[1])] = rows
+        cut = lastc is not None and (np.linalg.norm(r['c'][i][:3] - r['c'][lastc][:3]) > 120 + 60 * (i - lastc)); lastc = i; o = lead(i)
+        rows.append([round(float(r['p'][i][0]), 1), round(float(r['p'][i][2]), 1), *[round(float(x), 2) for x in r['shot'][i][:3]], round(float(o[0]), 1), round(float(r['shot'][i][4]), 1), round(float(o[1]), 1), int(cut)])
+    return rows
+def apart(A, B):
+    d = np.array(B[0][2:8], float) - np.array(A[-1][2:8], float); d[2] = ang(B[0][4], A[-1][4]); return d
+# the passes that go best together: long on their way (the roll's shot left behind), and each beginning where the one before ends
+STEPS = {}; SET = {}
+for t in 'IV':
+    K = sorted(k for q, k in best if q == t); C = {k: [(q[0], rows_of(*q[2:])) for q in sorted(best[(t, k)], reverse=True)[:14] if q[1] > 0.5] for k in K}; C = {k: [q for q in v if len(q[1]) > 2] for k, v in C.items()}; K = [k for k in K if C[k]]; tot = {}; frm = {}
+    for k in K:
+        own = [(75 - min(q[0], 75)) / 8 for q in C[k]]; tot[k] = []; frm[k] = []
+        for j, q in enumerate(C[k]):
+            if k - 1 in tot:
+                c = [tot[k - 1][i] + min(40, abs((d := apart(p[1], q[1]))[0]) / 12 + abs(d[1]) * 2 + abs(d[2]) + np.abs(d[3:]).max() / 20) for i, p in enumerate(C[k - 1])]; i = int(np.argmin(c)); tot[k].append(c[i] + own[j]); frm[k].append(i)
+            else: tot[k].append(own[j] + (min(tot[K[K.index(k) - 1]]) if K.index(k) else 0)); frm[k].append(None)
+    j = None
+    for k in reversed(K):
+        if j is None: j = int(np.argmin(tot[k]))
+        STEPS[t + str(k)] = C[k][j][1]; SET[t + str(k)] = min(C[k][j][0], 75); j = frm[k][j]
+# --- where two passes meet they are made one: the one still on its way there gives way, or half each
+odd = []
+for key in sorted(STEPS):
+    A, B = STEPS[key], STEPS.get(key[0] + str(int(key[1:]) + 1))
+    if not B: continue
+    d = apart(A, B); sa, sb = SET[key], SET[key[0] + str(int(key[1:]) + 1)]; big = abs(d[0]) > 30 or abs(d[1]) > 2 or abs(d[2]) > 3
+    if big: odd.append((key, sa, sb, d.round(1).tolist()))
+    if abs(d[0]) > 260 or abs(d[1]) > 16 or abs(d[2]) > 25: continue
+    wa = 0.5 if abs(sa - sb) < 15 else 1.0 if sa < sb else 0.0
+    for L, w in ((A[::-1], wa), (B, wa - 1)):
+        if not w: continue
+        m = next((i for i in range(1, len(L)) if L[i][8] or L[i - 1][8]), len(L))
+        for i in range(m):
+            f = 1 - i / m; f = f * f * (3 - 2 * f)
+            for j in range(6): L[i][2 + j] = round(L[i][2 + j] + d[j] * w * f, 2)
+print('ends that were apart', odd)
+# --- steps nobody ever ran in the recording: evenly over from the end of the one before to the beginning of the one after (this alone is not copied)
+for t in 'IV':
+    for k in range(len(P[t]) - 1):
+        a, b = STEPS.get(t + str(k - 1)), next((STEPS[t + str(q)] for q in range(k + 1, k + 3) if t + str(q) in STEPS), None)
+        if t + str(k) in STEPS or not a: continue
+        h = next((q for q in range(k + 1, k + 3) if t + str(q) in STEPS), k + 1); A = np.array(a[-1][2:8], float); Z = np.array((b or a)[0 if b else -1][2:8], float); Z[2] = A[2] + ang(Z[2], A[2]); p, q = P[t][k], P[t][k + 1]; n = max(2, int(round(np.hypot(*(q - p)[[0, 2]]) / 27.5)))
+        STEPS[t + str(k)] = [[*[round(float(x), 1) for x in (p + (q - p) * i / n)[[0, 2]]], *[round(float(x), 2) for x in A + (Z - A) * i / n / (h - k)], 0] for i in range(n + 1)]; print('not recorded:', t + str(k))
+for L in STEPS.values():                                                        # (what is left of being read a little early or late: a unit or two from frame to frame)
+    c = [i for i, q in enumerate(L) if q[8]]; E = [0, *c, len(L)]
+    for a, b in zip(E, E[1:]):
+        if b - a < 5: continue
+        X = np.array([q[2:8] for q in L[a:b]], float); X[:, 2] = np.degrees(np.unwrap(np.radians(X[:, 2]))); Y = X.copy(); Y[2:-2] = (X[:-4] + 4 * X[1:-3] + 6 * X[2:-2] + 4 * X[3:-1] + X[4:]) / 16; Y[1] = (X[0] + 2 * X[1] + X[2]) / 4; Y[-2] = (X[-1] + 2 * X[-2] + X[-3]) / 4
+        for q, y in zip(L[a:b], Y): q[2:8] = [round(float(v), 2) for v in y]
 # --- the roll's shot of each space: the angle it looks from
 TURN = {}
 for key, L in rolls.items():
@@ -83,7 +150,7 @@ def at(t, p):
 START = {}
 for r in runs:
     i0 = next((i for i, s in enumerate(r['st']) if s == 9), None)
-    if i0 is None or i0 + 25 > len(r['p']) or abs(r['shot'][i0][0] - 500) > 8 or abs(r['shot'][i0][1] - 35) > 2: continue
+    if i0 is None or i0 + 25 > len(r['p']) or abs(r['shot'][i0][0] - 500) > 30 or abs(r['shot'][i0][1] - 35) > 3: continue
     d = np.linalg.norm(P[r['t']] - r['p'][i0], axis=1); k = int(d.argmin()); w = []
     fwd = k == 0 or np.linalg.norm(P[r['t']][k - 1] - r['p'][i0 + 12]) > np.linalg.norm(P[r['t']][k - 1] - r['p'][i0])
     if d[k] > 60 or not fwd: continue

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { BoardGame } from '../js15/game/boardGame.js';
 import { TRACE_CLIPS } from '../js15/game/traceIndex.js';
-import { pickClip } from '../js15/game/traceClips.js';
+import { pickClip, talkHolds, READ } from '../js15/game/traceClips.js';
 import { ISLAND } from '../js15/game/boardData.js';
 import { mulberry32 } from '../js15/util/rng.js';
 
@@ -40,5 +40,13 @@ for (let seed = 1; seed <= 60; seed++) {
   }
 }
 BoardGame.copied = true;
-for (const k of new Set(TRACE_CLIPS.map((c) => c.k))) if (!['roll', 'start', 'tornado0'].includes(k)) assert.ok(seen.has(k), `${k} plays in a real game`);
+for (const k of new Set(TRACE_CLIPS.map((c) => c.k))) if (!['roll', 'start', 'startFirst', 'startDie', 'tornado0'].includes(k)) assert.ok(seen.has(k), `${k} plays in a real game`);
+// the text boxes: before the first turn the order of play, each bonus die the first time, how to roll the first time a player does; all of them long enough to read
+for (const [seed, npc] of [[1, () => true], [2, () => false], [3, (s) => s !== 1]]) {
+  const g = new BoardGame({ slots: [0, 1, 2, 3], rng: mulberry32(seed), isNpc: npc }); g.start(0); let now = 0; const say = []; for (let i = 0; i < 400 && !g.over; i++) { now += 1e7; const r = g.update(now); if (r) say.push(...r.events.filter((e) => e.t === 'turnStart')); }
+  assert.deepEqual(say[0].talk.say.slice(0, 2), [['done'], ['order']]); assert.equal(say.filter((e) => e.talk && e.talk.say.length === 3).length, 1); const all = say.flatMap((e) => (e.talk ? e.talk.say.flat() : []));
+  assert.equal(all.filter((k) => k === 'die').length, 3, 'three kinds of bonus dice among four'); assert.equal(all.filter((k) => k === 'how').length, npc(1) ? 0 : 1);
+  for (const e of say) if (e.talk) assert.ok(e.dur > 3000 && e.dur < 16000, `${e.dur}`);
+}
+TRACE_CLIPS.forEach((c, i) => { for (const part of Object.keys(c.parts)) for (const cpu of [true, false]) for (const [at, n] of talkHolds(i, part, cpu)) assert.ok(at >= c.parts[part][0] && at < c.parts[part][1] && n > 0 && n <= READ.me); });
 console.log('copied moments tests passed');
